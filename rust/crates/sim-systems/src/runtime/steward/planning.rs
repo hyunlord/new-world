@@ -206,8 +206,22 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
         Action::Migrants {
             food_days,
             daily_milli,
-        } => super::visitors::migrants(world, res, *food_days, *daily_milli),
+            gather_days,
+            labour_seasons,
+        } => super::visitors::migrants(
+            world,
+            res,
+            *food_days,
+            *daily_milli,
+            *gather_days,
+            labour_seasons,
+        ),
         Action::Barter(barter) => super::visitors::barter(world, res, barter),
+        Action::HoldForAlloy {
+            alloy,
+            recipes,
+            while_stocked,
+        } => super::production::hold_for_alloy(world, res, *alloy, recipes, while_stocked),
         Action::Gather { items } => super::production::inputs_with_discovery(
             world,
             res,
@@ -371,14 +385,26 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
                     {
                         continue;
                     }
-                    if let Some(bill) = shop.bills.iter().find(|bill| bill.recipe == recipe) {
-                        let owned = res.steward.owned.iter().any(|owned| {
-                            matches!(&owned.command, Command::AddBill { workshop, recipe: kind, .. }
-                                if *workshop == id && *kind == recipe)
-                        });
-                        if !(bill.auto || owned)
-                            || bill.suspended
-                            || super::production::player_edited_bill(res, id, bill.id)
+                    let same: Vec<&sim_core::colony::Bill> = shop
+                        .bills
+                        .iter()
+                        .filter(|bill| bill.recipe == recipe)
+                        .collect();
+                    let owned = res.steward.owned.iter().any(|owned| {
+                        matches!(&owned.command, Command::AddBill { workshop, recipe: kind, .. }
+                            if *workshop == id && *kind == recipe)
+                    });
+                    // The steward's own bill is the last one it added for this recipe here.
+                    let own = if owned {
+                        same.last().copied()
+                    } else {
+                        same.iter().find(|bill| bill.auto).copied()
+                    };
+                    if own.is_none() && super::production::player_bills_block(res, id, &same) {
+                        continue;
+                    }
+                    if let Some(bill) = own {
+                        if bill.suspended || super::production::player_edited_bill(res, id, bill.id)
                         {
                             continue;
                         }
@@ -2154,7 +2180,8 @@ mod rule_coverage {
                 fund_template_fixture(&mut engine);
             }
             match &rule.action {
-                Action::Defence { .. } => continue,
+                // Covered by production::alloy_hold_tests (needs a workshop with a steward bill).
+                Action::Defence { .. } | Action::HoldForAlloy { .. } => continue,
                 Action::Hunt { animal, .. } => {
                     for settlement in engine.resources.settlements.values_mut() {
                         settlement.stockpile.insert(ResourceKind::Food, 0);
@@ -2327,7 +2354,7 @@ mod rule_coverage {
             let commands = plan(&engine.world, &engine.resources, rule);
             assert!(!commands.is_empty(), "positive rule {}", rule.id);
             match &rule.action {
-                Action::Defence { .. } => continue,
+                Action::Defence { .. } | Action::HoldForAlloy { .. } => continue,
                 Action::Stockpile { .. } => {
                     for command in commands {
                         assert!(

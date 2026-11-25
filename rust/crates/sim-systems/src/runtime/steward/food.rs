@@ -11,7 +11,7 @@ pub use observe::observe;
 use sim_core::colony::steward::FoodPlan;
 use sim_core::colony::Command;
 use sim_engine::SimResources;
-pub use summary::{horizon_short, summary, winter_need, FoodSummary};
+pub use summary::{horizon_short, horizon_short_with, summary, winter_need, FoodSummary, Joiners};
 /// Missing cooking and vessel stations use the same targets as ordinary food planning.
 pub(super) fn workshop_space_needed(world: &World, res: &SimResources, policy: &FoodPlan) -> bool {
     cooking::workshop_space_needed(world, res, policy)

@@ -6,7 +6,8 @@ use sim_core::colony::content::PassiveProcessDef;
 use sim_core::colony::cultivation::OriginShare;
 use sim_core::colony::processing::{CraftWip, PassiveBatch};
 use sim_core::colony::workshop::Recipe;
-use sim_core::colony::{BillId, Job, JobKind, JobStage, Workshop, WorkshopId};
+use sim_core::colony::{BillId, CancelReason, Job, JobKind, JobStage, Workshop, WorkshopId};
+use sim_core::components::AgentId;
 use sim_engine::SimResources;
 
 /// Cardinal river contact beside a dry accessible processing footprint.
@@ -102,8 +103,15 @@ pub fn parked_bill(res: &SimResources, workshop: WorkshopId) -> Option<BillId> {
 }
 
 /// A craft cancelled after it started keeps its consumed inputs at the workshop as work in
-/// progress while its bill still exists; otherwise the inputs are lost (`crafts_lost`).
-pub fn park(res: &mut SimResources, job: &Job, origin: Option<OriginShare>) {
+/// progress while its bill still exists, reserved for `owner` (D-CONTENT1-10); otherwise the
+/// inputs are lost (`crafts_lost`).
+pub fn park(
+    res: &mut SimResources,
+    job: &Job,
+    origin: Option<OriginShare>,
+    owner: AgentId,
+    reason: CancelReason,
+) {
     let (JobKind::Craft { workshop, bill, .. }, JobStage::Working { ticks_left }) =
         (job.kind, job.stage)
     else {
@@ -125,8 +133,97 @@ pub fn park(res: &mut SimResources, job: &Job, origin: Option<OriginShare>) {
         material: job.material,
         origin: origin.unwrap_or_default(),
         ticks_left: ticks_left.max(1),
+        owner,
+        parked_at: res.current_tick,
+        reason,
+        ordered: false,
     });
     res.colony.touch(false);
+}
+
+/// Why someone takes up a parked craft (D-CONTENT1-10); the chronicle value's low byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Handover {
+    /// Its crafter resumes their own interrupted work.
+    Own = 0,
+    /// (a) Its crafter is dead or gone.
+    OwnerGone = 1,
+    /// (b) Its crafter left it longer than the recipe's `reserve_hours`; the taker chose craft
+    /// work through their own priorities.
+    Reserve = 2,
+    /// (c) The player handed it over (`order_handover`).
+    Ordered = 3,
+}
+
+/// Whether `agent` may take up the craft parked for `bill` at `workshop`, and why. Personal
+/// know-how is checked by the caller (assignment gates every craft by the person's practice).
+pub fn may_resume(
+    world: &hecs::World,
+    res: &SimResources,
+    workshop: WorkshopId,
+    bill: BillId,
+    agent: AgentId,
+) -> Option<Handover> {
+    let wip = res
+        .processing
+        .wip
+        .iter()
+        .find(|wip| wip.workshop == workshop && wip.bill == bill)?;
+    if wip.owner == agent {
+        return Some(if wip.ordered {
+            Handover::Ordered
+        } else {
+            Handover::Own
+        });
+    }
+    if wip.ordered {
+        return None;
+    }
+    let owner_here = world
+        .query::<&sim_core::components::Agent>()
+        .iter()
+        .any(|(_, person)| person.id == wip.owner);
+    if !owner_here {
+        return Some(Handover::OwnerGone);
+    }
+    let reserve = res
+        .colony
+        .workshops
+        .get(&workshop)
+        .and_then(|shop| shop.bill(bill))
+        .and_then(|bill| bill.recipe.recipe())
+        .map_or(24, |recipe| u64::from(recipe.wip.reserve_hours));
+    let hour = (res.rules.calendar.ticks_per_day / 24).max(1);
+    (res.current_tick >= wip.parked_at.saturating_add(reserve * hour)).then_some(Handover::Reserve)
+}
+
+/// PLAY0 hook (c): the player hands the craft parked for `bill` at `workshop` to `to`.
+pub fn order_handover(
+    res: &mut SimResources,
+    workshop: WorkshopId,
+    bill: BillId,
+    to: AgentId,
+) -> bool {
+    let Some(wip) = res
+        .processing
+        .wip
+        .iter_mut()
+        .find(|wip| wip.workshop == workshop && wip.bill == bill)
+    else {
+        return false;
+    };
+    wip.owner = to;
+    wip.ordered = true;
+    res.colony.touch(false);
+    true
+}
+
+/// Whether `agent` owns a parked craft at `workshop` (their own work comes first).
+pub fn owns_parked(res: &SimResources, workshop: WorkshopId, agent: AgentId) -> bool {
+    res.processing
+        .wip
+        .iter()
+        .any(|wip| wip.workshop == workshop && wip.owner == agent)
 }
 
 /// Take the first craft parked for `bill` at `workshop` (its crafter resumes it).

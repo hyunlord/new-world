@@ -124,6 +124,10 @@ fn format27_parked_craft_roundtrips_and_format26_loads_without_one() {
         material: None,
         origin: Default::default(),
         ticks_left: 7,
+        owner: 3,
+        parked_at: 120,
+        reason: sim_core::colony::CancelReason::Interrupted,
+        ordered: false,
     });
     let expected = engine.resources.processing.clone();
     // The format27 tail keeps it exactly.

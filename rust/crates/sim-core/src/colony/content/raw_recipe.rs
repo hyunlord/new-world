@@ -21,6 +21,8 @@ pub(super) struct RecipeRaw {
     #[serde(default)]
     pub food_requirements: FoodRequirementsRaw,
     pub auto_bill_role: Option<String>,
+    #[serde(default)]
+    pub wip: WipDef,
 }
 
 #[derive(Debug, Clone, Deserialize)]

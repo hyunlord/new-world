@@ -416,3 +416,159 @@ pub(super) fn recipe_practised(world: &hecs::World, recipe: sim_core::colony::Re
             && crate::runtime::knowledge::anyone_practises(world, gates.recipe(recipe))
     })
 }
+
+/// CONTENT1 (D-CONTENT1-13 §2): suspend the steward's own bills of `recipes` while the village
+/// practises `alloy` and holds any of `while_stocked`; resume them (unless the player suspended
+/// them) once it does not. Pure planning.
+pub(super) fn hold_for_alloy(
+    world: &World,
+    res: &SimResources,
+    alloy: sim_core::colony::RecipeKind,
+    recipes: &[sim_core::colony::RecipeKind],
+    while_stocked: &[ItemKind],
+) -> Vec<Command> {
+    let knows = crate::runtime::knowledge::rule(res).is_none()
+        || crate::runtime::knowledge::anyone_practises(
+            world,
+            sim_core::colony::knowledge::gates().recipe(alloy),
+        );
+    let on_hand = while_stocked.iter().any(|&kind| {
+        crate::runtime::jobs::bills::stockpiled(res, kind) > 0
+            || res
+                .colony
+                .workshops
+                .values()
+                .any(|shop| shop.shelved(kind) > 0)
+    });
+    let hold = knows && on_hand;
+    let mut out = Vec::new();
+    for (&id, shop) in &res.colony.workshops {
+        for bill in shop
+            .bills
+            .iter()
+            .filter(|bill| recipes.contains(&bill.recipe))
+        {
+            let owned = res.steward.owned.iter().any(|owned| {
+                matches!(&owned.command, Command::AddBill { workshop, recipe, .. }
+                    if *workshop == id && *recipe == bill.recipe)
+            });
+            if !owned || player_edited_bill(res, id, bill.id) || bill.suspended == hold {
+                continue;
+            }
+            out.push(Command::SetBillSuspended {
+                workshop: id,
+                bill: bill.id,
+                suspended: hold,
+            });
+        }
+    }
+    out
+}
+
+/// CONTENT1 (D-CONTENT1-13 option A): whether the player's bills for a recipe at `workshop` keep
+/// the steward from adding its own. A finished, unedited, unsuspended `Make` bill no longer does
+/// (the player's order is done); a bill still working, a `Maintain` bill or one the player edited
+/// or suspended still does.
+pub(super) fn player_bills_block(
+    res: &SimResources,
+    workshop: u32,
+    bills: &[&sim_core::colony::Bill],
+) -> bool {
+    bills.iter().any(|bill| {
+        bill.remaining() != Some(0) || bill.suspended || player_edited_bill(res, workshop, bill.id)
+    })
+}
+
+#[cfg(test)]
+mod player_bill_tests {
+    use sim_core::colony::{Bill, BillMode, RecipeKind};
+
+    fn bill(mode: BillMode, done: u32) -> Bill {
+        Bill {
+            id: 1,
+            recipe: RecipeKind::from_name("burn_charcoal").expect("recipe"),
+            mode,
+            done,
+            suspended: false,
+            auto: false,
+        }
+    }
+
+    #[test]
+    fn a_finished_player_make_bill_no_longer_blocks_the_steward() {
+        let res = sim_engine::SimResources::new(4, 4, sim_core::MaterialRegistry::new());
+        let finished = bill(BillMode::Make(4), 4);
+        let active = bill(BillMode::Make(4), 1);
+        let kept = bill(BillMode::Maintain(4), 0);
+        assert!(!super::player_bills_block(&res, 1, &[&finished]));
+        assert!(super::player_bills_block(&res, 1, &[&active]));
+        assert!(super::player_bills_block(&res, 1, &[&kept]));
+        assert!(super::player_bills_block(&res, 1, &[&finished, &active]));
+    }
+}
+
+#[cfg(test)]
+mod alloy_hold_tests {
+    use sim_core::colony::steward::OwnedOrder;
+    use sim_core::colony::{
+        Bill, BillMode, Command, ItemKind, ItemSpec, ItemStack, RecipeKind, Workshop,
+    };
+
+    #[test]
+    fn copper_axe_bills_pause_while_tin_is_on_hand_and_resume_after() {
+        let world = hecs::World::new();
+        let mut res = sim_engine::SimResources::new(4, 4, sim_core::MaterialRegistry::new());
+        let axe = RecipeKind::from_name("cast_copper_axe").expect("recipe");
+        let alloy = RecipeKind::from_name("alloy_bronze").expect("alloy");
+        let tin = ItemKind::from_name("tin_ingot").expect("tin");
+        res.colony.workshops.insert(
+            1,
+            Workshop {
+                id: 1,
+                kind: axe.recipe().expect("def").workshop,
+                top_left: (1, 1),
+                size: (1, 1),
+                bills: vec![Bill {
+                    id: 7,
+                    recipe: axe,
+                    mode: BillMode::Maintain(1),
+                    done: 0,
+                    suspended: false,
+                    auto: false,
+                }],
+                shelf: vec![ItemStack::of(ItemSpec::raw(tin, None), 1)],
+                active: Some(7),
+            },
+        );
+        res.steward.owned.push(OwnedOrder {
+            rule: 13,
+            command: Command::AddBill {
+                workshop: 1,
+                recipe: axe,
+                mode: BillMode::Maintain(1),
+            },
+            targets: Vec::new(),
+        });
+        let held = super::hold_for_alloy(&world, &res, alloy, &[axe], &[tin]);
+        assert_eq!(
+            held,
+            vec![Command::SetBillSuspended {
+                workshop: 1,
+                bill: 7,
+                suspended: true
+            }]
+        );
+        let shop = res.colony.workshops.get_mut(&1).expect("shop");
+        shop.shelf.clear();
+        shop.bills[0].suspended = true;
+        let resumed = super::hold_for_alloy(&world, &res, alloy, &[axe], &[tin]);
+        assert_eq!(
+            resumed,
+            vec![Command::SetBillSuspended {
+                workshop: 1,
+                bill: 7,
+                suspended: false
+            }]
+        );
+    }
+}

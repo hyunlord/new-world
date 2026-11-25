@@ -268,6 +268,20 @@ impl ItemLedger {
         }
     }
 
+    /// CONTENT1 (D-CONTENT1-10): a failed melt gives `inputs` back unspent (remelt), so their
+    /// consumption at `craft_start` is undone rather than recreating them.
+    pub fn craft_undo(&mut self, inputs: &[(ItemKind, u16)]) {
+        for &(kind, n) in inputs {
+            let n = u64::from(n);
+            if let Some(c) = self.consumed.get_mut(&kind) {
+                *c = c.saturating_sub(n);
+            }
+            if let Some(c) = self.craft_inputs.get_mut(&kind) {
+                *c = c.saturating_sub(n);
+            }
+        }
+    }
+
     /// A craft ends: its outputs are created (`created`, `crafted`) and the
     /// transform is counted. `craft_start` + `craft_end` = [`Self::transform`].
     pub fn craft_end(&mut self, outputs: &[(ItemKind, u16)]) {

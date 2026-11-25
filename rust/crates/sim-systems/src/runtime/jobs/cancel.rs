@@ -92,7 +92,8 @@ pub fn release_job(
             res.colony.tallies.jobs_done += 1;
         } else {
             *res.colony.tallies.cancels.entry(reason).or_insert(0) += 1;
-            super::processing::park(res, &job, origin);
+            let owner = agent_id(world, entity).unwrap_or_default();
+            super::processing::park(res, &job, origin, owner, reason);
         }
     }
 }
@@ -208,7 +209,8 @@ pub fn on_death(world: &mut World, res: &mut SimResources, entity: Entity) {
             .cancels
             .entry(CancelReason::Died)
             .or_insert(0) += 1;
-        super::processing::park(res, &job, origin);
+        let owner = agent_id(world, entity).unwrap_or_default();
+        super::processing::park(res, &job, origin, owner, CancelReason::Died);
     }
 }
 

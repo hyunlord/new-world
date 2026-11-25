@@ -663,3 +663,36 @@ fn durable_wild_harvest_keeps_capacity_for_executable_grain() {
         }
     }
 }
+
+/// D-CONTENT1-9: a migrant wave that gathers more than it eats does not make a sufficient spring
+/// horizon short; the same wave as pure eaters does.
+#[test]
+fn joiners_net_contribution_decides_the_spring_horizon() {
+    let (world, mut res, policy) = fixture();
+    res.current_tick = 2 * res.ticks_per_day;
+    let roots = ItemKind::from_name("roots").expect("roots");
+    crate::runtime::food::items::create_ground(
+        &mut res,
+        (7, 7),
+        ItemSpec::raw(roots, None),
+        8,
+        2,
+        crate::runtime::food::items::FoodSource::Harvest,
+    )
+    .expect("actual stock");
+    assert!(
+        !super::horizon_short(&world, &res, &policy, 0),
+        "the village alone is fed"
+    );
+    assert!(
+        super::horizon_short(&world, &res, &policy, 4),
+        "4 eaters make it short"
+    );
+    let mut joiners = super::Joiners::eaters(4, &policy);
+    assert_eq!(joiners.net_milli, 4 * 2400);
+    joiners.net_milli = -100;
+    assert!(
+        !super::horizon_short_with(&world, &res, &policy, joiners),
+        "4 gatherers who bring in more than they eat keep it"
+    );
+}

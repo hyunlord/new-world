@@ -75,6 +75,18 @@ static func rows(packed: Dictionary) -> Array[Dictionary]:
 		result.append(row)
 	return result
 
+## CONTENT1 kinds 77 CraftResumed (value = handover | cancel reason << 8) and 78 CraftFailed (value = skill level).
+static func craft_wip_sentence(row: Dictionary, locale: Node) -> String:
+	var value: int = int(row.get("value", 0))
+	var recipe: String = loc(locale, str(Content.row("recipes", int(row.get("cause", 0))).get("name_key", "UI_UNKNOWN")))
+	var who: String = person(int(row.get("subject", -1)), locale)
+	if int(row.get("kind", 0)) == 78:
+		return loc(locale, "C1_CHRON_CRAFT_FAILED").format({"person": who, "recipe": recipe, "level": value})
+	var keys: Array[String] = ["C1_CHRON_CRAFT_RESUMED_OWN", "C1_CHRON_CRAFT_RESUMED_GONE", "C1_CHRON_CRAFT_RESUMED_RESERVE", "C1_CHRON_CRAFT_RESUMED_ORDERED"]
+	return loc(locale, keys[clampi(value & 0xFF, 0, 3)]).format({"person": who, "recipe": recipe,
+		"owner": person(int(row.get("other", -1)), locale), "cause": loc(locale, "C1_CRAFT_CAUSE_%d" % clampi(value >> 8, 0, 6))})
+
+
 static func person(id: int, locale: Node) -> String:
 	if id < 0:
 		return loc(locale, "PANEL_FAMILY_NONE")
@@ -190,6 +202,7 @@ static func sentence(row: Dictionary, viewed: int, locale: Node, info: Dictionar
 		74: return loc(locale, "CHRONICLE_HOUSEHOLD_FORMED").format({"person": person(subject, locale)})
 		75: return house_owner_sentence(value, cause, locale)
 		76: return loc(locale, "C1_CHRON_LEAN_NO_KEEPING_FOOD").format({"missing": value})
+		77, 78: return craft_wip_sentence(row, locale)
 		54, 55, 56:
 			var crop: Dictionary = preload("res://scripts/ui/content_context.gd").row("crops", value)
 			var key: String = ["S1_CHRON_SOWN", "S1_CHRON_HARVEST", "S1_CHRON_FROST"][kind - 54]

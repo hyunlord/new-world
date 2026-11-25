@@ -2097,5 +2097,19 @@
   "HOUSE_HOME_FMT": "Home: {house}",
   "HOUSE_HOME_LODGER_FMT": "Home: {house} (lodger)",
   "HOUSE_HOME_NONE": "Home: none",
-  "C1_CHRON_LEAN_NO_KEEPING_FOOD": "The winter stores are {missing} short, and no food that keeps (nuts, pulses) grows nearby"
+  "C1_CHRON_LEAN_NO_KEEPING_FOOD": "The winter stores are {missing} short, and no food that keeps (nuts, pulses) grows nearby",
+  "C1_CHRON_CRAFT_RESUMED_OWN": "{person} went back to their own {recipe}, interrupted by {cause}",
+  "C1_CHRON_CRAFT_RESUMED_GONE": "{person} took over the unfinished {recipe}: {owner} is gone",
+  "C1_CHRON_CRAFT_RESUMED_RESERVE": "{person} took over {owner}'s {recipe}, left untouched too long",
+  "C1_CHRON_CRAFT_RESUMED_ORDERED": "{person} took over the {recipe} as ordered",
+  "C1_CHRON_CRAFT_FAILED": "{person}'s {recipe} failed (skill {level})",
+  "C1_CRAFT_CAUSE_0": "eating and sleeping",
+  "C1_CRAFT_CAUSE_1": "the materials going missing",
+  "C1_CRAFT_CAUSE_2": "an order",
+  "C1_CRAFT_CAUSE_3": "being stuck",
+  "C1_CRAFT_CAUSE_4": "a fight or a call-up",
+  "C1_CRAFT_CAUSE_5": "death",
+  "C1_CRAFT_CAUSE_6": "the way being cut",
+  "C1_STEWARD_CHARCOAL": "Burn charcoal for the metalwork",
+  "C1_STEWARD_KEEP_COPPER": "Keep the copper for bronze (bronze tools last longer: copper axe orders paused)"
 }

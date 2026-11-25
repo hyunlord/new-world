@@ -226,11 +226,19 @@ pub enum ChronicleKind {
     /// CONTENT1: the lean season is short and no food that keeps grows within reach; cause = year,
     /// value = missing lean-season units; caused by that day's `WinterFoodPlan`.
     LeanNoKeepingFood = 76,
+    /// CONTENT1 (D-CONTENT1-10): a parked craft was taken up again. subject = who; other = its
+    /// crafter when someone else took it; cause = recipe code; value = handover (0 own work,
+    /// 1 crafter dead or gone, 2 reserve time over, 3 ordered) | (CancelReason of the
+    /// interruption) << 8.
+    CraftResumed = 77,
+    /// CONTENT1 (D-CONTENT1-10): a know-how craft failed. subject = crafter; cause = recipe
+    /// code; value = the crafter's skill level.
+    CraftFailed = 78,
 }
 
 impl ChronicleKind {
     /// Every kind in discriminant order.
-    pub const ALL: [ChronicleKind; 77] = [
+    pub const ALL: [ChronicleKind; 79] = [
         Self::Born,
         Self::FoundingMember,
         Self::Paired,
@@ -308,6 +316,8 @@ impl ChronicleKind {
         Self::HouseholdFormed,
         Self::HouseOwnershipChanged,
         Self::LeanNoKeepingFood,
+        Self::CraftResumed,
+        Self::CraftFailed,
     ];
 
     /// Stable numeric discriminant.
@@ -395,6 +405,8 @@ impl ChronicleKind {
             Self::HouseholdFormed => "household_formed",
             Self::HouseOwnershipChanged => "house_ownership_changed",
             Self::LeanNoKeepingFood => "lean_no_keeping_food",
+            Self::CraftResumed => "craft_resumed",
+            Self::CraftFailed => "craft_failed",
         }
     }
 }
@@ -915,10 +927,10 @@ mod tests {
         // HOUSE1: kinds 74–75 appended.
         assert_eq!(ChronicleKind::HouseholdFormed.as_u8(), 74);
         assert_eq!(ChronicleKind::HouseOwnershipChanged.as_u8(), 75);
-        assert_eq!(ChronicleKind::ALL.len(), 77);
+        assert_eq!(ChronicleKind::ALL.len(), 79);
         let names: std::collections::BTreeSet<&str> =
             ChronicleKind::ALL.iter().map(|k| k.as_str()).collect();
-        assert_eq!(names.len(), 77);
+        assert_eq!(names.len(), 79);
         assert_eq!(DepartCause::TopUp.as_u8(), 4);
     }
 

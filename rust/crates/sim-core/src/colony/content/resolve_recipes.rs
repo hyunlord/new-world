@@ -52,6 +52,15 @@ pub(super) fn resolve(r: RecipeRaw, c: &Catalog) -> Result<RecipeDef, CatalogErr
             return Err(CatalogError::new(context, "nonfood process requires positive duration/capacity and exclusively nonfood ownership"));
         }
     }
+    if r.wip.reserve_hours == 0
+        || r.wip.decay_permille_per_hour > 1000
+        || r.wip.fail_permille.iter().any(|p| *p > 1000)
+    {
+        return Err(CatalogError::new(
+            context,
+            "wip needs reserve_hours > 0 and permille values <= 1000",
+        ));
+    }
     if r.food_requirements.duration_days > 0
         && c.item(output.0)
             .is_none_or(|definition| definition.food.is_none())
@@ -136,5 +145,6 @@ pub(super) fn resolve(r: RecipeRaw, c: &Catalog) -> Result<RecipeDef, CatalogErr
             duration_days: r.food_requirements.duration_days,
         },
         auto_bill_role: r.auto_bill_role,
+        wip: r.wip,
     })
 }

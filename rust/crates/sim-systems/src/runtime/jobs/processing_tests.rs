@@ -289,3 +289,184 @@ fn authored_garment_condition_is_created_once_and_wrap_is_not_first_tunic() {
         .any(|entry| entry.kind == sim_core::chronicle::ChronicleKind::FirstTunic));
     super::invariants::check(&world, &res).expect("exact ledger");
 }
+
+fn smelt_recipe() -> &'static Recipe {
+    recipes()
+        .iter()
+        .find(|recipe| recipe.identity.id == "smelt_copper")
+        .expect("smelt_copper")
+}
+
+/// Start a craft for `person` and park it with `left` work ticks (its crafter is called away).
+fn park_after_start(
+    world: &mut World,
+    res: &mut SimResources,
+    person: Entity,
+    job: &mut Job,
+    left: u32,
+) {
+    craft::start(world, res, person, job, 1, 1).expect("start");
+    job.stage = JobStage::Working { ticks_left: left };
+    world.insert_one(person, *job).expect("active craft");
+    super::cancel::cancel(world, res, person, CancelReason::Interrupted);
+    assert_eq!(res.processing.wip.len(), 1);
+}
+
+fn last_resumed(res: &SimResources) -> i64 {
+    res.chronicle
+        .entries()
+        .iter()
+        .rev()
+        .find(|e| e.kind == sim_core::chronicle::ChronicleKind::CraftResumed)
+        .expect("CraftResumed entry")
+        .value
+}
+
+/// D-CONTENT1-10: the crafter resumes their own interrupted work (why-chain: own work + cause).
+#[test]
+fn the_owner_resumes_their_parked_craft() {
+    let recipe = passive_recipe();
+    let (mut world, mut res, person, mut job) = scene(recipe);
+    park_after_start(&mut world, &mut res, person, &mut job, 5);
+    assert_eq!(
+        processing::may_resume(&world, &res, 1, 1, 1),
+        Some(processing::Handover::Own)
+    );
+    assert_eq!(
+        craft::start(&mut world, &mut res, person, &mut job, 1, 1),
+        Some(5)
+    );
+    assert_eq!(
+        last_resumed(&res),
+        processing::Handover::Own as i64 | (CancelReason::Interrupted as i64) << 8
+    );
+}
+
+/// D-CONTENT1-10: another person takes the parked craft only after its reserve time or once its
+/// crafter is gone.
+#[test]
+fn another_person_takes_over_only_after_the_reserve_or_the_owners_death() {
+    let recipe = passive_recipe();
+    for owner_dies in [false, true] {
+        let (mut world, mut res, person, mut job) = scene(recipe);
+        let other = world.spawn((Agent { id: 2 }, Position::new(2, 3)));
+        park_after_start(&mut world, &mut res, person, &mut job, 5);
+        assert_eq!(
+            craft::start(&mut world, &mut res, other, &mut job, 1, 1),
+            None
+        );
+        assert_eq!(res.processing.wip.len(), 1, "still the owner's");
+        let expected = if owner_dies {
+            world.despawn(person).expect("owner gone");
+            processing::Handover::OwnerGone
+        } else {
+            let hour = res.rules.calendar.ticks_per_day / 24;
+            res.current_tick += u64::from(recipe.wip.reserve_hours) * hour - 1;
+            assert_eq!(
+                craft::start(&mut world, &mut res, other, &mut job, 1, 1),
+                None
+            );
+            res.current_tick += 1;
+            processing::Handover::Reserve
+        };
+        assert!(craft::start(&mut world, &mut res, other, &mut job, 1, 1).is_some());
+        assert_eq!(last_resumed(&res) & 0xFF, expected as i64);
+        assert!(res.processing.wip.is_empty());
+    }
+}
+
+/// D-CONTENT1-10: with the knowledge rule on, a person who does not practise the recipe's
+/// know-how never starts (or resumes) a flagged craft.
+#[test]
+fn a_person_without_the_know_how_never_takes_a_flagged_craft() {
+    let recipe = smelt_recipe();
+    assert!(
+        !recipe.wip.fail_permille.is_empty(),
+        "flagged in recipes.ron"
+    );
+    let (mut world, mut res, person, mut job) = scene(recipe);
+    res.rules = sim_core::rules::WorldRules::colony(0);
+    assert!(res
+        .rules
+        .colony
+        .as_ref()
+        .expect("colony")
+        .knowledge
+        .is_some());
+    assert_eq!(
+        craft::start(&mut world, &mut res, person, &mut job, 1, 1),
+        None
+    );
+    assert_eq!(res.colony.item_ledger.consumed_of(recipe.inputs[0].0), 0);
+}
+
+/// D-CONTENT1-10: failure is a keyed draw (same world, crafter, bill and tick -> same outcome),
+/// and a cooled charge costs decay_permille_per_hour of the work per hour parked.
+#[test]
+fn know_how_failure_and_cooling_are_deterministic() {
+    let recipe = smelt_recipe();
+    let outcomes = || {
+        (0..40u64)
+            .map(|tick| {
+                let (mut world, mut res, person, mut job) = scene(recipe);
+                res.current_tick = tick;
+                craft::start(&mut world, &mut res, person, &mut job, 1, 1).expect("start");
+                assert!(craft::finish_craft(&mut world, &mut res, 1, person, &job));
+                res.colony.item_ledger.created_of(recipe.output.0) > 0
+            })
+            .collect::<Vec<bool>>()
+    };
+    let first = outcomes();
+    assert_eq!(first, outcomes());
+    assert!(first.contains(&true) && first.contains(&false), "{first:?}");
+    let (mut world, mut res, person, mut job) = scene(recipe);
+    park_after_start(&mut world, &mut res, person, &mut job, 50);
+    res.current_tick += 2 * res.rules.calendar.ticks_per_day / 24;
+    let extra = recipe.work_ticks * u32::from(recipe.wip.decay_permille_per_hour) * 2 / 1000;
+    assert!(extra > 0);
+    assert_eq!(
+        craft::start(&mut world, &mut res, person, &mut job, 1, 1),
+        Some((50 + extra).min(recipe.work_ticks.max(50)))
+    );
+}
+
+/// D-CONTENT1-10: a failed alloy gives its metal back (remelt); only the fuel is lost.
+#[test]
+fn a_failed_alloy_returns_its_metal() {
+    let recipe = recipes()
+        .iter()
+        .find(|recipe| recipe.identity.id == "alloy_bronze")
+        .expect("alloy_bronze");
+    assert!(recipe.wip.fail_returns_inputs);
+    let failed = (0..200u64).find_map(|tick| {
+        let (mut world, mut res, person, mut job) = scene(recipe);
+        res.current_tick = tick;
+        craft::start(&mut world, &mut res, person, &mut job, 1, 1).expect("start");
+        assert!(craft::finish_craft(&mut world, &mut res, 1, person, &job));
+        (res.colony.item_ledger.created_of(recipe.output.0) == 0).then_some(res)
+    });
+    let res = failed.expect("a novice alloy fails within 200 draws");
+    for &(kind, n) in &recipe.inputs {
+        let back = res.colony.ground_total(kind);
+        if kind.definition().fuel_units.is_some()
+            || kind.definition().tags.iter().any(|t| t == "fuel")
+        {
+            assert_eq!(back, 0, "fuel is spent");
+        } else {
+            assert_eq!(back, u64::from(n), "metal returned");
+        }
+    }
+}
+
+/// D-CONTENT1-13 option A: the permanent steward veto a player's bill sets lasts only while that
+/// Make order runs; finishing it lifts the veto.
+#[test]
+fn finishing_a_player_make_bill_lifts_its_steward_veto() {
+    let recipe = passive_recipe();
+    let (mut world, mut res, person, mut job) = scene(recipe);
+    res.colony.workshops.get_mut(&1).expect("shop").bills[0].mode = BillMode::Make(1);
+    let target = sim_core::colony::steward::Target::Bill(1, recipe.id.code());
+    res.steward.vetoes.insert(target.clone(), u64::MAX);
+    start_and_finish(&mut world, &mut res, person, &mut job);
+    assert!(!res.steward.vetoes.contains_key(&target));
+}

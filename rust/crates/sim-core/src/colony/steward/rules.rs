@@ -135,9 +135,31 @@ pub enum Action {
         food_days: u16,
         /// Food units per person and day, in thousandths.
         daily_milli: u32,
+        /// CONTENT1 (D-CONTENT1-9): days of the village's own measured gathering (this season's
+        /// completed days, newest first) that judge what each newcomer will bring in. 0 = the
+        /// stores-only judgement in every season.
+        #[serde(default)]
+        gather_days: u16,
+        /// CONTENT1 (D-CONTENT1-9): seasons (0 = spring) in which newcomers' labour counts and the
+        /// wave is judged by the ordinary `reserve_days` horizon; in the others (the lean
+        /// window) the stores-only judgement holds.
+        #[serde(default)]
+        labour_seasons: Vec<u32>,
     },
     /// CONTENT1: barter surplus stock for a trading caravan's goods.
     Barter(BarterPlan),
+    /// CONTENT1 (D-CONTENT1-13 §2): keep metal for an alloy. While someone practises `alloy` and
+    /// any of `while_stocked` is on hand (stockpiled or on a workshop shelf), the steward's own
+    /// bills of `recipes` are suspended, so the metal they would take (and any already on their
+    /// shelf) goes to the alloy; once that no longer holds they resume.
+    HoldForAlloy {
+        /// The alloy recipe whose know-how the village has.
+        alloy: RecipeKind,
+        /// Bills that would spend the alloy's metal (plain-metal tools).
+        recipes: Vec<RecipeKind>,
+        /// The other alloy metal; on hand means the alloy can be made now.
+        while_stocked: Vec<ItemKind>,
+    },
     /// CONTENT1: keep raw materials on the stockpiles for the rule's perceived need (quarry and
     /// harvest orders for each `(item, floor)` below its floor).
     Gather {
@@ -290,10 +312,24 @@ pub fn parse_rules(text: &str) -> Result<RuleFile, String> {
                 Action::Migrants {
                     food_days,
                     daily_milli,
+                    ..
                 },
             ) => *food_days > 0 && *daily_milli > 0,
             (Condition::Cold | Condition::WinterComing, Action::Gather { items }) => {
                 !items.is_empty() && items.iter().all(|(_, floor)| *floor > 0)
+            }
+            (
+                Condition::Production,
+                Action::HoldForAlloy {
+                    alloy,
+                    recipes,
+                    while_stocked,
+                },
+            ) => {
+                alloy.recipe().is_some()
+                    && !recipes.is_empty()
+                    && recipes.iter().all(|r| r.recipe().is_some())
+                    && !while_stocked.is_empty()
             }
             (Condition::CaravanWaiting, Action::Barter(plan)) => {
                 !plan.give.is_empty() && plan.max_trades > 0

@@ -91,6 +91,7 @@
         ),
         (
             identity: (code: 6, id: "fire_pot", name_key: "RECIPE_FIRE_POT", serde_name: "FirePot", serde_aliases: [], resolver_aliases: []),
+            wip: (decay_permille_per_hour: 100, fail_permille: [200, 170, 140, 115, 95, 80, 65, 50, 40, 30, 20]),
             workshop: "hearth_fire",
             workshop_tags: ["firing"],
             inputs: [("raw_pot", 1), ("firewood", 2)],
@@ -476,6 +477,7 @@
         ),
         (
             identity: (code: 51, id: "smelt_copper", name_key: "RECIPE_SMELT_COPPER", serde_name: "SmeltCopper", serde_aliases: [], resolver_aliases: []),
+            wip: (decay_permille_per_hour: 150, fail_permille: [350, 280, 220, 170, 130, 100, 75, 55, 40, 30, 20]),
             workshop: "smelter", workshop_tags: ["smelting"],
             inputs: [("copper_ore", 2), ("charcoal", 2)], output: ("copper_ingot", 1),
             work_ticks: 120, skill: "pottery", work: "craft", quality_add: 0, material_term: None,
@@ -483,6 +485,7 @@
         ),
         (
             identity: (code: 52, id: "smelt_tin", name_key: "RECIPE_SMELT_TIN", serde_name: "SmeltTin", serde_aliases: [], resolver_aliases: []),
+            wip: (decay_permille_per_hour: 150, fail_permille: [350, 280, 220, 170, 130, 100, 75, 55, 40, 30, 20]),
             workshop: "smelter", workshop_tags: ["smelting"],
             inputs: [("tin_ore", 2), ("charcoal", 2)], output: ("tin_ingot", 1),
             work_ticks: 120, skill: "pottery", work: "craft", quality_add: 0, material_term: None,
@@ -490,6 +493,7 @@
         ),
         (
             identity: (code: 53, id: "alloy_bronze", name_key: "RECIPE_ALLOY_BRONZE", serde_name: "AlloyBronze", serde_aliases: [], resolver_aliases: []),
+            wip: (decay_permille_per_hour: 150, fail_permille: [250, 200, 160, 125, 100, 80, 60, 45, 35, 25, 15], fail_returns_inputs: true),
             workshop: "smelter", workshop_tags: ["smelting"],
             inputs: [("copper_ingot", 3), ("tin_ingot", 1), ("charcoal", 2)], output: ("bronze_ingot", 3),
             work_ticks: 120, skill: "pottery", work: "craft", quality_add: 0, material_term: None,
@@ -504,6 +508,7 @@
         ),
         (
             identity: (code: 55, id: "cast_copper_axe", name_key: "RECIPE_CAST_COPPER_AXE", serde_name: "CastCopperAxe", serde_aliases: [], resolver_aliases: []),
+            wip: (decay_permille_per_hour: 200, fail_permille: [300, 240, 190, 150, 115, 90, 70, 50, 35, 25, 15], fail_returns_inputs: true),
             workshop: "casting_bench", workshop_tags: ["casting"],
             inputs: [("copper_ingot", 1), ("clay_mould", 1), ("log", 1)], output: ("copper_axe", 1),
             work_ticks: 120, skill: "pottery", work: "craft", quality_add: 0, material_term: None,
@@ -511,6 +516,7 @@
         ),
         (
             identity: (code: 56, id: "cast_bronze_axe", name_key: "RECIPE_CAST_BRONZE_AXE", serde_name: "CastBronzeAxe", serde_aliases: [], resolver_aliases: []),
+            wip: (decay_permille_per_hour: 200, fail_permille: [300, 240, 190, 150, 115, 90, 70, 50, 35, 25, 15], fail_returns_inputs: true),
             workshop: "casting_bench", workshop_tags: ["casting"],
             inputs: [("bronze_ingot", 1), ("clay_mould", 1), ("log", 1)], output: ("bronze_axe", 1),
             work_ticks: 120, skill: "pottery", work: "craft", quality_add: 0, material_term: None,
@@ -518,6 +524,7 @@
         ),
         (
             identity: (code: 57, id: "cast_bronze_sickle", name_key: "RECIPE_CAST_BRONZE_SICKLE", serde_name: "CastBronzeSickle", serde_aliases: [], resolver_aliases: []),
+            wip: (decay_permille_per_hour: 200, fail_permille: [300, 240, 190, 150, 115, 90, 70, 50, 35, 25, 15], fail_returns_inputs: true),
             workshop: "casting_bench", workshop_tags: ["casting"],
             inputs: [("bronze_ingot", 1), ("clay_mould", 1), ("log", 1)], output: ("bronze_sickle", 1),
             work_ticks: 120, skill: "pottery", work: "craft", quality_add: 0, material_term: None,
@@ -525,6 +532,7 @@
         ),
         (
             identity: (code: 58, id: "cast_bronze_hoe", name_key: "RECIPE_CAST_BRONZE_HOE", serde_name: "CastBronzeHoe", serde_aliases: [], resolver_aliases: []),
+            wip: (decay_permille_per_hour: 200, fail_permille: [300, 240, 190, 150, 115, 90, 70, 50, 35, 25, 15], fail_returns_inputs: true),
             workshop: "casting_bench", workshop_tags: ["casting"],
             inputs: [("bronze_ingot", 1), ("clay_mould", 1), ("log", 1)], output: ("bronze_hoe", 1),
             work_ticks: 120, skill: "pottery", work: "craft", quality_add: 0, material_term: None,
@@ -532,6 +540,7 @@
         ),
         (
             identity: (code: 59, id: "cast_bronze_spear", name_key: "RECIPE_CAST_BRONZE_SPEAR", serde_name: "CastBronzeSpear", serde_aliases: [], resolver_aliases: []),
+            wip: (decay_permille_per_hour: 200, fail_permille: [300, 240, 190, 150, 115, 90, 70, 50, 35, 25, 15], fail_returns_inputs: true),
             workshop: "casting_bench", workshop_tags: ["casting"],
             inputs: [("bronze_ingot", 1), ("clay_mould", 1), ("log", 1)], output: ("bronze_spear", 1),
             work_ticks: 120, skill: "pottery", work: "craft", quality_add: 0, material_term: None,
@@ -539,6 +548,7 @@
         ),
         (
             identity: (code: 60, id: "cast_bronze_dagger", name_key: "RECIPE_CAST_BRONZE_DAGGER", serde_name: "CastBronzeDagger", serde_aliases: [], resolver_aliases: []),
+            wip: (decay_permille_per_hour: 200, fail_permille: [300, 240, 190, 150, 115, 90, 70, 50, 35, 25, 15], fail_returns_inputs: true),
             workshop: "casting_bench", workshop_tags: ["casting"],
             inputs: [("bronze_ingot", 1), ("clay_mould", 1), ("log", 1)], output: ("bronze_dagger", 1),
             work_ticks: 120, skill: "pottery", work: "craft", quality_add: 0, material_term: None,

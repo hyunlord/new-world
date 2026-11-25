@@ -86,6 +86,56 @@ pub struct RecipeDef {
     pub food_requirements: FoodRecipeRequirements,
     /// Auto bill role.
     pub auto_bill_role: Option<String>,
+    /// CONTENT1 (D-CONTENT1-10): interrupted work and know-how failure.
+    pub wip: WipDef,
+}
+
+/// CONTENT1 (D-CONTENT1-10): how a parked (interrupted) craft of this recipe behaves and how
+/// often a finished craft fails for want of skill. Numbers are design assumptions (REVIEW-REQUEST-A).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WipDef {
+    /// In-game hours a parked craft stays its crafter's before another may take it over.
+    #[serde(default = "WipDef::default_reserve_hours")]
+    pub reserve_hours: u16,
+    /// Extra work per hour parked, in thousandths of `work_ticks` (a furnace charge or a firing
+    /// cools and must be brought back); the work left never exceeds the whole work. 0 = none.
+    #[serde(default)]
+    pub decay_permille_per_hour: u16,
+    /// Chance (thousandths) that a finished craft fails, indexed by the crafter's skill level (the
+    /// last entry for higher levels): the inputs are spent and nothing is made. Empty = never.
+    #[serde(default)]
+    pub fail_permille: Vec<u16>,
+    /// A failed craft gives back its non-fuel inputs (a failed melt or pour is remelted; only the
+    /// fuel and the work are lost). False: the inputs are lost (ore to slag, a cracked pot).
+    #[serde(default)]
+    pub fail_returns_inputs: bool,
+}
+
+impl WipDef {
+    fn default_reserve_hours() -> u16 {
+        24
+    }
+
+    /// Failure chance (thousandths) at skill `level`.
+    pub fn fail_at(&self, level: u8) -> u16 {
+        self.fail_permille
+            .get(usize::from(level))
+            .or(self.fail_permille.last())
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
+impl Default for WipDef {
+    fn default() -> Self {
+        Self {
+            reserve_hours: Self::default_reserve_hours(),
+            decay_permille_per_hour: 0,
+            fail_permille: Vec::new(),
+            fail_returns_inputs: false,
+        }
+    }
 }
 
 /// Additional requirements for cooking and timed preservation recipes.

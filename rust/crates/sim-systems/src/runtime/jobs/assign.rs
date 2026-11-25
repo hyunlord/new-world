@@ -542,7 +542,12 @@ fn pick_work(
                         shop.bill(super::processing::parked_bill(res, shop.id).or(shop.active)?)?;
                     let recipe = bill.recipe.recipe()?;
                     let tile = shop.work_tile();
-                    let d = chebyshev(pos, tile);
+                    // D-CONTENT1-10: a crafter's own interrupted work comes first, wherever it waits.
+                    let d = if super::processing::owns_parked(res, shop.id, ctx.agent) {
+                        0
+                    } else {
+                        chebyshev(pos, tile)
+                    };
                     (recipe.work == work
                         && d <= radius
                         && reach(tile)
@@ -569,7 +574,9 @@ fn pick_work(
                     let to = shop.work_tile();
                     let allowed = !bill.suspended
                         && gates().recipe(recipe.id) & !ctx.practice == 0
-                        && super::craft_food::permitted(res, shop, recipe, ctx.practice);
+                        && super::craft_food::permitted(res, shop, recipe, ctx.practice)
+                        && super::processing::may_resume(ctx.world, res, id, bill.id, ctx.agent)
+                            .is_some();
                     if allowed && !colony.reservations.contains_key(&ReserveKey::Bench(to)) {
                         return Some((
                             JobKind::Craft {

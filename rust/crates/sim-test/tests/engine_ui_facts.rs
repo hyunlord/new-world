@@ -328,6 +328,8 @@ fn steward_scope_boundary_rejects_without_mutation_and_valid_changes_are_logged(
             (21, "C1_STEWARD_CORD".to_string()),
             (22, "C1_STEWARD_CLOTH".to_string()),
             (23, "C1_STEWARD_FLOUR".to_string()),
+            (24, "C1_STEWARD_CHARCOAL".to_string()),
+            (25, "C1_STEWARD_KEEP_COPPER".to_string()),
         ]
     );
 }

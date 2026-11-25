@@ -257,6 +257,55 @@ impl Drop for HorizonTimer {
 /// winter counts while preparing); otherwise `reserve_days`. Sick adults are lost labour: the need
 /// grows by adults / healthy adults. Pure read; off (false) when `horizon_permille` is 0.
 pub fn horizon_short(world: &World, res: &SimResources, policy: &FoodPlan, extra: u64) -> bool {
+    horizon_short_with(world, res, policy, Joiners::eaters(extra, policy))
+}
+
+/// CONTENT1 (D-CONTENT1-9): a migrant wave's load on the food horizon. `adults` join the head
+/// count (the sick-labour ratio); `demand_milli` is their daily ration; `net_milli` is that ration
+/// minus what they are expected to gather per day (negative when they bring more than they eat).
+/// `reserve_only`: judge by the ordinary `reserve_days` horizon with `net_milli` (the newcomers'
+/// labour counts) instead of the lean-season / winter reserve, which uses the whole ration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Joiners {
+    /// Newcomers added to the head count.
+    pub adults: u64,
+    /// Their daily ration, in thousandths.
+    pub demand_milli: u64,
+    /// Ration minus expected gathering per day, in thousandths.
+    pub net_milli: i64,
+    /// Judge by the `reserve_days` horizon only.
+    pub reserve_only: bool,
+}
+
+impl Joiners {
+    /// `extra` adults who gather nothing (the judgement before D-CONTENT1-9).
+    pub fn eaters(extra: u64, policy: &FoodPlan) -> Self {
+        let demand = extra.saturating_mul(u64::from(policy.adult_daily_milli));
+        Self {
+            adults: extra,
+            demand_milli: demand,
+            net_milli: i64::try_from(demand).unwrap_or(i64::MAX),
+            reserve_only: false,
+        }
+    }
+}
+
+fn add_net(base: u64, net: i64) -> u64 {
+    if net >= 0 {
+        base.saturating_add(net.unsigned_abs())
+    } else {
+        base.saturating_sub(net.unsigned_abs())
+    }
+}
+
+/// [`horizon_short`] with a migrant wave's expected net contribution ([`Joiners`]).
+pub fn horizon_short_with(
+    world: &World,
+    res: &SimResources,
+    policy: &FoodPlan,
+    joiners: Joiners,
+) -> bool {
+    let extra = joiners.adults;
     if policy.horizon_permille == 0 {
         return false;
     }
@@ -268,12 +317,10 @@ pub fn horizon_short(world: &World, res: &SimResources, policy: &FoodPlan, extra
         .without::<&Child>()
         .iter()
         .count() as u64;
-    if policy.lean.is_some() {
+    if policy.lean.is_some() && !joiners.reserve_only {
         // CONTENT1 (D-CONTENT1-6): the lean-season reserve judges food by what is left on each day.
         let day = crate::runtime::food::day(res);
-        let warm = facts
-            .warm_daily_milli
-            .saturating_add(extra.saturating_mul(u64::from(policy.adult_daily_milli)));
+        let warm = facts.warm_daily_milli.saturating_add(joiners.demand_milli);
         if let Some(needs) = lean_needs(res, policy, day, warm) {
             let adults = facts.adults.saturating_add(extra);
             let needs: Vec<u64> = needs
@@ -300,14 +347,13 @@ pub fn horizon_short(world: &World, res: &SimResources, policy: &FoodPlan, extra
         .saturating_mul(policy.winter_season);
     let winter_end = winter_start.saturating_add(facts.winter_days);
     let in_winter = year_day >= winter_start && year_day < winter_end;
-    let extra_milli = extra.saturating_mul(u64::from(policy.adult_daily_milli));
-    let (days, daily_milli, have) = if in_winter || facts.preparing {
+    let (days, daily_milli, have) = if (in_winter || facts.preparing) && !joiners.reserve_only {
         let days = if in_winter {
             winter_end - year_day
         } else {
             facts.winter_days
         };
-        let warm = facts.warm_daily_milli.saturating_add(extra_milli);
+        let warm = facts.warm_daily_milli.saturating_add(joiners.demand_milli);
         let cold = warm.saturating_mul(u64::from(policy.cold_multiplier)) / 1000;
         let have = if in_winter {
             facts.usable_units
@@ -318,7 +364,7 @@ pub fn horizon_short(world: &World, res: &SimResources, policy: &FoodPlan, extra
     } else {
         (
             u64::from(policy.reserve_days),
-            facts.daily_milli.saturating_add(extra_milli),
+            add_net(facts.daily_milli, joiners.net_milli),
             facts.usable_units,
         )
     };

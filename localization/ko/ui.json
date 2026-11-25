@@ -2097,5 +2097,19 @@
   "HOUSE_HOME_FMT": "사는 곳: {house}",
   "HOUSE_HOME_LODGER_FMT": "사는 곳: {house} (더부살이)",
   "HOUSE_HOME_NONE": "사는 곳: 집 없음",
-  "C1_CHRON_LEAN_NO_KEEPING_FOOD": "겨울 식량이 {missing}만큼 모자란데, 오래 두고 먹을 먹거리(견과·콩)가 가까이 자라지 않는다"
+  "C1_CHRON_LEAN_NO_KEEPING_FOOD": "겨울 식량이 {missing}만큼 모자란데, 오래 두고 먹을 먹거리(견과·콩)가 가까이 자라지 않는다",
+  "C1_CHRON_CRAFT_RESUMED_OWN": "{person}이(가) {cause} 때문에 멈췄던 자기 일({recipe})을 다시 시작했다",
+  "C1_CHRON_CRAFT_RESUMED_GONE": "{person}이(가) {owner}이(가) 없어 남은 일({recipe})을 이어받았다",
+  "C1_CHRON_CRAFT_RESUMED_RESERVE": "{person}이(가) 오래 멈춰 있던 {owner}의 일({recipe})을 이어받았다",
+  "C1_CHRON_CRAFT_RESUMED_ORDERED": "{person}이(가) 지시를 받아 일({recipe})을 이어받았다",
+  "C1_CHRON_CRAFT_FAILED": "{person}의 {recipe}이(가) 실패했다 (솜씨 {level})",
+  "C1_CRAFT_CAUSE_0": "먹고 자는 급한 일",
+  "C1_CRAFT_CAUSE_1": "재료가 사라져서",
+  "C1_CRAFT_CAUSE_2": "명령",
+  "C1_CRAFT_CAUSE_3": "길이 막혀서",
+  "C1_CRAFT_CAUSE_4": "싸움이나 소집",
+  "C1_CRAFT_CAUSE_5": "죽음",
+  "C1_CRAFT_CAUSE_6": "갈 수 없어서",
+  "C1_STEWARD_CHARCOAL": "금속을 다룰 숯 마련하기",
+  "C1_STEWARD_KEEP_COPPER": "구리를 청동용으로 남기기 (청동 연장이 더 오래 감: 구리 도끼 주문 멈춤)"
 }

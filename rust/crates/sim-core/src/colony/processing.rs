@@ -37,6 +37,14 @@ pub struct CraftWip {
     pub origin: super::cultivation::OriginShare,
     /// Work ticks still to do.
     pub ticks_left: u32,
+    /// CONTENT1 (D-CONTENT1-10): the crafter who started it; they resume it first.
+    pub owner: crate::components::AgentId,
+    /// Tick it was parked.
+    pub parked_at: u64,
+    /// Why its crafter was pulled away.
+    pub reason: crate::colony::CancelReason,
+    /// The player handed it to `owner` (`order_handover`).
+    pub ordered: bool,
 }
 
 /// Ordered batches, persisted separately from historical resource bodies.

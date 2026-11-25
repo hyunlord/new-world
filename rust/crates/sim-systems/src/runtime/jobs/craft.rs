@@ -103,6 +103,10 @@ pub fn start(
     } else {
         KnowledgeMask::MAX
     };
+    // D-CONTENT1-10: the person must practise the recipe's know-how (assignment gates it too).
+    if sim_core::colony::knowledge::gates().recipe(recipe.id) & !practice != 0 {
+        return None;
+    }
     let parked = super::processing::parked(res, workshop, bill);
     // A parked craft already holds its consumed inputs and passive slot; only a practitioner resumes.
     if !super::craft_food::permitted(res, shop, recipe, practice)
@@ -111,15 +115,35 @@ pub fn start(
         return None;
     }
     if parked {
-        let wip = super::processing::resume(res, workshop, bill)?;
+        // D-CONTENT1-10: only its crafter, or another person for a reason (owner gone, reserve over, an order).
         let agent = world.get::<&sim_core::components::Agent>(entity).ok()?.id;
+        let handover = super::processing::may_resume(world, res, workshop, bill, agent)?;
+        let wip = super::processing::resume(res, workshop, bill)?;
         res.cultivation.craft_origins.remove(&agent);
         if wip.origin.upper > 0 {
             res.cultivation.craft_origins.insert(agent, wip.origin);
         }
         job.material = wip.material;
         res.colony.touch(false);
-        return Some(wip.ticks_left);
+        // A cooled charge must be brought back: extra work per hour parked, never past the whole work.
+        let hour = (res.rules.calendar.ticks_per_day / 24).max(1);
+        let hours = res.current_tick.saturating_sub(wip.parked_at) / hour;
+        let extra =
+            u64::from(recipe.work_ticks) * u64::from(recipe.wip.decay_permille_per_hour) * hours
+                / 1000;
+        let cap = u64::from(recipe.work_ticks.max(wip.ticks_left));
+        let ticks = (u64::from(wip.ticks_left) + extra).min(cap) as u32;
+        res.chronicle.push(
+            sim_core::chronicle::ChronicleEntry::new(
+                res.current_tick,
+                sim_core::chronicle::ChronicleKind::CraftResumed,
+            )
+            .subject(agent)
+            .other((wip.owner != agent).then_some(wip.owner))
+            .cause(recipe.id.code())
+            .value(handover as i64 | (wip.reason as i64) << 8),
+        );
+        return Some(ticks);
     }
     let cutter = recipe.shelf_tool(shop);
     if recipe.tool.is_some() && cutter.is_none() {
@@ -324,6 +348,59 @@ pub fn finish_craft(
     } else {
         quality
     };
+    // D-CONTENT1-10: a know-how craft can fail for want of skill (keyed draw, replicate 1 of the
+    // quality stream): the inputs are spent, nothing is made, the bill is not counted, the
+    // crafter still learns from the work.
+    let fail = recipe.wip.fail_at(level);
+    if fail > 0
+        && sim_core::rng::keyed_below(
+            res.world_seed,
+            sim_core::rng::STREAM_QUALITY,
+            id,
+            res.current_tick,
+            bill,
+            1,
+            1000,
+        ) < u64::from(fail)
+    {
+        res.cultivation.craft_origins.remove(&id);
+        let returned: Vec<(ItemKind, u16)> = if recipe.wip.fail_returns_inputs {
+            recipe
+                .inputs
+                .iter()
+                .copied()
+                .filter(|(kind, _)| {
+                    !(kind.definition().fuel_units.is_some()
+                        || kind.definition().tags.iter().any(|t| t == "fuel"))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        for &(kind, n) in &returned {
+            if !super::items::try_put_items(res, at, ItemSpec::raw(kind, None), n) {
+                return false;
+            }
+        }
+        res.colony.item_ledger.craft_undo(&returned);
+        res.colony.item_ledger.craft_end(&[]);
+        res.chronicle.push(
+            sim_core::chronicle::ChronicleEntry::new(
+                res.current_tick,
+                sim_core::chronicle::ChronicleKind::CraftFailed,
+            )
+            .subject(id)
+            .cause(recipe.id.code())
+            .value(i64::from(level)),
+        );
+        train(
+            world,
+            entity,
+            recipe.skill,
+            scaled_ticks(recipe.work_ticks, level),
+        );
+        return true;
+    }
     let (kind, n) = recipe.output;
     let spec = ItemSpec {
         kind,
@@ -440,9 +517,16 @@ pub fn finish_craft(
         .and_then(|shop| shop.bills.iter_mut().find(|b| b.id == bill))
     {
         found.done += 1;
+        let finished = found.remaining() == Some(0);
         res.colony
             .workshop_last_used
             .insert(workshop, res.current_tick);
+        // D-CONTENT1-13 option A: a player's Make order protects its recipe here from the steward
+        // only while it runs; once done, the steward may keep that output stocked again.
+        let target = sim_core::colony::steward::Target::Bill(workshop, recipe.id.code());
+        if finished && res.steward.vetoes.get(&target) == Some(&u64::MAX) {
+            res.steward.vetoes.remove(&target);
+        }
     }
     res.colony.tallies.crafts_done += 1;
     let entry = res

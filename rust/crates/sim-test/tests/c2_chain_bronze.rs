@@ -241,8 +241,62 @@ impl Run {
                 });
             self.diag();
             panic!(
-                "{label} not reached by day {DEADLINE_DAYS} (tick {}): copper ingots created={} stockpiled={} on ground={} bronze_alloy conds={node:?} bills={:?}",
+                "{label} not reached by day {DEADLINE_DAYS} (tick {}): steward rule 24 plan={:?} enabled={} r24 gates (copper stockpiled, clamp practised, charcoal practised, charcoal bill_count)={:?} clamp burn_charcoal vetoed={:?} clamp bill edits={:?} charcoal on shelves={:?} copper-axe bills (shop, id, done, steward-owned)={:?} failed crafts by recipe={:?} charcoal on ground={} copper ingots consumed={} traded_out={} on shelves={:?} copper ingots created={} stockpiled={} on ground={} bronze_alloy conds={node:?} bills={:?}",
                 self.e.current_tick(),
+                sim_core::colony::steward::rules()
+                    .ok()
+                    .and_then(|data| data.rules.iter().find(|rule| rule.id == 24).cloned())
+                    .map(|rule| format!(
+                        "{:?}",
+                        sim_systems::runtime::steward::planning::plan(&self.e.world, &self.e.resources, &rule)
+                    )),
+                self.e.resources.steward.enabled,
+                (
+                    sim_systems::runtime::jobs::bills::stockpiled(&self.e.resources, ingot),
+                    sim_systems::runtime::knowledge::anyone_practises(
+                        &self.e.world,
+                        knowledge::gates().build(BlueprintKind::from_name("charcoal_clamp").expect("clamp")),
+                    ),
+                    sim_systems::runtime::knowledge::anyone_practises(
+                        &self.e.world,
+                        knowledge::gates().recipe(RecipeKind::from_name("burn_charcoal").expect("burn")),
+                    ),
+                    sim_systems::runtime::jobs::bills::bill_count(&self.e.world, &self.e.resources, item("charcoal")),
+                ),
+                {
+                    let burn = RecipeKind::from_name("burn_charcoal").expect("burn");
+                    c.workshops
+                        .values()
+                        .filter(|s| s.bills.iter().any(|b| b.recipe == burn))
+                        .map(|s| (s.id, self.e.resources.steward.vetoes.get(&sim_core::colony::steward::Target::Bill(s.id, burn.code())).copied()))
+                        .collect::<Vec<_>>()
+                },
+                c.command_log
+                    .iter()
+                    .filter(|r| matches!(r.command, Command::SetBillMode { .. } | Command::SetBillSuspended { .. } | Command::MoveBill { .. }))
+                    .map(|r| format!("{:?}", r.command))
+                    .collect::<Vec<_>>(),
+                c.workshops.values().map(|s| (s.id, s.shelved(item("charcoal")))).filter(|x| x.1 > 0).collect::<Vec<_>>(),
+                c.workshops
+                    .values()
+                    .flat_map(|s| s.bills.iter().map(move |b| (s.id, b)))
+                    .filter(|(_, b)| b.recipe == RecipeKind::from_name("cast_copper_axe").expect("recipe"))
+                    .map(|(shop, b)| (shop, b.id, b.done, self.e.resources.steward.owned.iter().any(|o| matches!(&o.command, Command::AddBill { workshop, recipe, .. } if *workshop == shop && *recipe == b.recipe))))
+                    .collect::<Vec<_>>(),
+                self.e
+                    .resources
+                    .chronicle
+                    .entries()
+                    .iter()
+                    .filter(|e| e.kind == sim_core::chronicle::ChronicleKind::CraftFailed)
+                    .fold(std::collections::BTreeMap::new(), |mut m, e| {
+                        *m.entry(e.cause).or_insert(0u32) += 1;
+                        m
+                    }),
+                c.ground_total(item("charcoal")),
+                c.item_ledger.consumed_of(ingot),
+                c.item_ledger.traded_out_of(ingot),
+                c.workshops.values().map(|s| (s.id, s.shelved(ingot))).filter(|x| x.1 > 0).collect::<Vec<_>>(),
                 c.item_ledger.created_of(ingot),
                 sim_systems::runtime::jobs::bills::stockpiled(&self.e.resources, ingot),
                 c.ground_total(ingot),

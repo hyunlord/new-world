@@ -33,7 +33,7 @@
 // (Was "someone is Cold": no adult was ever Cold in 16 x 60 d c11 runs, so the fibre chain never started.)
  (id: 18, label: "C1_STEWARD_FIBRE", scope: All, cooldown: 360, condition: WinterComing, action: Gather(items: [(FlaxStalks, 6)])),
  // CONTENT1 (BALANCE_DEBT): a waiting wave joins while stored food feeds everyone, newcomers included, one day at 2.4 units a day (newcomers-only let seed 5 outgrow its food and starve).
- (id: 19, label: "C1_STEWARD_MIGRANTS", scope: All, cooldown: 60, condition: MigrantsWaiting, action: Migrants(food_days: 1, daily_milli: 2400)),
+ (id: 19, label: "C1_STEWARD_MIGRANTS", scope: All, cooldown: 60, condition: MigrantsWaiting, action: Migrants(food_days: 1, daily_milli: 2400, gather_days: 3, labour_seasons: [0, 1])),
  // CONTENT1 (BALANCE_DEBT): surplus above the kept counts pays for lacked artifacts first, then seeds, meat, flint, hides.
  // Food is never given (seed 5 starved after bartering its nuts away: ablation probe/ab).
  (id: 20, label: "C1_STEWARD_BARTER", scope: All, cooldown: 60, condition: CaravanWaiting, action: Barter((give: [(Firewood, 80), (Log, 40), (Hide, 4), (Clay, 10), (Stone, 10), (Flint, 8)], take: [(BarleySeed, 4), (LentilSeed, 4), (PeaSeed, 4), (MilletSeed, 4), (RyeSeed, 4), (Meat, 10), (Flint, 6), (Hide, 4)], lacked: true, max_trades: 2))),
@@ -45,4 +45,8 @@
  (id: 22, label: "C1_STEWARD_CLOTH", scope: All, cooldown: 360, condition: WinterComing, action: Bills(recipes: [(RetFlax, 2), (MakeHandSpindle, 1), (SpinThread, 2), (WeaveCloth, 1)], winter_recipe: SplitFirewood, days: 0)),
  // CONTENT1 (BALANCE_DEBT): grain on hand is ground into flour, once someone knows the quern.
  (id: 23, label: "C1_STEWARD_FLOUR", scope: All, cooldown: 360, condition: Production, action: Bills(recipes: [(GrindFlour, 2)], winter_recipe: SplitFirewood, days: 0, stocked: [WildGrain])),
+ // CONTENT1 (D-CONTENT1-12): metal on hand needs fuel to alloy and cast; failed smelts and pours burn charcoal, so keep some (the clamp's recipe, once someone practises charcoal).
+ (id: 24, label: "C1_STEWARD_CHARCOAL", scope: All, cooldown: 360, condition: Production, action: Bills(recipes: [(BurnCharcoal, 4)], winter_recipe: SplitFirewood, days: 0, stocked: [CopperIngot])),
+ // CONTENT1 (D-CONTENT1-13 §2): once the village can alloy bronze and has tin, its copper goes to the alloy, not to copper axes (bronze tools last longer).
+ (id: 25, label: "C1_STEWARD_KEEP_COPPER", scope: All, cooldown: 60, condition: Production, action: HoldForAlloy(alloy: AlloyBronze, recipes: [CastCopperAxe], while_stocked: [TinIngot, TinOre])),
 ])
