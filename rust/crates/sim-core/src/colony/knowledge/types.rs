@@ -162,6 +162,13 @@ pub enum Cond {
     Practice(u8, u32),
     /// The settlement completed this many exchanges that delivered incoming goods.
     Trades(u32),
+    /// CONTENT1: at least `n` items of the kind were ever brought in or made (the item ledger's
+    /// `created`): practice with a material, even when it was eaten or used up since.
+    Made(ItemKind, u16),
+    /// CONTENT1: at least `n` ore deposits were seen (revealed by quarrying or walking near them).
+    OreSeen(u16),
+    /// CONTENT1: the settlement lived through at least `n` pressures of this kind (wolves, a cold snap).
+    Endured(crate::colony::story::PressureKind, u16),
 }
 
 /// The apprenticeship and oral channels a node may unlock.

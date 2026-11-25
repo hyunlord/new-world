@@ -1,7 +1,7 @@
 //! DiscoverySystem: curious adults who hold every prerequisite may discover a node whose settlement conditions hold.
 //!
 //! Priority: 163 (`DISCOVERY_PRIORITY`). Interval: 240 ticks (fixed; `KnowledgeRule::discovery_interval` must match — a test checks). Gate: `ColonyRule::knowledge`.
-//! Reads: `Agent`, `Child`, `Lineage`, `Temperament`, `Knowledge`, `Skills`; `SimResources.colony` (ground items, zones, resource nodes, item ledger), `settlements` (hearths), `rules` (neighbours: eureka), `world_seed`
+//! Reads: `Agent`, `Child`, `Lineage`, `Temperament`, `Knowledge`, `Skills`; `SimResources.colony` (ground items, zones, resource nodes, item ledger, story pressures), `ore` (revealed deposits), `settlements` (hearths), `rules` (neighbours: eureka), `world_seed`
 //! Writes: `Knowledge` (a discovered node at `discovery_gain` ‰, `Source::Discovered`); `SimResources.colony.tallies` (discoveries), `colony.neighbours.tallies` (eurekas), `chronicle`
 //! Events: chronicle `KnowledgeDiscovered` (subject the discoverer, value the node id), M5.5 `Eureka` (cause the artifact, value the node)
 //!
@@ -20,7 +20,7 @@
 //!
 //! M5.5 (ADR 0032, eureka; only under `ColonyRule::neighbours`): while the
 //! colony holds an artifact whose producing node no living colonist practises
-//! (`neighbours::trade::clues`), that node's stockpile conditions count as met
+//! (`neighbours::trade::clues`), that node's stockpile/made conditions count as met
 //! and its draw succeeds on `eureka_permille` / 1,000 of the odds (×3) — the
 //! same keyed draw, so a clue only widens it. A discovery the clue decided (the
 //! plain draw would have lost, or the node's conditions were met only through
@@ -64,6 +64,94 @@ pub fn clay_bank_near(res: &SimResources, d: u32) -> bool {
     })
 }
 
+/// CONTENT1: the chronicle entry a discovery of `id` grew from — the latest trade for a trade
+/// condition, else the latest discovery of a prerequisite or known-condition node, else the
+/// settlement's founding (the founders brought the prerequisites).
+pub fn discovery_cause(chronicle: &sim_core::chronicle::Chronicle, id: u8) -> Option<u32> {
+    let node = defs().get(id)?;
+    if node.discover.iter().any(|c| matches!(c, Cond::Trades(_))) {
+        if let Some(i) = chronicle.last_index_where(|e| e.kind == ChronicleKind::Traded) {
+            return Some(i);
+        }
+    }
+    // Perceived causes: the ore someone saw, the pressure the village endured.
+    if node.discover.iter().any(|c| matches!(c, Cond::OreSeen(_))) {
+        if let Some(i) = chronicle.last_index_where(|e| e.kind == ChronicleKind::OreDiscovered) {
+            return Some(i);
+        }
+    }
+    for c in &node.discover {
+        if let Cond::Endured(kind, _) = c {
+            if let Some(i) = chronicle.last_index_where(|e| {
+                e.kind == ChronicleKind::PressureBegan && e.cause == kind.code()
+            }) {
+                return Some(i);
+            }
+        }
+    }
+    // The latest steward order that gathered or made a material of a stockpile/made condition, for its
+    // perceived need (the rule's label: cold, binding, grain on hand).
+    let materials: Vec<sim_core::colony::ItemKind> = node
+        .discover
+        .iter()
+        .filter_map(|c| match c {
+            Cond::Stockpile(kind, _) | Cond::Made(kind, _) => Some(*kind),
+            _ => None,
+        })
+        .collect();
+    if let Ok(data) = sim_core::colony::steward::rules() {
+        let serving: Vec<u32> = data
+            .rules
+            .iter()
+            .filter(|rule| match &rule.action {
+                sim_core::colony::steward::Action::Gather { items } => {
+                    items.iter().any(|(kind, _)| materials.contains(kind))
+                }
+                sim_core::colony::steward::Action::Bills { recipes, .. } => {
+                    recipes.iter().any(|(recipe, _)| {
+                        recipe
+                            .recipe()
+                            .is_some_and(|r| materials.contains(&r.output.0))
+                    })
+                }
+                _ => false,
+            })
+            .map(|rule| u32::from(rule.id))
+            .collect();
+        if !serving.is_empty() {
+            if let Some(i) = chronicle.last_index_where(|e| {
+                e.kind == ChronicleKind::StewardAction && serving.contains(&e.cause)
+            }) {
+                return Some(i);
+            }
+        }
+    }
+    let roots: Vec<i64> = node
+        .prereqs
+        .iter()
+        .copied()
+        .chain(node.discover.iter().filter_map(|c| match c {
+            Cond::Knows(other, _) => Some(*other),
+            _ => None,
+        }))
+        .map(i64::from)
+        .collect();
+    chronicle
+        .last_index_where(|e| {
+            matches!(
+                e.kind,
+                ChronicleKind::KnowledgeDiscovered | ChronicleKind::Eureka
+            ) && roots.contains(&e.value)
+        })
+        .or_else(|| {
+            chronicle
+                .entries()
+                .iter()
+                .position(|e| e.kind == ChronicleKind::SettlementFormed)
+                .and_then(|i| u32::try_from(i).ok())
+        })
+}
+
 /// Whether one condition holds for the settlement.
 pub fn holds(world: &World, res: &SimResources, cond: Cond) -> bool {
     match cond {
@@ -78,6 +166,28 @@ pub fn holds(world: &World, res: &SimResources, cond: Cond) -> bool {
             .any(|(_, k)| k.proficiency(id) >= p),
         Cond::ClayBankNear(d) => clay_bank_near(res, d),
         Cond::Trades(count) => res.colony.neighbours.tallies.trades >= u64::from(count),
+        Cond::OreSeen(n) => {
+            res.ore.deposits.values().filter(|d| d.revealed).count() >= usize::from(n)
+        }
+        Cond::Endured(kind, n) => {
+            let story = &res.colony.story;
+            story
+                .history
+                .iter()
+                .chain(&story.active)
+                .filter(|p| p.kind == kind)
+                .count()
+                >= usize::from(n)
+        }
+        Cond::Made(kind, n) => {
+            res.colony
+                .item_ledger
+                .created
+                .get(&kind)
+                .copied()
+                .unwrap_or(0)
+                >= u64::from(n)
+        }
         Cond::Practice(code, count) => world.query::<&Skills>().iter().any(|(_, skills)| {
             skills
                 .completed
@@ -93,7 +203,7 @@ pub fn conditions(world: &World, res: &SimResources) -> KnowledgeMask {
     conditions_with(world, res, KnowledgeMask::ZERO)
 }
 
-/// [`conditions`] where the nodes of `clues` (M5.5 eureka) count their stockpile conditions as met.
+/// [`conditions`] where the nodes of `clues` (M5.5 eureka) count their stockpile/made conditions as met.
 pub fn conditions_with(world: &World, res: &SimResources, clues: KnowledgeMask) -> KnowledgeMask {
     defs()
         .nodes
@@ -102,7 +212,7 @@ pub fn conditions_with(world: &World, res: &SimResources, clues: KnowledgeMask) 
             n.status == sim_core::colony::knowledge::ContentStatus::Connected
                 && !n.discover.is_empty()
                 && n.discover.iter().all(|c| {
-                    (clues & bit(n.id) != 0 && matches!(c, Cond::Stockpile(..)))
+                    (clues & bit(n.id) != 0 && matches!(c, Cond::Stockpile(..) | Cond::Made(..)))
                         || holds(world, res, *c)
                 })
         })
@@ -210,10 +320,12 @@ impl RuntimeSystem for DiscoverySystem {
             );
             for (id, clue) in found {
                 resources.colony.tallies.discoveries += 1;
-                resources.chronicle.push(
+                let cause = discovery_cause(&resources.chronicle, id);
+                resources.chronicle.push_caused(
                     ChronicleEntry::new(tick, ChronicleKind::KnowledgeDiscovered)
                         .subject(p.id)
                         .value(i64::from(id)),
+                    cause.map(sim_core::chronicle::CauseRef::Entry),
                 );
                 if let Some(artifact) = clues.get(&id).filter(|_| clue) {
                     resources.colony.neighbours.tallies.eurekas += 1;

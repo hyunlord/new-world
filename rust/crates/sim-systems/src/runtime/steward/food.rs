@@ -11,10 +11,23 @@ pub use observe::observe;
 use sim_core::colony::steward::FoodPlan;
 use sim_core::colony::Command;
 use sim_engine::SimResources;
-pub use summary::{summary, winter_need, FoodSummary};
+pub use summary::{horizon_short, summary, winter_need, FoodSummary};
 /// Missing cooking and vessel stations use the same targets as ordinary food planning.
 pub(super) fn workshop_space_needed(world: &World, res: &SimResources, policy: &FoodPlan) -> bool {
     cooking::workshop_space_needed(world, res, policy)
+}
+
+/// CONTENT1 `Condition::WinterComing`: the food plan's winter preparation window or winter itself.
+pub fn winter_near(res: &SimResources) -> bool {
+    let Ok(data) = sim_core::colony::steward::rules() else {
+        return false;
+    };
+    data.rules.iter().any(|rule| match &rule.action {
+        sim_core::colony::steward::Action::FoodPlan(policy) => {
+            summary::lean_needs(res, policy, crate::runtime::food::day(res), 0).is_some()
+        }
+        _ => false,
+    })
 }
 
 /// Plan normal replayable commands from one current food snapshot.
@@ -25,7 +38,9 @@ pub fn plan(world: &World, res: &SimResources, policy: &FoodPlan) -> Vec<Command
     let roofed_store = res.colony.rooms.values().any(|room| {
         room.role == sim_core::rooms::RoomRole::Storehouse && super::housing::constructed(res, room)
     });
-    if roofed_store {
+    // CONTENT1 (D-CONTENT1-5): stores short of the next reliable food make the village lay in the
+    // lean-season reserve even before a roofed store stands (keeping is judged at stockpile lifetime).
+    if roofed_store || horizon_short(world, res, policy, 0) {
         commands.extend(harvest::plan(world, res, policy, &facts));
     } else {
         // Keep immediate meals available while the real storage enclosure is built.
@@ -75,18 +90,36 @@ pub(crate) fn harvest_budget_observation(
     let roofed = res.colony.rooms.values().any(|room| {
         room.role == sim_core::rooms::RoomRole::Storehouse && super::housing::constructed(res, room)
     });
-    if !roofed {
-        policy.reserve_days = 1;
-    }
+    // One snapshot: `summary` does not read `reserve_days` (perf: the mind captures this every pass).
+    #[cfg(feature = "subprofile")]
+    let timer = crate::subprofile::Timer::start();
     let mut facts = summary(world, res, &policy);
-    if !roofed {
+    #[cfg(feature = "subprofile")]
+    timer.stop("c1_budget_summary");
+    #[cfg(feature = "subprofile")]
+    let timer = crate::subprofile::Timer::start();
+    // CONTENT1: a short lean season (D-CONTENT1-6) lifts the pre-storehouse 1-day cap for self-harvest.
+    let lean_short = policy.lean.is_some() && facts.lean_missing > 0;
+    let immediate_only = !roofed && !lean_short;
+    if immediate_only {
+        policy.reserve_days = 1;
         facts.preparing = false;
     }
     let (immediate, durable) = harvest::targets(&policy, &facts);
     let (pending_immediate, pending_durable) = harvest::pending_output(world, res, &policy, &facts);
+    #[cfg(feature = "subprofile")]
+    let split = crate::subprofile::Timer::start();
     let convertible = cooking::convertible_immediate(world, res, &policy, &facts);
+    #[cfg(feature = "subprofile")]
+    split.stop("c1_bt_convertible");
+    #[cfg(feature = "subprofile")]
+    let split = crate::subprofile::Timer::start();
     let capacity = harvest_capacity(world, res, &policy, &facts, convertible);
+    #[cfg(feature = "subprofile")]
+    split.stop("c1_bt_capacity");
     let pending_immediate = pending_immediate.saturating_add(convertible);
+    #[cfg(feature = "subprofile")]
+    timer.stop("c1_budget_targets");
     Some((
         facts,
         (immediate, durable, pending_immediate, pending_durable),
@@ -102,7 +135,24 @@ fn harvest_capacity(
     facts: &FoodSummary,
     convertible: u64,
 ) -> u64 {
-    cooking::food_headroom(world, res, policy, facts).saturating_sub(convertible)
+    let headroom = cooking::food_headroom(world, res, policy, facts).saturating_sub(convertible);
+    // CONTENT1 (D-CONTENT1-6): while the lean season is short, headroom scales with the missing
+    // units, bounded by `max_headroom_days` of cold-rate need so a full village stops.
+    let Some(lean) = policy.lean.as_ref().filter(|_| facts.lean_missing > 0) else {
+        return headroom;
+    };
+    let ceiling = facts
+        .warm_daily_milli
+        .saturating_mul(u64::from(policy.cold_multiplier))
+        .saturating_mul(u64::from(lean.max_headroom_days))
+        / 1_000_000;
+    headroom.max(
+        facts
+            .lean_missing
+            .saturating_mul(u64::from(lean.headroom_permille))
+            .div_ceil(1000)
+            .min(ceiling),
+    )
 }
 
 fn seed_reserve(
@@ -292,5 +342,7 @@ mod cooking_bill_tests;
 
 #[cfg(test)]
 mod horizon_tests;
+#[cfg(test)]
+mod lean_tests;
 #[cfg(test)]
 mod preservation_tests;

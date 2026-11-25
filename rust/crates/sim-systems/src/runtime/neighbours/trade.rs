@@ -373,10 +373,15 @@ pub fn trade(
     nb.tallies.value_taken += take_value;
     nb.version += 1;
     res.colony.touch(false);
-    res.chronicle.push(
+    // CONTENT1: the trade happened because this caravan came (the "why?" chain).
+    let came = res
+        .chronicle
+        .last_index_where(|e| e.kind == ChronicleKind::TraderArrived && e.value == i64::from(c.id));
+    res.chronicle.push_caused(
         ChronicleEntry::new(res.current_tick, ChronicleKind::Traded)
             .cause(u32::from(c.neighbour))
             .value((give_value.min(65_535) << 16 | take_value.min(65_535)) as i64),
+        came.map(sim_core::chronicle::CauseRef::Entry),
     );
     // C2-b: imported ore/ingot goods keep their trade as a recorded metal source.
     if let Some(traded) = res

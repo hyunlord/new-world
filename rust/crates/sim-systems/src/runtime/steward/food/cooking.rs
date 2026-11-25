@@ -486,8 +486,16 @@ pub(super) fn convertible_immediate(
     facts: &FoodSummary,
 ) -> u64 {
     let mut inputs = free_inputs(world, res);
+    #[cfg(feature = "subprofile")]
+    let split = crate::subprofile::Timer::start();
     let reserved = super::dependencies::cooking_reserve(world, res, policy, facts);
+    #[cfg(feature = "subprofile")]
+    split.stop("c1_cv_reserve");
+    #[cfg(feature = "subprofile")]
+    let split = crate::subprofile::Timer::start();
     let targets = priority_targets(world, res, policy, facts, &reserved, false).targets;
+    #[cfg(feature = "subprofile")]
+    split.stop("c1_cv_priority");
     let mut deductions = reserved;
     for ((_, item), count) in &mut inputs {
         let deduction = deductions.entry(*item).or_default();

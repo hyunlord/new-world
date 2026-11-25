@@ -189,6 +189,9 @@ static func condition(locale: Node, node: Dictionary, i: int) -> String:
 		3: return trf(locale, COND_KEYS[3], {"amount": amount})
 		4: return trf(locale, "TECH_COND_PRACTICE_FMT", {"skill": EconomyText.work(locale, name), "amount": amount})
 		5: return trf(locale, "C2_COND_TRADES_FMT", {"amount": amount})
+		6: return trf(locale, "C1_COND_MADE_FMT", {"item": EconomyText.item(locale, item_code(name)), "amount": amount})
+		7: return trf(locale, "C1_COND_ORE_SEEN_FMT", {"amount": amount})
+		8: return trf(locale, "C1_COND_ENDURED_FMT", {"pressure": ltr(locale, "M5_PRESSURE_" + name.to_upper()), "amount": amount})
 	return ltr(locale, "UI_UNKNOWN")
 
 

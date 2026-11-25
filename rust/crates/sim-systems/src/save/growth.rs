@@ -174,7 +174,7 @@ pub(super) fn validate(res: &SimResources) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::save::{decode, encode, load, load_with, save, BodyV24, BodyV26, Envelope};
+    use crate::save::{decode, encode, load, load_with, save, BodyV24, BodyV27, Envelope};
 
     fn engine() -> sim_engine::SimEngine {
         sim_core::colony::content::bootstrap(sim_core::colony::content::BootSelection::Bundled)
@@ -187,9 +187,9 @@ mod tests {
         use sim_core::colony::household::{HouseHistory, HouseId, HouseholdId};
         let mut engine = engine();
         let valid = save(&mut engine).expect("save");
-        assert_eq!(&valid[8..12], &26u32.to_le_bytes());
+        assert_eq!(&valid[8..12], &crate::save::FORMAT_VERSION.to_le_bytes());
         let mut envelope: Envelope = decode(&valid[12..]).expect("envelope");
-        let mut body: BodyV26 = decode(&envelope.payload).expect("body26");
+        let mut body: BodyV27 = decode(&envelope.payload).expect("body26");
         assert_eq!(
             body.housing,
             Default::default(),
@@ -232,7 +232,7 @@ mod tests {
         );
         assert_eq!(save(&mut restored).expect("stable growth"), valid);
         let mut envelope: Envelope = decode(&valid[12..]).expect("envelope");
-        let mut body: BodyV26 = decode(&envelope.payload).expect("body25");
+        let mut body: BodyV27 = decode(&envelope.payload).expect("body25");
         body.growth.path_stage.pop();
         envelope.payload = encode(&body).expect("malformed growth");
         let mut corrupt = valid[..12].to_vec();
@@ -265,14 +265,14 @@ mod tests {
             [(7, 0)].into_iter().collect()
         );
         let mut envelope: Envelope = decode(&valid[12..]).expect("envelope");
-        let mut body: BodyV26 = decode(&envelope.payload).expect("body25");
+        let mut body: BodyV27 = decode(&envelope.payload).expect("body25");
         let mut legacy = valid[..8].to_vec();
         legacy.extend(24u32.to_le_bytes());
         let mut old = Envelope {
             revision: envelope.revision.clone(),
             payload: Vec::new(),
         };
-        let BodyV26 {
+        let BodyV27 {
             legacy: v24_body,
             growth: v24_growth,
             ..
@@ -482,7 +482,7 @@ mod tests {
         let valid = save(&mut engine).expect("valid save");
         for stage in [u8::MAX, sim_core::colony::paths::STAGE_PAVED] {
             let mut envelope: Envelope = decode(&valid[12..]).expect("envelope");
-            let mut body: BodyV26 = decode(&envelope.payload).expect("body25");
+            let mut body: BodyV27 = decode(&envelope.payload).expect("body25");
             body.growth.path_stage[0] = stage;
             envelope.payload = encode(&body).expect("corrupt stage");
             let mut corrupt = valid[..12].to_vec();

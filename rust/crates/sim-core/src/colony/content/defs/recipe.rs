@@ -40,8 +40,15 @@ pub struct PassiveProcessDef {
     pub duration_days: u32,
     /// Pending batches, including outputs waiting for placement, per workshop.
     pub capacity: u16,
-    /// Whether a cardinal river neighbour is required to advance processing.
+    /// Whether water is required to advance processing.
     pub requires_river: bool,
+    /// CONTENT1 (D-CONTENT1-7): standing or slow water that wets a dug pit. With
+    /// `water_reach` 0 only cardinal river contact counts (the format17 rule).
+    #[serde(default)]
+    pub water_terrain: Vec<crate::material::TerrainType>,
+    /// A dug pit fills from `water_terrain` within this many tiles (Chebyshev).
+    #[serde(default)]
+    pub water_reach: u8,
 }
 
 /// Validated RecipeDef metadata.

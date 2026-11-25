@@ -15,7 +15,7 @@ fn stage1_policy_changes_are_explicit_against_published_base() {
     );
     assert_eq!(
         current.rules.iter().map(|r| r.id).collect::<Vec<_>>(),
-        vec![1, 2, 3, 4, 5, 7, 9, 10, 8, 11, 12, 13, 14, 15, 16, 17]
+        vec![1, 2, 3, 4, 5, 7, 9, 10, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
     );
     let livestock = current
         .rules
@@ -83,6 +83,10 @@ fn stage1_policy_changes_are_explicit_against_published_base() {
         panic!("food planning remains rule 8");
     };
     assert!(food.cultivation.take().is_some());
+    // CONTENT1 explicit policy changes: the food-security horizon (D-CONTENT1-5) and the lean-season
+    // reserve (D-CONTENT1-6) are new fields; BASE had neither.
+    assert_eq!(std::mem::take(&mut food.horizon_permille), 1000);
+    assert!(food.lean.take().is_some());
     let Action::FoodPlan(mut expected_food) = base.rules[7].action.clone() else {
         panic!("BASE rule 8 remains food planning");
     };

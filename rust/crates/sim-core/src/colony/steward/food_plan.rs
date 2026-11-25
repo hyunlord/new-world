@@ -48,6 +48,44 @@ pub struct FoodPlan {
     pub vessel_recipes: Vec<(RecipeKind, u16)>,
     /// Stockpile storage lifetime required past winter's start for reserve harvest.
     pub winter_keep_days: u32,
+    /// CONTENT1 food-security horizon: the share (‰) of the food the village needs until its next
+    /// reliable food (the rest of the lean season, or `reserve_days` outside it) that its stores must
+    /// cover; below it the steward puts food work before crafts and trade and turns migrants away.
+    /// Sick adults count as lost labour (the need grows by adults / healthy adults). 0 = off.
+    #[serde(default)]
+    pub horizon_permille: u32,
+    /// CONTENT1 lean-season reserve (D-CONTENT1-6 option A); None keeps the pre-CONTENT1 winter target.
+    #[serde(default)]
+    pub lean: Option<LeanPlan>,
+}
+
+/// CONTENT1 lean-season reserve: the reserve counts only food that still exists on each lean-season
+/// day (spoilage by item lifetime and store), the steward prefers foods that keep, and the harvest
+/// caps grow with the missing units (bounded, so a full village never over-harvests).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeanPlan {
+    /// One extra harvest mark per firing for this many missing lean-season units.
+    pub units_per_mark: u32,
+    /// Ceiling on the extra marks per firing.
+    pub max_extra_marks: u32,
+    /// Harvest headroom while short, in ‰ of the missing lean-season units.
+    pub headroom_permille: u32,
+    /// Ceiling on that headroom, in days of the village's cold-rate need.
+    pub max_headroom_days: u32,
+    /// Harvest reach from the hearth while short (autumn forays for nuts and pulses beyond the daily
+    /// `FoodPlan::forage_radius`); never below it.
+    pub forage_radius: u32,
+}
+
+impl FoodPlan {
+    /// CONTENT1: the harvest reach for `lean_missing` missing lean-season units.
+    pub fn harvest_radius(&self, lean_missing: u64) -> u32 {
+        match &self.lean {
+            Some(lean) if lean_missing > 0 => lean.forage_radius.max(self.forage_radius),
+            _ => self.forage_radius,
+        }
+    }
 }
 impl FoodPlan {
     pub(super) fn valid(&self) -> bool {
@@ -68,6 +106,9 @@ impl FoodPlan {
             && self.forage_radius > 0
             && self.harvest_batch > 0
             && self.cooked_days_milli > 0
+            && self.lean.as_ref().is_none_or(|lean| {
+                lean.units_per_mark > 0 && lean.headroom_permille > 0 && lean.max_headroom_days > 0
+            })
             && !self.recipes.is_empty()
             && self.recipes.iter().all(|recipe| recipe.recipe().is_some())
             && self

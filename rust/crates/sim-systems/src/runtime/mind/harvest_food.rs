@@ -184,8 +184,12 @@ impl HarvestBudget {
         if !super::context::steward_plans_food(res) {
             return None;
         }
-        let (facts, (immediate, durable, pending, pending_durable), capacity) =
-            crate::runtime::steward::food::harvest_budget_observation(world, res)?;
+        #[cfg(feature = "subprofile")]
+        let timer = crate::subprofile::Timer::start();
+        let observed = crate::runtime::steward::food::harvest_budget_observation(world, res);
+        #[cfg(feature = "subprofile")]
+        timer.stop("c1_budget_observation");
+        let (facts, (immediate, durable, pending, pending_durable), capacity) = observed?;
         let rules = sim_core::colony::steward::rules().ok()?;
         let keep = rules.rules.iter().find_map(|rule| match &rule.action {
             sim_core::colony::steward::Action::FoodPlan(policy) => Some(policy.winter_keep_days),
@@ -400,8 +404,10 @@ mod budget_tests {
         );
         let budget = HarvestBudget::capture(&world, &res).unwrap();
         assert!(budget.durable > 0);
-        assert_eq!(budget.capacity, 0);
-        assert!(!budget.permits(&res, (1, 3)));
+        // CONTENT1 (D-CONTENT1-6): the 22 roots do not last the lean season, so the harvest cap
+        // scales with the shortfall instead of closing at the physical store size.
+        assert!(budget.capacity >= budget.durable);
+        assert!(budget.permits(&res, (1, 3)));
         res.colony.designations.insert((1, 3), Designation::Harvest);
         let budget = HarvestBudget::capture(&world, &res).unwrap();
         assert!(budget.permits(&res, (1, 3)));

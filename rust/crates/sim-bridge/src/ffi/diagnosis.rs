@@ -644,8 +644,7 @@ pub fn collect_weaving_diagnosis(engine: &SimEngine) -> WeavingDiagnosis {
                 .workshops
                 .get(&batch.workshop)
                 .is_some_and(|shop| {
-                    !batch.requires_river
-                        || sim_systems::runtime::jobs::processing::wet(res, shop.top_left)
+                    sim_systems::runtime::jobs::processing::batch_wet(res, batch, shop.top_left)
                 });
             let key = if batch.remaining_ticks == 0 {
                 "S2_DIAG_OUTPUT"
@@ -695,12 +694,9 @@ pub fn collect_weaving_diagnosis(engine: &SimEngine) -> WeavingDiagnosis {
             ));
             break;
         };
-        if recipe
-            .process
-            .as_ref()
-            .is_some_and(|process| process.requires_river)
-            && !sim_systems::runtime::jobs::processing::wet(res, shop.top_left)
-        {
+        if recipe.process.as_ref().is_some_and(|process| {
+            !sim_systems::runtime::jobs::processing::wet_for(res, shop.top_left, process)
+        }) {
             out.chain.push(("S2_DIAG_DRY", "", String::new()));
         } else if let Some(tool) = recipe
             .tool

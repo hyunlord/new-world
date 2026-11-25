@@ -37,6 +37,13 @@ pub struct FoodSummary {
     pub preparing: bool,
     /// Calendar days in winter.
     pub winter_days: u32,
+    /// CONTENT1: reachable edible lots as (first day they are gone, units), for the lean-season reserve.
+    pub lean_lots: Vec<(u32, u64)>,
+    /// CONTENT1: unmet need per day (thousandths) from today to the end of the coming winter
+    /// (`FoodPlan::lean`; empty outside the preparation window and winter).
+    pub lean_unmet: Vec<u64>,
+    /// CONTENT1: the units `lean_unmet` adds up to.
+    pub lean_missing: u64,
 }
 
 /// Frozen owner bar: warm adults times six days times 12/5 units per day.
@@ -116,6 +123,7 @@ pub fn summary(world: &World, res: &SimResources, policy: &FoodPlan) -> FoodSumm
         }
         let units = u64::from(stack.count) * u64::from(food.units);
         facts.usable_units += units;
+        facts.lean_lots.push((day.saturating_add(remaining), units));
         if food.cooked {
             facts.cooked_units += units;
         }
@@ -130,7 +138,84 @@ pub fn summary(world: &World, res: &SimResources, policy: &FoodPlan) -> FoodSumm
             facts.winter_units += units;
         }
     }
+    if policy.lean.is_some() {
+        #[cfg(feature = "subprofile")]
+        let timer = crate::subprofile::Timer::start();
+        if let Some(needs) = lean_needs(res, policy, day, facts.warm_daily_milli) {
+            facts.lean_unmet = lean_unmet(&facts.lean_lots, day, &needs);
+            facts.lean_missing = facts.lean_unmet.iter().sum::<u64>().div_ceil(1000);
+        }
+        #[cfg(feature = "subprofile")]
+        timer.stop("c1_lean_sim");
+    }
     facts
+}
+
+/// CONTENT1 need per day (thousandths) from `day` to the end of the coming winter while preparing,
+/// or of the current winter: `warm_milli` before winter, the cold rate in it. Food eaten before
+/// winter is not there in winter, so those days count too. None outside both windows.
+pub(super) fn lean_needs(
+    res: &SimResources,
+    policy: &FoodPlan,
+    day: u32,
+    warm_milli: u64,
+) -> Option<Vec<u64>> {
+    let calendar = &res.rules.calendar;
+    let year_days = calendar
+        .days_per_season
+        .saturating_mul(calendar.seasons_per_year);
+    let year_day = day.checked_rem(year_days)?;
+    let winter_start = calendar
+        .days_per_season
+        .saturating_mul(policy.winter_season);
+    let winter_end = winter_start.saturating_add(calendar.days_per_season);
+    let in_winter = year_day >= winter_start && year_day < winter_end;
+    if !in_winter && (year_day < policy.reserve_start_day || year_day >= winter_start) {
+        return None;
+    }
+    let cold = warm_milli.saturating_mul(u64::from(policy.cold_multiplier)) / 1000;
+    Some(
+        (year_day..winter_end)
+            .map(|d| if d < winter_start { warm_milli } else { cold })
+            .collect(),
+    )
+}
+
+/// CONTENT1 unmet need (thousandths) on each day from `start` (`needs[i]` is day `start + i`), eating
+/// the soonest-gone lot first; a lot gone by a day feeds nobody that day (it spoiled).
+pub fn lean_unmet(lots: &[(u32, u64)], start: u32, needs: &[u64]) -> Vec<u64> {
+    let mut lots: Vec<(u32, u64)> = lots
+        .iter()
+        .filter(|(gone, _)| *gone > start)
+        .map(|&(gone, units)| (gone, units.saturating_mul(1000)))
+        .collect();
+    lots.sort_unstable();
+    let mut unmet = Vec::with_capacity(needs.len());
+    // Days only grow and lots only empty, so a lot skipped once (gone or eaten) stays skipped:
+    // `first` walks the sorted lots once (perf; same result as scanning every lot each day).
+    let mut first = 0;
+    for (day, &daily) in (start..).zip(needs) {
+        while lots
+            .get(first)
+            .is_some_and(|&(gone, left)| gone <= day || left == 0)
+        {
+            first += 1;
+        }
+        let mut need = daily;
+        for (gone, left) in &mut lots[first..] {
+            if need == 0 {
+                break;
+            }
+            if *gone <= day || *left == 0 {
+                continue;
+            }
+            let take = need.min(*left);
+            *left -= take;
+            need -= take;
+        }
+        unmet.push(need);
+    }
+    unmet
 }
 
 pub(super) fn reachable(
@@ -154,4 +239,96 @@ pub(super) fn reachable(
 /// Expiry on the exclusive winter end is sufficient; expired food never qualifies.
 pub(super) const fn covers_winter(remaining: u32, winter_in: u32, keep_days: u32) -> bool {
     remaining > 0 && remaining >= winter_in.saturating_add(keep_days)
+}
+
+/// Records `c1_horizon_short` on every return path (subprofile builds only).
+#[cfg(feature = "subprofile")]
+struct HorizonTimer(crate::subprofile::Timer);
+#[cfg(feature = "subprofile")]
+impl Drop for HorizonTimer {
+    fn drop(&mut self) {
+        std::mem::replace(&mut self.0, crate::subprofile::Timer::start()).stop("c1_horizon_short");
+    }
+}
+
+/// CONTENT1 food-security horizon (`FoodPlan::horizon_permille`): whether the stores fall short of
+/// the food the village, with `extra` more adults, needs until its next reliable food. Before and
+/// during winter that is the rest of winter at the authored cold rate (only food that keeps until
+/// winter counts while preparing); otherwise `reserve_days`. Sick adults are lost labour: the need
+/// grows by adults / healthy adults. Pure read; off (false) when `horizon_permille` is 0.
+pub fn horizon_short(world: &World, res: &SimResources, policy: &FoodPlan, extra: u64) -> bool {
+    if policy.horizon_permille == 0 {
+        return false;
+    }
+    #[cfg(feature = "subprofile")]
+    let _timer = HorizonTimer(crate::subprofile::Timer::start());
+    let facts = summary(world, res, policy);
+    let sick = world
+        .query::<(&Agent, &sim_core::colony::people::Sick)>()
+        .without::<&Child>()
+        .iter()
+        .count() as u64;
+    if policy.lean.is_some() {
+        // CONTENT1 (D-CONTENT1-6): the lean-season reserve judges food by what is left on each day.
+        let day = crate::runtime::food::day(res);
+        let warm = facts
+            .warm_daily_milli
+            .saturating_add(extra.saturating_mul(u64::from(policy.adult_daily_milli)));
+        if let Some(needs) = lean_needs(res, policy, day, warm) {
+            let adults = facts.adults.saturating_add(extra);
+            let needs: Vec<u64> = needs
+                .into_iter()
+                .map(|n| {
+                    n * u64::from(policy.horizon_permille) / 1000 * adults.max(1)
+                        / adults.saturating_sub(sick).max(1)
+                })
+                .collect();
+            return lean_unmet(&facts.lean_lots, day, &needs)
+                .iter()
+                .any(|n| *n > 0);
+        }
+    }
+    let calendar = &res.rules.calendar;
+    let year_days = calendar
+        .days_per_season
+        .saturating_mul(calendar.seasons_per_year);
+    let year_day = crate::runtime::food::day(res)
+        .checked_rem(year_days)
+        .unwrap_or(0);
+    let winter_start = calendar
+        .days_per_season
+        .saturating_mul(policy.winter_season);
+    let winter_end = winter_start.saturating_add(facts.winter_days);
+    let in_winter = year_day >= winter_start && year_day < winter_end;
+    let extra_milli = extra.saturating_mul(u64::from(policy.adult_daily_milli));
+    let (days, daily_milli, have) = if in_winter || facts.preparing {
+        let days = if in_winter {
+            winter_end - year_day
+        } else {
+            facts.winter_days
+        };
+        let warm = facts.warm_daily_milli.saturating_add(extra_milli);
+        let cold = warm.saturating_mul(u64::from(policy.cold_multiplier)) / 1000;
+        let have = if in_winter {
+            facts.usable_units
+        } else {
+            facts.winter_units
+        };
+        (u64::from(days), cold, have)
+    } else {
+        (
+            u64::from(policy.reserve_days),
+            facts.daily_milli.saturating_add(extra_milli),
+            facts.usable_units,
+        )
+    };
+    let adults = facts.adults.saturating_add(extra);
+    let healthy = adults.saturating_sub(sick).max(1);
+    let need = daily_milli
+        .saturating_mul(days)
+        .saturating_mul(u64::from(policy.horizon_permille))
+        / 1000
+        * adults.max(1)
+        / healthy;
+    have.saturating_mul(1000) < need
 }

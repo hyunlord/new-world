@@ -208,7 +208,7 @@ fn legacy_metadata_stays_inert_and_historical_marker_weight_is_preserved() {
     assert_eq!(spinning.prereqs, vec![27]);
     assert_eq!(
         spinning.discover,
-        vec![crate::colony::knowledge::Cond::Stockpile(
+        vec![crate::colony::knowledge::Cond::Made(
             catalog.item_by_name("flax_stalks").expect("raw flax"),
             2,
         )]

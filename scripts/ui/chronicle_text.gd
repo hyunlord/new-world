@@ -1,6 +1,7 @@
 # chronicle_text.gd: static helpers that turn packed chronicle columns into rows and localized BBCode lines
 #   (day prefix, person/village links, death and porter wording); used by chronicle_panel.gd and agent_inspector_panel.gd.
 #   HOUSE1 kinds 74 HouseholdFormed (subject head) and 75 HouseOwnershipChanged (house_owner_sentence).
+#   CONTENT1 kind 76 LeanNoKeepingFood (value = missing lean-season units): "겨울 식량이 40만큼 모자란데 ...".
 #   M3 kind 23 (RoomFormed: cause = the room's role code, value = its id): "새 방이 생김 — 침실".
 #   M4 kinds 24 ToolBroke (subject holder, cause item code, value uses) "Fox의 돌도끼가 부러졌다 (40번 씀)",
 #   25 KnowledgeLearned (subject learner, other teacher, cause channel 2 oral / 3 observed / 4 apprenticed, value node)
@@ -188,6 +189,7 @@ static func sentence(row: Dictionary, viewed: int, locale: Node, info: Dictionar
 		73: return reputation_sentence(row, locale)
 		74: return loc(locale, "CHRONICLE_HOUSEHOLD_FORMED").format({"person": person(subject, locale)})
 		75: return house_owner_sentence(value, cause, locale)
+		76: return loc(locale, "C1_CHRON_LEAN_NO_KEEPING_FOOD").format({"missing": value})
 		54, 55, 56:
 			var crop: Dictionary = preload("res://scripts/ui/content_context.gd").row("crops", value)
 			var key: String = ["S1_CHRON_SOWN", "S1_CHRON_HARVEST", "S1_CHRON_FROST"][kind - 54]

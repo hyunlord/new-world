@@ -4,7 +4,8 @@
 //!
 //! Inputs are consumed when the craft **starts** (ledger `craft_start`), and
 //! the output is created when it **ends** (`craft_end`); a craft cancelled in
-//! between loses its inputs (counted in `ColonyTallies::crafts_lost`; ADR 0019).
+//! between keeps its inputs as work in progress at the workshop while its bill exists
+//! (`processing::park`, D-CONTENT1-7); otherwise they are lost (`ColonyTallies::crafts_lost`).
 //! The output's material is the first input's (a blade's flint; an axe's
 //! blade). Called only from `JobExecuteSystem`, in `AgentId` order.
 use hecs::{Entity, World};
@@ -102,10 +103,23 @@ pub fn start(
     } else {
         KnowledgeMask::MAX
     };
+    let parked = super::processing::parked(res, workshop, bill);
+    // A parked craft already holds its consumed inputs and passive slot; only a practitioner resumes.
     if !super::craft_food::permitted(res, shop, recipe, practice)
-        || !super::processing::permitted(res, shop, recipe)
+        || (!parked && !super::processing::permitted(res, shop, recipe))
     {
         return None;
+    }
+    if parked {
+        let wip = super::processing::resume(res, workshop, bill)?;
+        let agent = world.get::<&sim_core::components::Agent>(entity).ok()?.id;
+        res.cultivation.craft_origins.remove(&agent);
+        if wip.origin.upper > 0 {
+            res.cultivation.craft_origins.insert(agent, wip.origin);
+        }
+        job.material = wip.material;
+        res.colony.touch(false);
+        return Some(wip.ticks_left);
     }
     let cutter = recipe.shelf_tool(shop);
     if recipe.tool.is_some() && cutter.is_none() {
@@ -166,6 +180,9 @@ pub fn next_ready(world: &World, res: &SimResources, workshop: WorkshopId, bill:
     let Some(recipe) = found.recipe.recipe() else {
         return false;
     };
+    if super::processing::parked(res, workshop, bill) {
+        return true;
+    }
     if found.remaining() == Some(0)
         || !recipe.supports_workshop(shop.kind)
         || !super::processing::permitted(res, shop, recipe)

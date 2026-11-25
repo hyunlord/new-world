@@ -105,7 +105,8 @@ pub const MAGIC: [u8; 8] = *b"WORLDSIM";
 /// 24 = separate growth tail: footfall/path stages, zone provenance and dwelling stages.
 /// 25 = workshop last-use ticks and settlement reputation tail (M-GROW 3.4 building looks, 3.6 reputation).
 /// 26 = HOUSE1 tail: house history, households and house ownership (`HousingState`).
-pub const FORMAT_VERSION: u32 = 26;
+/// 27 = CONTENT1 tail: crafts parked as work in progress (`ProcessingState::wip`).
+pub const FORMAT_VERSION: u32 = 27;
 mod cultivation_catalog;
 mod cultivation_validation;
 mod legacy_cultivation_v15;
@@ -303,6 +304,18 @@ struct BodyV26 {
     housing: sim_core::colony::household::HousingState,
 }
 
+/// Format27 appends the parked crafts after the format26 tail.
+#[cfg_attr(test, derive(Serialize))]
+#[derive(Deserialize)]
+struct BodyV27 {
+    legacy: Body,
+    growth: growth::GrowthState,
+    workshop_last_used: std::collections::BTreeMap<sim_core::colony::WorkshopId, u64>,
+    reputation: sim_core::colony::reputation::ReputationState,
+    housing: sim_core::colony::household::HousingState,
+    wip: Vec<sim_core::colony::processing::CraftWip>,
+}
+
 /// Exact format12 body, before independently persisted food state.
 #[derive(Serialize, Deserialize)]
 struct LegacyBodyV12 {
@@ -352,6 +365,13 @@ pub fn save(engine: &mut SimEngine) -> Result<Vec<u8>, SaveError> {
 #[doc(hidden)]
 pub fn save_format25(engine: &mut SimEngine) -> Result<Vec<u8>, SaveError> {
     save_as(engine, 25)
+}
+
+/// Write the exact format26 layout (no parked-craft tail) of `engine`; used by the CONTENT1
+/// legacy-migration test.
+#[doc(hidden)]
+pub fn save_format26(engine: &mut SimEngine) -> Result<Vec<u8>, SaveError> {
+    save_as(engine, 26)
 }
 
 fn save_as(engine: &mut SimEngine, version: u32) -> Result<Vec<u8>, SaveError> {
@@ -420,6 +440,9 @@ fn save_as(engine: &mut SimEngine, version: u32) -> Result<Vec<u8>, SaveError> {
         payload
             .extend(encode(&engine.resources.colony.buildings.housing).map_err(SaveError::Encode)?);
     }
+    if version >= 27 {
+        payload.extend(encode(&engine.resources.processing.wip).map_err(SaveError::Encode)?);
+    }
     let envelope = Envelope {
         revision: catalog.revision().to_owned(),
         payload,
@@ -482,6 +505,7 @@ pub fn load_with(
     let mut workshop_last_used = std::collections::BTreeMap::new();
     let mut reputation = sim_core::colony::reputation::ReputationState::default();
     let mut housing = sim_core::colony::household::HousingState::default();
+    let mut wip = Vec::new();
     let mut body: Body = if legacy {
         let old: LegacyBody = decode(encoded).map_err(SaveError::Decode)?;
         Body {
@@ -698,12 +722,20 @@ pub fn load_with(
                 workshop_last_used = old.workshop_last_used;
                 reputation = old.reputation;
                 old.legacy
+            } else if source_version == 26 {
+                let old: BodyV26 = decode(&envelope.payload).map_err(SaveError::Decode)?;
+                growth = old.growth;
+                workshop_last_used = old.workshop_last_used;
+                reputation = old.reputation;
+                housing = old.housing;
+                old.legacy
             } else {
-                let current: BodyV26 = decode(&envelope.payload).map_err(SaveError::Decode)?;
+                let current: BodyV27 = decode(&envelope.payload).map_err(SaveError::Decode)?;
                 growth = current.growth;
                 workshop_last_used = current.workshop_last_used;
                 reputation = current.reputation;
                 housing = current.housing;
+                wip = current.wip;
                 current.legacy
             }
         }
@@ -715,6 +747,7 @@ pub fn load_with(
     resources.food = body.food;
     resources.cultivation = body.cultivation;
     resources.processing = body.processing;
+    resources.processing.wip = wip;
     resources.colony.buildings = body.buildings;
     growth.restore(&mut resources);
     growth::validate(&resources).map_err(SaveError::Decode)?;
@@ -1022,6 +1055,7 @@ fn read_header(bytes: &[u8]) -> Result<&[u8], SaveError> {
         && found != 23
         && found != 24
         && found != 25
+        && found != 26
     {
         return Err(SaveError::Version {
             found,

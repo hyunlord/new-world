@@ -40,6 +40,8 @@ fn fixture() -> (World, SimResources, FoodPlan) {
             _ => None,
         })
         .expect("food policy");
+    // Pre-CONTENT1 winter-target mechanics; the lean-season reserve has its own tests (lean_tests.rs).
+    policy.lean = None;
     policy.winter_keep_days = 6;
     policy.recipes.clear();
     policy.vessel_recipes.clear();
@@ -470,7 +472,7 @@ fn nonfood_seed_bootstrap_harvest_has_no_edible_credit_and_stops_with_physical_i
     let reserved = super::dependencies::seed_inputs(&world, &res, &policy, &facts);
     assert_eq!(
         reserved.get(&discovery_grain),
-        Some(&2),
+        Some(&6),
         "flax conversion inputs must not erase the separate cultivation discovery floor"
     );
     let commands = super::harvest::plan(&world, &res, &policy, &facts);

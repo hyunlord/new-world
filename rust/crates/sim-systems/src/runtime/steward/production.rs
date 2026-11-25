@@ -18,7 +18,8 @@ pub(super) fn inputs(
     inputs_with_discovery(world, res, hearth, recipes, BTreeMap::new())
 }
 
-/// Food production may request authored discovery materials before a recipe is known.
+/// Food production may request authored discovery materials before a recipe is known; a CONTENT1
+/// `Gather` rule passes its need's raw-material floors the same way (quarry and harvest orders).
 pub(super) fn inputs_with_discovery(
     world: &World,
     res: &SimResources,
@@ -111,6 +112,7 @@ pub(super) fn inputs_with_discovery(
         })
         .collect();
     let mut commands = Vec::new();
+    let mut practice = None;
     for (kind, wanted) in need {
         profile.begin_kind(kind, wanted, &res.nav);
         profile.phase(Phase::Marked);
@@ -122,8 +124,23 @@ pub(super) fn inputs_with_discovery(
             .map(|(_, node, _)| u32::from(node.left))
             .sum();
         profile.phase(Phase::Count);
+        // CONTENT1: plants of this yield already marked for harvest count as on their way.
+        let plant_marked: u32 = res
+            .food
+            .plants
+            .iter()
+            .filter(|(tile, plant)| {
+                res.colony.designations.get(*tile) == Some(&sim_core::colony::Designation::Harvest)
+                    && plant_yield(plant.species) == Some(kind)
+            })
+            .map(|(_, plant)| u32::from(plant.units_left))
+            .sum();
         let available = maintain_count(world, res, kind);
-        let mut deficit = wanted.saturating_sub(available.saturating_add(marked));
+        let mut deficit = wanted.saturating_sub(
+            available
+                .saturating_add(marked)
+                .saturating_add(plant_marked),
+        );
         profile.demand(marked, available, deficit);
         profile.phase(Phase::Filter);
         let mut scanned = 0usize;
@@ -202,6 +219,56 @@ pub(super) fn inputs_with_discovery(
             });
             deficit = deficit.saturating_sub(u32::from(node.left));
         }
+        // CONTENT1: a plant yield (flax stalks, grain, berries) is harvested where it grows, nearest first.
+        if deficit > 0 {
+            let practice = *practice.get_or_insert_with(|| {
+                world
+                    .query::<&sim_core::colony::knowledge::Knowledge>()
+                    .iter()
+                    .fold(
+                        sim_core::colony::knowledge::KnowledgeMask::ZERO,
+                        |mask, (_, k)| mask | k.practice(),
+                    )
+            });
+            let mut plants: Vec<((u32, u32), u16)> = res
+                .food
+                .plants
+                .iter()
+                .filter(|(tile, plant)| {
+                    plant.units_left > 0
+                        && plant_yield(plant.species) == Some(kind)
+                        && plant_known(plant.species, practice)
+                        && !res.colony.designations.contains_key(*tile)
+                        && !res
+                            .steward
+                            .vetoed(&Target::Tile(tile.0, tile.1), res.current_tick)
+                        && crate::runtime::food::plants::harvestable(res, **tile)
+                })
+                .map(|(&tile, plant)| (tile, plant.units_left))
+                .collect();
+            plants.sort_by_key(|&(tile, _)| {
+                (
+                    tile.0.abs_diff(hearth.0).max(tile.1.abs_diff(hearth.1)),
+                    tile.1,
+                    tile.0,
+                )
+            });
+            for (tile, units) in plants {
+                if deficit == 0 {
+                    break;
+                }
+                if !camp_reaches(tile) {
+                    continue;
+                }
+                commands.push(Command::DesignateHarvest {
+                    x0: tile.0,
+                    y0: tile.1,
+                    x1: tile.0,
+                    y1: tile.1,
+                });
+                deficit = deficit.saturating_sub(u32::from(units));
+            }
+        }
         profile.finish_kind(
             [
                 scanned,
@@ -213,6 +280,24 @@ pub(super) fn inputs_with_discovery(
         );
     }
     commands
+}
+
+/// The item a plant species yields (CONTENT1 plant inputs).
+fn plant_yield(species: sim_core::colony::content::PlantKind) -> Option<ItemKind> {
+    sim_core::colony::content::installed_or_bundled()
+        .plant(species)
+        .map(|def| def.yield_item)
+}
+
+/// Whether someone practises the harvest knowledge of a plant species (none needed: true).
+fn plant_known(
+    species: sim_core::colony::content::PlantKind,
+    practice: sim_core::colony::knowledge::KnowledgeMask,
+) -> bool {
+    sim_core::colony::content::installed_or_bundled()
+        .plant(species)
+        .and_then(|def| def.knowledge)
+        .is_none_or(|id| practice & sim_core::colony::knowledge::bit(id) != 0)
 }
 
 /// Old OFF sessions retain player ownership in the ordinary command log.

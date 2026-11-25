@@ -251,6 +251,10 @@ pub fn accepted(
         }
         return;
     }
+    let declined_wave = match &command {
+        Command::DeclineMigrants { wave } => Some(*wave),
+        _ => None,
+    };
     let cooldown = rules()
         .ok()
         .and_then(|d| d.rules.iter().find(|r| r.id == rule))
@@ -269,5 +273,18 @@ pub fn accepted(
     let mut entry = ChronicleEntry::new(res.current_tick, ChronicleKind::StewardAction);
     entry.cause = u32::from(rule);
     entry.value = res.steward.sequence.min(i64::MAX as u64) as i64;
-    res.chronicle.push(entry);
+    let action = res.chronicle.push_caused(entry, None);
+    // CONTENT1: a wave the steward turned away was declined for this rule's reason (its label:
+    // stores short of the lean season, or the population cap) — the decline's "why?" chain.
+    if let Some(wave) = declined_wave {
+        let now = res.current_tick;
+        if let Some(declined) = res.chronicle.last_index_where(|e| {
+            e.kind == ChronicleKind::MigrantsDeclined
+                && e.tick == now
+                && (e.value >> 8) & 0xFFFF == i64::from(wave)
+        }) {
+            res.chronicle
+                .set_cause_once(declined, sim_core::chronicle::CauseRef::Entry(action));
+        }
+    }
 }

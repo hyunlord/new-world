@@ -80,7 +80,7 @@ pub(super) fn budget(
     if recipes.is_empty() {
         return out;
     }
-    let reserve = super::summary::winter_target(policy, facts);
+    let reserve = super::harvest::targets(policy, facts).1;
     let commitments = commitments(world, res, policy, facts, &outputs);
     let deficit = reserve
         .saturating_sub(facts.winter_units)

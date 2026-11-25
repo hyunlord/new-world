@@ -62,7 +62,7 @@ fn fixture_with_food(full: bool, food_name: &str) -> (World, SimResources, FoodP
         crate::runtime::food::items::FoodSource::Harvest,
     )
     .expect("actual loose food");
-    let policy = sim_core::colony::steward::rules()
+    let mut policy = sim_core::colony::steward::rules()
         .expect("rules")
         .rules
         .iter()
@@ -71,6 +71,8 @@ fn fixture_with_food(full: bool, food_name: &str) -> (World, SimResources, FoodP
             _ => None,
         })
         .expect("food plan");
+    // Pre-CONTENT1 winter-target mechanics; the lean-season reserve has its own tests (lean_tests.rs).
+    policy.lean = None;
     (world, res, policy)
 }
 

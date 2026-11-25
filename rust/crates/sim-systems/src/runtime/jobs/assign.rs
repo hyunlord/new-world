@@ -150,6 +150,33 @@ fn prospective_fuel_need(resources: &SimResources) -> Option<u32> {
     Some(current.max(u32::try_from(per_hour.saturating_mul(u64::from(hours))).unwrap_or(u32::MAX)))
 }
 
+/// CONTENT1: the steward's food-security horizon is short (`FoodPlan::horizon_permille`).
+fn food_horizon_short(world: &World, resources: &SimResources) -> bool {
+    if !resources.steward.enabled {
+        return false;
+    }
+    let Ok(data) = sim_core::colony::steward::rules() else {
+        return false;
+    };
+    data.rules
+        .iter()
+        .filter(|rule| {
+            resources.steward.scope.permits(rule.scope)
+                && (!rule.extended || resources.steward.extended)
+        })
+        .find_map(|rule| match &rule.action {
+            sim_core::colony::steward::Action::FoodPlan(policy) => Some(policy),
+            _ => None,
+        })
+        .is_some_and(|policy| {
+            // D-CONTENT1-6: food before crafts only for the lean season (preparation window or
+            // winter). Outside it the immediate shortfall rule governs, as in BASE; a horizon kept
+            // short by a scene without enough wild food otherwise starves every craft (c2_chain_bronze).
+            (policy.lean.is_none() || crate::runtime::steward::food::winter_near(resources))
+                && crate::runtime::steward::food::horizon_short(world, resources, policy, 0)
+        })
+}
+
 fn immediate_food_shortfall(world: &World, resources: &SimResources) -> bool {
     if !resources.steward.enabled {
         return false;
@@ -510,7 +537,9 @@ fn pick_work(
                 .workshops
                 .values()
                 .filter_map(|shop| {
-                    let bill = shop.bill(shop.active?)?;
+                    // D-CONTENT1-7: a parked craft's bill is resumed before the active bill.
+                    let bill =
+                        shop.bill(super::processing::parked_bill(res, shop.id).or(shop.active)?)?;
                     let recipe = bill.recipe.recipe()?;
                     let tile = shop.work_tile();
                     let d = chebyshev(pos, tile);
@@ -526,12 +555,34 @@ fn pick_work(
                 let Some(shop) = colony.workshops.get(&id) else {
                     continue;
                 };
-                let Some(bill) = shop.active.and_then(|b| shop.bill(b)) else {
+                let Some(bill) = super::processing::parked_bill(res, id)
+                    .or(shop.active)
+                    .and_then(|b| shop.bill(b))
+                else {
                     continue;
                 };
                 let Some(recipe) = bill.recipe.recipe() else {
                     continue;
                 };
+                if super::processing::parked(res, id, bill.id) {
+                    // The consumed inputs wait in the workshop: a practitioner resumes the craft.
+                    let to = shop.work_tile();
+                    let allowed = !bill.suspended
+                        && gates().recipe(recipe.id) & !ctx.practice == 0
+                        && super::craft_food::permitted(res, shop, recipe, ctx.practice);
+                    if allowed && !colony.reservations.contains_key(&ReserveKey::Bench(to)) {
+                        return Some((
+                            JobKind::Craft {
+                                workshop: id,
+                                bill: bill.id,
+                                at: to,
+                            },
+                            0,
+                            recipe.output.0,
+                        ));
+                    }
+                    continue;
+                }
                 let in_progress = ctx.crafting.get(&bill.id).copied().unwrap_or(0);
                 if bill.remaining().is_some_and(|left| left <= in_progress) {
                     continue; // every remaining craft is already being made
@@ -1586,17 +1637,20 @@ impl RuntimeSystem for JobAssignSystem {
         let rounds: Vec<(u8, Option<WorkType>, Admission)> = if rule.economy.is_some() {
             (1..=sim_core::colony::skills::LOWEST_PRIORITY)
                 .flat_map(|pass| {
+                    // CONTENT1: the edible-harvest round comes before the craft round when food is
+                    // short (immediate need, or the steward's food-security horizon), so food work
+                    // outranks crafts and trade at the same priority level.
                     std::iter::once((pass, Some(WorkType::Haul), Admission::LooseFuel)).chain(
                         WorkType::ALL.into_iter().flat_map(move |work| {
-                            std::iter::once((pass, Some(work), Admission::Normal)).chain(
-                                (work == WorkType::Craft)
-                                    .then_some([
-                                        (pass, Some(WorkType::Split), Admission::UrgentFuel),
-                                        (pass, Some(WorkType::Haul), Admission::Edible),
-                                    ])
-                                    .into_iter()
-                                    .flatten(),
-                            )
+                            (work == WorkType::Craft)
+                                .then_some((pass, Some(WorkType::Haul), Admission::Edible))
+                                .into_iter()
+                                .chain(std::iter::once((pass, Some(work), Admission::Normal)))
+                                .chain((work == WorkType::Craft).then_some((
+                                    pass,
+                                    Some(WorkType::Split),
+                                    Admission::UrgentFuel,
+                                )))
                         }),
                     )
                 })
@@ -1641,9 +1695,11 @@ impl RuntimeSystem for JobAssignSystem {
                 continue;
             }
             if matches!(admission, Admission::Edible)
-                && (!*immediate_food.get_or_init(|| immediate_food_shortfall(world, resources))
-                    || conservative_tonight_need(resources)
-                        .is_some_and(|night| super::hearth::night_fuel_shortfall(resources, night)))
+                && (!*immediate_food.get_or_init(|| {
+                    immediate_food_shortfall(world, resources)
+                        || food_horizon_short(world, resources)
+                }) || conservative_tonight_need(resources)
+                    .is_some_and(|night| super::hearth::night_fuel_shortfall(resources, night)))
             {
                 continue;
             }

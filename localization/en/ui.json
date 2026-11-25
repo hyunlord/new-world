@@ -1773,6 +1773,12 @@
   "MIND_FACT_JOB_LIVESTOCK": "Assigned to capture or collect livestock products",
   "MIND_LIVESTOCK_WORK": "Tend livestock",
   "C1_STEWARD_LIVESTOCK": "Prepare a pen and capture a wild kid",
+  "C1_STEWARD_FIBRE": "Gather plant fibre for wraps and bedding before winter",
+  "C1_STEWARD_CORD": "Twist gathered fibre into cord to bind loads and tools",
+  "C1_STEWARD_CLOTH": "Spin thread and weave cloth before winter",
+  "C1_STEWARD_FLOUR": "Grind the stored grain",
+  "C1_STEWARD_MIGRANTS": "Answer the migrants at the hearth (turned away while the stores would not last until the next harvest)",
+  "C1_STEWARD_BARTER": "Barter with a caravan",
   "ITEM_CHARCOAL": "Charcoal",
   "ITEM_COPPER_ORE": "Copper ore",
   "ITEM_TIN_ORE": "Tin ore",
@@ -1874,6 +1880,9 @@
   "KNOWLEDGE_MASK": "Mask",
   "KNOWLEDGE_TATTOO": "Tattoo",
   "C2_COND_TRADES_FMT": "Complete {amount} exchanges",
+  "C1_COND_MADE_FMT": "Gathered or made {amount} {item}",
+  "C1_COND_ORE_SEEN_FMT": "Saw ore in the ground ({amount})",
+  "C1_COND_ENDURED_FMT": "Lived through {pressure} ({amount})",
   "C2_NEO_MILESTONE_TITLE": "Neolithic Village",
   "C2_CH6_TITLE": "Ch. 6: First Copper",
   "C2_CH6_YEAR": "From stone to metal",
@@ -2087,5 +2096,6 @@
   "HOUSE_VACANCY_FMT": "Free beds: {free} of {capacity}",
   "HOUSE_HOME_FMT": "Home: {house}",
   "HOUSE_HOME_LODGER_FMT": "Home: {house} (lodger)",
-  "HOUSE_HOME_NONE": "Home: none"
+  "HOUSE_HOME_NONE": "Home: none",
+  "C1_CHRON_LEAN_NO_KEEPING_FOOD": "The winter stores are {missing} short, and no food that keeps (nuts, pulses) grows nearby"
 }

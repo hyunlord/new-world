@@ -253,7 +253,9 @@
             inputs: [("flax_stalks", 2)], output: ("flax_fibre", 2),
             work_ticks: 30, skill: "woodwork", work: "craft", quality_add: 0, material_term: None,
             tool: None, auto_bill_role: None,
-            process: Some((duration_days: 2, capacity: 1, requires_river: true)),
+            // CONTENT1 (D-CONTENT1-7): flax rets in standing or slow water (river, swamp), or in a
+            // pit dug within two tiles of it that fills from the ground water.
+            process: Some((duration_days: 2, capacity: 1, requires_river: true, water_terrain: [river, swamp], water_reach: 2)),
         ),
         (
             identity: (code: 21, id: "spin_thread", name_key: "RECIPE_SPIN_THREAD", serde_name: "SpinThread", serde_aliases: [], resolver_aliases: []),

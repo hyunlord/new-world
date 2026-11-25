@@ -223,11 +223,14 @@ pub enum ChronicleKind {
     /// HOUSE1: a house changed owner. cause = house (root site) id; value =
     /// `household::pack_ownership_change(from, to, reason)`; settlement.
     HouseOwnershipChanged = 75,
+    /// CONTENT1: the lean season is short and no food that keeps grows within reach; cause = year,
+    /// value = missing lean-season units; caused by that day's `WinterFoodPlan`.
+    LeanNoKeepingFood = 76,
 }
 
 impl ChronicleKind {
     /// Every kind in discriminant order.
-    pub const ALL: [ChronicleKind; 76] = [
+    pub const ALL: [ChronicleKind; 77] = [
         Self::Born,
         Self::FoundingMember,
         Self::Paired,
@@ -304,6 +307,7 @@ impl ChronicleKind {
         Self::ReputationChanged,
         Self::HouseholdFormed,
         Self::HouseOwnershipChanged,
+        Self::LeanNoKeepingFood,
     ];
 
     /// Stable numeric discriminant.
@@ -390,6 +394,7 @@ impl ChronicleKind {
             Self::ReputationChanged => "reputation_changed",
             Self::HouseholdFormed => "household_formed",
             Self::HouseOwnershipChanged => "house_ownership_changed",
+            Self::LeanNoKeepingFood => "lean_no_keeping_food",
         }
     }
 }
@@ -673,6 +678,22 @@ impl Chronicle {
         index
     }
 
+    /// CONTENT1: record a cause for an entry appended before its cause was known (a steward decline,
+    /// whose `StewardAction` is logged after the command ran). Never overwrites a recorded cause.
+    pub fn set_cause_once(&mut self, index: u32, cause: CauseRef) {
+        if (index as usize) < self.entries.len() {
+            self.causes.entry(index).or_insert(cause);
+        }
+    }
+
+    /// CONTENT1: the index of the latest entry matching `f` (a cause lookup for rare events).
+    pub fn last_index_where(&self, f: impl Fn(&ChronicleEntry) -> bool) -> Option<u32> {
+        self.entries
+            .iter()
+            .rposition(f)
+            .and_then(|i| u32::try_from(i).ok())
+    }
+
     /// M5: the cause recorded for entry `index`.
     pub fn cause_of(&self, index: u32) -> Option<CauseRef> {
         self.causes.get(&index).copied()
@@ -894,10 +915,10 @@ mod tests {
         // HOUSE1: kinds 74–75 appended.
         assert_eq!(ChronicleKind::HouseholdFormed.as_u8(), 74);
         assert_eq!(ChronicleKind::HouseOwnershipChanged.as_u8(), 75);
-        assert_eq!(ChronicleKind::ALL.len(), 76);
+        assert_eq!(ChronicleKind::ALL.len(), 77);
         let names: std::collections::BTreeSet<&str> =
             ChronicleKind::ALL.iter().map(|k| k.as_str()).collect();
-        assert_eq!(names.len(), 76);
+        assert_eq!(names.len(), 77);
         assert_eq!(DepartCause::TopUp.as_u8(), 4);
     }
 

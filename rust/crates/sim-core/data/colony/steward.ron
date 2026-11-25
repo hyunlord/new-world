@@ -7,7 +7,15 @@
  (id: 7, label: "MUX_STEWARD_RULE_7", scope: All, cooldown: 1, condition: ThreatApproaching, action: Defence(max_defenders: 4, min_hp: 50, release_tiles: 24, release_ticks: 60, protect_residents: true)),
  (id: 9, label: "MUX_STEWARD_RULE_9", scope: All, cooldown: 360, condition: Production, action: Bills(recipes: [], winter_recipe: SplitFirewood, days: 6, fuel: Some((warm_days: 3, prepare_season: 1, buffer_permille: 1250)))),
  (id: 10, label: "MUX_STEWARD_RULE_10", scope: Food, cooldown: 1440, condition: Unsheltered, action: House(wall: LogWall, door: Door, bed: Bedroll, max_beds: 16, service_cells: 8, completion_role: Some(Storehouse))),
- (id: 8, label: "M6A_STEWARD_FOOD", scope: Food, cooldown: 360, condition: FoodDeficit, action: FoodPlan((cultivation: Some((crop: Emmer, replacement_permille: 300, net_units_per_tile: 12, area_cap_permille: 1250, batch: 4)), adult_daily_milli: 2400, child_daily_milli: 1440, cold_multiplier: 1500, reserve_days: 2, reserve_start_day: 8, winter_season: 3, forage_radius: 16, harvest_batch: 16, cooked_days_milli: 1000, recipes: [Porridge, FruitPorridge, Stew, RoastMeat, RoastedRoots, DryMeat, DryBerries], vessel_recipes: [(FormPot, 2), (FirePot, 2)], winter_keep_days: 6))),
+// CONTENT1 horizon_permille 1000 (design assumption): stores should cover the whole lean season before crafts, trade or
+// newcomers come first; seasonal foragers store for the full lean season (Testart 1982, "The significance of food storage
+// among hunter-gatherers", Current Anthropology 23(5)). Sick adults count as lost labour (summary.rs horizon_short).
+// CONTENT1 lean (D-CONTENT1-6, design assumptions): the reserve counts only food still there on each winter day; one extra
+// harvest mark per 6 missing units (a ripe hazel/root plant holds 5-8), at most 32 more a firing; headroom 125 % of the
+// missing units (spoilage in transit), at most 12 days (two winters) of cold-rate need; while short the harvest reach
+// grows from 16 to 32 tiles (autumn nut/pulse forays: seed 8 had 12-20 ripe units within 16 tiles and ~5,000 beyond).
+// METRICS.md states the formula.
+ (id: 8, label: "M6A_STEWARD_FOOD", scope: Food, cooldown: 360, condition: FoodDeficit, action: FoodPlan((cultivation: Some((crop: Emmer, replacement_permille: 300, net_units_per_tile: 12, area_cap_permille: 1250, batch: 4)), adult_daily_milli: 2400, child_daily_milli: 1440, cold_multiplier: 1500, reserve_days: 2, reserve_start_day: 8, winter_season: 3, forage_radius: 16, harvest_batch: 16, cooked_days_milli: 1000, recipes: [Porridge, FruitPorridge, Stew, RoastMeat, RoastedRoots, DryMeat, DryBerries], vessel_recipes: [(FormPot, 2), (FirePot, 2)], winter_keep_days: 6, horizon_permille: 1000, lean: Some((units_per_mark: 6, max_extra_marks: 32, headroom_permille: 1250, max_headroom_days: 12, forage_radius: 32))))),
  // C1-b starting admission cadence, not a balance target; source range/lifecycle remain in animals.ron.
  (id: 11, label: "C1_STEWARD_LIVESTOCK", scope: Food, cooldown: 360, condition: Livestock, action: Livestock),
  // C2-b: one smelt once copper smelting is practised and copper ore is stockpiled; the missing smelter is requested through the ordinary placement path.
@@ -21,4 +29,20 @@
  (id: 16, label: "C3_STEWARD_REFINE", scope: All, cooldown: 360, condition: Production, action: Bills(recipes: [(RefineBloom, 1)], winter_recipe: SplitFirewood, days: 0, stocked: [IronBloom])),
  // C3-b: one forged iron axe per colonist chopping with a stone, copper or bronze axe (shared `pre_iron_axe` tag, one rule).
  (id: 17, label: "C3_STEWARD_IRON_AXES", scope: All, cooldown: 360, condition: Production, action: Bills(recipes: [(ForgeIronAxe, 1)], winter_recipe: SplitFirewood, days: 0, replace_tag: Some("pre_iron_axe"))),
+ // CONTENT1 (BALANCE_DEBT): before and through winter people gather plant fibre for wraps and bedding (wild flax stalks).
+// (Was "someone is Cold": no adult was ever Cold in 16 x 60 d c11 runs, so the fibre chain never started.)
+ (id: 18, label: "C1_STEWARD_FIBRE", scope: All, cooldown: 360, condition: WinterComing, action: Gather(items: [(FlaxStalks, 6)])),
+ // CONTENT1 (BALANCE_DEBT): a waiting wave joins while stored food feeds everyone, newcomers included, one day at 2.4 units a day (newcomers-only let seed 5 outgrow its food and starve).
+ (id: 19, label: "C1_STEWARD_MIGRANTS", scope: All, cooldown: 60, condition: MigrantsWaiting, action: Migrants(food_days: 1, daily_milli: 2400)),
+ // CONTENT1 (BALANCE_DEBT): surplus above the kept counts pays for lacked artifacts first, then seeds, meat, flint, hides.
+ // Food is never given (seed 5 starved after bartering its nuts away: ablation probe/ab).
+ (id: 20, label: "C1_STEWARD_BARTER", scope: All, cooldown: 60, condition: CaravanWaiting, action: Barter((give: [(Firewood, 80), (Log, 40), (Hide, 4), (Clay, 10), (Stone, 10), (Flint, 8)], take: [(BarleySeed, 4), (LentilSeed, 4), (PeaSeed, 4), (MilletSeed, 4), (RyeSeed, 4), (Meat, 10), (Flint, 6), (Hide, 4)], lacked: true, max_trades: 2))),
+ // CONTENT1 (BALANCE_DEBT): fibre on hand is twisted into cord for binding loads and tools, once someone knows how.
+ (id: 21, label: "C1_STEWARD_CORD", scope: All, cooldown: 360, condition: Production, action: Bills(recipes: [(TwistCord, 3)], winter_recipe: SplitFirewood, days: 0, stocked: [FlaxStalks])),
+ // CONTENT1 (BALANCE_DEBT): before and through winter, fibre is retted, spun and woven into cloth, once someone knows how.
+// No `stocked` gate: it counts only zoned stacks, and gathered stalks lay outside stockpiles (c13: rule 22 fired 0-1 times, no thread).
+// D-CONTENT1-7: spinning needs a hand spindle (spin_thread tool); c19 retted fibre in seed 1 but never spun without one.
+ (id: 22, label: "C1_STEWARD_CLOTH", scope: All, cooldown: 360, condition: WinterComing, action: Bills(recipes: [(RetFlax, 2), (MakeHandSpindle, 1), (SpinThread, 2), (WeaveCloth, 1)], winter_recipe: SplitFirewood, days: 0)),
+ // CONTENT1 (BALANCE_DEBT): grain on hand is ground into flour, once someone knows the quern.
+ (id: 23, label: "C1_STEWARD_FLOUR", scope: All, cooldown: 360, condition: Production, action: Bills(recipes: [(GrindFlour, 2)], winter_recipe: SplitFirewood, days: 0, stocked: [WildGrain])),
 ])

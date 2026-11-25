@@ -193,22 +193,60 @@ fn ready_output_retries_atomically_and_removed_workshop_loses_inputs_once() {
 }
 
 #[test]
-fn cancelling_active_retting_loses_consumed_inputs_once_without_starting_passive_work() {
+fn cancelling_active_retting_parks_consumed_inputs_once_and_a_crafter_resumes_them() {
+    let recipe = passive_recipe();
+    let (mut world, mut res, person, mut job) = scene(recipe);
+    let ticks = craft::start(&mut world, &mut res, person, &mut job, 1, 1).expect("start");
+    job.stage = JobStage::Working {
+        ticks_left: ticks.saturating_sub(1),
+    };
+    world.insert_one(person, job).expect("active craft");
+    super::cancel::cancel(&mut world, &mut res, person, CancelReason::Interrupted);
+    super::cancel::cancel(&mut world, &mut res, person, CancelReason::Interrupted);
+    // D-CONTENT1-7: the charge stays in the workshop; nothing is lost or created.
+    assert_eq!(res.colony.tallies.crafts_lost, 0);
+    assert_eq!(res.processing.wip.len(), 1);
+    assert_eq!(
+        res.processing.wip[0].ticks_left,
+        ticks.saturating_sub(1).max(1)
+    );
+    assert!(res.processing.pending.is_empty());
+    assert_eq!(res.colony.item_ledger.created_of(recipe.output.0), 0);
+    let input = recipe.inputs[0];
+    let consumed = || u64::from(input.1);
+    assert_eq!(res.colony.item_ledger.consumed_of(input.0), consumed());
+    super::invariants::check(&world, &res).expect("exact ledger");
+    // The shelf is empty, yet the bill is ready: the parked craft resumes without new inputs.
+    assert!(craft::next_ready(&world, &res, 1, 1));
+    let resumed = craft::start(&mut world, &mut res, person, &mut job, 1, 1).expect("resume");
+    assert_eq!(resumed, ticks.saturating_sub(1).max(1));
+    assert!(res.processing.wip.is_empty());
+    assert_eq!(res.colony.item_ledger.consumed_of(input.0), consumed());
+    assert!(craft::finish_craft(&mut world, &mut res, 1, person, &job));
+    assert_eq!(res.processing.pending.len(), 1);
+    super::invariants::check(&world, &res).expect("exact ledger");
+}
+
+#[test]
+fn a_parked_craft_whose_bill_is_removed_loses_its_inputs_once() {
     let recipe = passive_recipe();
     let (mut world, mut res, person, mut job) = scene(recipe);
     let ticks = craft::start(&mut world, &mut res, person, &mut job, 1, 1).expect("start");
     job.stage = JobStage::Working { ticks_left: ticks };
     world.insert_one(person, job).expect("active craft");
-    super::cancel::cancel(&mut world, &mut res, person, CancelReason::Interrupted);
-    super::cancel::cancel(&mut world, &mut res, person, CancelReason::Interrupted);
+    super::cancel::cancel(&mut world, &mut res, person, CancelReason::Needs);
+    assert_eq!(res.processing.wip.len(), 1);
+    res.colony
+        .workshops
+        .get_mut(&1)
+        .expect("shop")
+        .bills
+        .clear();
+    processing::advance(&mut res);
+    processing::advance(&mut res);
+    assert!(res.processing.wip.is_empty());
     assert_eq!(res.colony.tallies.crafts_lost, 1);
-    assert!(res.processing.pending.is_empty());
     assert_eq!(res.colony.item_ledger.created_of(recipe.output.0), 0);
-    let input = recipe.inputs[0];
-    assert_eq!(
-        res.colony.item_ledger.consumed_of(input.0),
-        u64::from(input.1)
-    );
     super::invariants::check(&world, &res).expect("exact ledger");
 }
 

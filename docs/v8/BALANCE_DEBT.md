@@ -569,3 +569,23 @@ repairing the talk mechanic, not from tuning; its values are listed here as well
 | Steward | `steward.pass_slices` | 1 | The whole planning pass on one tick every 360 (n > 1 spreads it over n ticks for frame time) | n = 16 moved a scripted scene's outcome (D-SIMFIX1-24); the debug-build frame cost is an optimisation-level question |
 | Starving | `starving_to_hearth` hunger level (`mind.ron`) | hunger ≥ 90.0 | A starving person without food in reach goes to the band hearth | The hearth seats two (occupancy < 2); the rest stay idle for 30 ticks |
 | Starving | `eat_seed_when_starving` | not implemented (planner Q1: keep `false`) | Seed reserve kept for the field | Seed-5 style famines can still kill with seed in stock; owner may enable later |
+
+## CONTENT1 Phase A (steward needs, neighbours, food security)
+
+Authored starting values (D-FEATURE-FIRST). The causes, not these numbers, carry the Phase A results; each row names the probe evidence that motivated the mechanism.
+
+| Feature | Tunable | Current value | Intended effect | Suspected issue |
+|---|---|---|---|---|
+| Steward rule 18 (fibre) | `Gather(FlaxStalks, 6)` while someone is cold | 6 stalks | Cold people gather fibre for wraps and bedding; spinning/cord discovered as a by-product | Floor not tied to the number of cold people |
+| Steward rule 21 (cord) | `TwistCord` bill, stalks stocked | 3 | Fibre on hand becomes cord for binding loads and tools | Cord demand is not yet consumed by hauling/traps |
+| Steward rule 22 (cloth) | `RetFlax 2 / SpinThread 2 / WeaveCloth 1` while cold | as listed | Cloth against the cold, once known | Throughput versus population uncalibrated |
+| Steward rule 23 (flour) | `GrindFlour` bill, wild grain stocked | 2 | Grain on hand is ground once the quern is known | Competes with porridge for grain |
+| Steward rule 19 (migrants) | `food_days`, `daily_milli` | 1 day, 2400 | A waiting wave joins while stored food feeds everyone one day | Most waves are now declined by the food-security horizon in autumn |
+| Steward rule 20 (barter) | give/keep lists, `max_trades` | firewood 80, logs 40, hides 4, clay 10, stone 10, flint 8; 2 trades | Surplus above kept counts pays for lacked artifacts, seeds, meat, flint, hides; food is never given (code guard) | Kept counts are flat, not population-scaled |
+| Food-security horizon | `FoodPlan.horizon_permille` | 1000 | Stores short of the food needed until the next reliable food put food work before crafts and trade and turn migrants away; sick adults are lost labour | Autumn crafts slow down while the village is short (chain tests) |
+| Lean-season reserve | `FoodPlan.lean.units_per_mark` | 6 | One extra harvest mark per firing for each 6 missing lean-season units (a ripe hazel/root plant holds 5–8) | Plant size varies by species |
+| Lean-season reserve | `FoodPlan.lean.max_extra_marks` | 32 | Ceiling on the extra marks per firing | Labour, not marks, may bind first |
+| Lean-season reserve | `FoodPlan.lean.headroom_permille` | 1250 | While short, harvest headroom is 125 % of the missing units (in-transit spoilage) | Over-harvest of short-lived food that then rots |
+| Lean-season reserve | `FoodPlan.lean.max_headroom_days` | 12 | Headroom ceiling: two 6-day winters of cold-rate need, so a full village stops | Long lean seasons (other calendars) need a larger ceiling |
+| Lean-season reserve | expected joiners, expected supply | 0, 0 | The reserve counts only food already held or harvested; nothing is assumed to arrive | Conservative: the steward harvests more than a forecast would ask |
+| Idle evenings | (HOME1 dependency) | — | — | Probe: idle in work hours 06–18 is 2.7–8.9 %, but the evening 18–22 block has only the mind's "wander" node (37–62 % idle). Evening household life is HOME1 (paused); not a CONTENT1 lever |

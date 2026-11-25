@@ -78,24 +78,178 @@ fn initial() -> (SimEngine, Vec<(u64, hecs::Entity)>, Tile) {
 
 struct Run {
     e: SimEngine,
+    /// Working crafts seen last tick (agent, recipe) and the cancel tallies then (D-CONTENT1-7 diag).
+    working: Vec<(u64, String)>,
+    cancels: std::collections::BTreeMap<sim_core::colony::CancelReason, u64>,
     out: Option<std::path::PathBuf>,
     receipt: serde_json::Value,
 }
 
 impl Run {
+    fn diag(&self) {
+        let jobs: std::collections::BTreeMap<String, usize> =
+            self.e.world.query::<&sim_core::colony::Job>().iter().fold(
+                Default::default(),
+                |mut m, (_, j)| {
+                    *m.entry(
+                        format!("{:?}", j.kind)
+                            .split([' ', '{'])
+                            .next()
+                            .unwrap_or("")
+                            .to_string(),
+                    )
+                    .or_default() += 1;
+                    m
+                },
+            );
+        let policy = sim_core::colony::steward::rules().ok().and_then(|r| {
+            r.rules.iter().find_map(|rule| match &rule.action {
+                sim_core::colony::steward::Action::FoodPlan(p) => Some(p.clone()),
+                _ => None,
+            })
+        });
+        let short = policy.as_ref().map(|p| {
+            (
+                sim_systems::runtime::steward::food::horizon_short(
+                    &self.e.world,
+                    &self.e.resources,
+                    p,
+                    0,
+                ),
+                sim_systems::runtime::steward::food::summary(&self.e.world, &self.e.resources, p)
+                    .lean_missing,
+            )
+        });
+        eprintln!(
+                "C2B_DIAG day={} tin_ore ground={} created={} traded_in={} consumed={} traded_out={} tin_ingot created={} crafts_lost={} cancels={:?} jobs={jobs:?} horizon_short,lean_missing={short:?} tin_ore stockpiled={} adults={}",
+                self.e.current_tick() / 1_440,
+                self.e.resources.colony.ground_total(item("tin_ore")),
+                self.e.resources.colony.item_ledger.created_of(item("tin_ore")),
+                self.e.resources.colony.item_ledger.traded_in_of(item("tin_ore")),
+                self.e.resources.colony.item_ledger.consumed_of(item("tin_ore")),
+                self.e.resources.colony.item_ledger.traded_out_of(item("tin_ore")),
+                self.e.resources.colony.item_ledger.created_of(item("tin_ingot")),
+                self.e.resources.colony.tallies.crafts_lost,
+                self.e.resources.colony.tallies.cancels,
+                sim_systems::runtime::jobs::bills::stockpiled(&self.e.resources, item("tin_ore")),
+                self.e.world.query::<&Agent>().without::<&Child>().iter().count()
+            );
+    }
+    /// Print every started craft that ended without its output this tick, with the cancel reasons
+    /// counted this tick and the worker's state, hunger and new job (D-CONTENT1-7 (a)).
+    fn cancel_diag(&mut self, label: &str) {
+        let shops = &self.e.resources.colony.workshops;
+        let now: Vec<(u64, String)> = self
+            .e
+            .world
+            .query::<(&Agent, &Job)>()
+            .iter()
+            .filter_map(|(_, (a, j))| match (j.kind, j.stage) {
+                (JobKind::Craft { workshop, bill, .. }, JobStage::Working { .. }) => shops
+                    .get(&workshop)
+                    .and_then(|s| s.bill(bill))
+                    .map(|b| (a.id, format!("{:?}", b.recipe))),
+                _ => None,
+            })
+            .collect();
+        let tallies = &self.e.resources.colony.tallies;
+        for (agent, recipe) in &self.working {
+            if now.iter().any(|(a, _)| a == agent) {
+                continue;
+            }
+            let reasons: Vec<_> = tallies
+                .cancels
+                .iter()
+                .filter(|(r, n)| self.cancels.get(r).copied().unwrap_or(0) < **n)
+                .map(|(r, _)| format!("{r:?}"))
+                .collect();
+            if reasons.is_empty() {
+                continue; // finished normally
+            }
+            let who = self
+                .e
+                .world
+                .query::<(&Agent, &sim_core::components::AgentState)>()
+                .iter()
+                .find(|(_, (a, _))| a.id == *agent)
+                .map(|(e, (_, s))| {
+                    let hunger = self
+                        .e
+                        .world
+                        .get::<&sim_core::components::Hunger>(e)
+                        .map_or(-1.0, |h| h.value);
+                    let job = self.e.world.get::<&Job>(e).ok().map(|j| format!("{:?}", j.kind));
+                    let drafted = self
+                        .e
+                        .world
+                        .get::<&sim_core::colony::people::Drafted>(e)
+                        .is_ok();
+                    let tick = self.e.current_tick();
+                    let commands: Vec<String> = self
+                        .e
+                        .resources
+                        .colony
+                        .command_log
+                        .iter()
+                        .rev()
+                        .take_while(|record| record.tick + 1 >= tick)
+                        .map(|record| format!("{:?}", record.command))
+                        .collect();
+                    format!("state={s:?} hunger={hunger:.0} job={job:?} drafted={drafted} commands={commands:?}")
+                });
+            println!(
+                "C2B_CANCEL step={label} tick={} agent={agent} recipe={recipe} reasons={reasons:?} lost={} parked={} {who:?}",
+                self.e.current_tick(),
+                tallies.crafts_lost,
+                self.e.resources.processing.wip.len()
+            );
+        }
+        self.working = now;
+        self.cancels.clone_from(&tallies.cancels);
+    }
     fn wait(&mut self, label: &str, ready: impl Fn(&SimEngine) -> bool) {
         let deadline = DEADLINE_DAYS * 1_440;
         while self.e.current_tick() < deadline && !ready(&self.e) {
             self.e.tick();
+            self.cancel_diag(label);
+            if self.e.current_tick().is_multiple_of(6 * 1_440) {
+                self.diag();
+            }
             if self.e.current_tick().is_multiple_of(1_440) {
                 invariants::check(&self.e.world, &self.e.resources).expect("ledger and jobs");
             }
         }
         if !ready(&self.e) {
             self.write(&format!("FAILED-{label}"));
+            let c = &self.e.resources.colony;
+            let ingot = item("copper_ingot");
+            let node = knowledge::defs()
+                .nodes
+                .iter()
+                .find(|n| n.name == "bronze_alloy")
+                .map(|n| {
+                    n.discover
+                        .iter()
+                        .map(|cond| {
+                            sim_systems::runtime::knowledge::discover::holds(
+                                &self.e.world,
+                                &self.e.resources,
+                                *cond,
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                });
+            self.diag();
             panic!(
-                "{label} not reached by day {DEADLINE_DAYS} (tick {})",
-                self.e.current_tick()
+                "{label} not reached by day {DEADLINE_DAYS} (tick {}): copper ingots created={} stockpiled={} on ground={} bronze_alloy conds={node:?} bills={:?}",
+                self.e.current_tick(),
+                c.item_ledger.created_of(ingot),
+                sim_systems::runtime::jobs::bills::stockpiled(&self.e.resources, ingot),
+                c.ground_total(ingot),
+                c.workshops
+                    .values()
+                    .flat_map(|s| s.bills.iter().map(move |b| (s.id, format!("{:?}", b.recipe), b.done)))
+                    .collect::<Vec<_>>(),
             );
         }
         println!(
@@ -256,6 +410,8 @@ fn c2_chain_bronze() {
     let (e, founders, copper) = initial();
     let mut r = Run {
         e,
+        working: Vec::new(),
+        cancels: Default::default(),
         out,
         receipt: serde_json::json!({"seed": 0, "grants": GRANTS, "founders": founders.iter().map(|f| f.0).collect::<Vec<_>>(), "copper": copper, "injected_items": 0, "steps": {}}),
     };

@@ -78,7 +78,9 @@ extra=$(( $(wc -l < CLAUDE.md | tr -d ' ') - 1 )); (( extra <= 30 )) && ok "CLAU
 
 # The Galmuri fonts are kept by goal 7.5 (assets/fonts/galmuri/**); Galmuri11.ttf
 # is 5.4 MB. They are the only allowed exception (DECISIONS D27).
-big=$(git ls-files -z | xargs -0 stat -f '%z %N' 2>/dev/null | awk '$1 > 5242880 {print $2}' | grep -v '^assets/fonts/galmuri/' || true)
+# GNU stat (Linux) takes -c '%s %n'; BSD stat (macOS) takes -f '%z %N'.
+if stat -c '%s' /dev/null >/dev/null 2>&1; then size_fmt=(-c '%s %n'); else size_fmt=(-f '%z %N'); fi
+big=$(git ls-files -z | xargs -0 stat "${size_fmt[@]}" 2>/dev/null | awk '$1 > 5242880 {print $2}' | grep -v '^assets/fonts/galmuri/' || true)
 [[ -z "$big" ]] && ok "no tracked file > 5 MB (assets/fonts/galmuri/ exempt, D27)" || fail "tracked files > 5 MB: $big"
 bins=$(git ls-files docs | grep -viE '\.(md|txt|json|csv|py|sh)$' || true)
 outside=$(printf '%s\n' "$bins" | grep -v '^docs/images/' | grep -v '^$' || true)

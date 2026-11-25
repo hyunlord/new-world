@@ -93,7 +93,7 @@ fn c1_knowledge_validator() {
     assert_ne!(source, missing_recipe);
     assert!(knowledge::validate(&missing_recipe, &catalog).is_err());
     let missing_cause = source.replace(
-        "discover: [Knows(\"cultivation\", 300), Stockpile(\"rye\", 2)]",
+        "discover: [Knows(\"cultivation\", 300), Made(\"rye\", 2)]",
         "discover: []",
     );
     assert_ne!(source, missing_cause);

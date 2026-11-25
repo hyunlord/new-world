@@ -15,6 +15,7 @@ pub mod lifecycle;
 mod livestock;
 pub mod planning;
 mod production;
+mod visitors;
 mod zone_growth;
 use hecs::World;
 use sim_core::colony::{steward::rules, Command};

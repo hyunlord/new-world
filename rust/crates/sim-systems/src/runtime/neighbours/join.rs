@@ -245,7 +245,12 @@ pub fn accept(world: &mut World, res: &mut SimResources, wave: u32) -> Result<u3
     if let Some(first) = ids.first() {
         entry = entry.subject(*first);
     }
-    res.chronicle.push(entry);
+    // CONTENT1: they joined because this wave arrived (the "why?" chain).
+    let arrived = res.chronicle.last_index_where(|e| {
+        e.kind == ChronicleKind::MigrantsArrived && e.value >> 8 == i64::from(w.id)
+    });
+    res.chronicle
+        .push_caused(entry, arrived.map(sim_core::chronicle::CauseRef::Entry));
     Ok(count)
 }
 

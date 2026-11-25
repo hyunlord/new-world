@@ -49,6 +49,8 @@ fn fixture() -> (World, SimResources, FoodPlan) {
             _ => None,
         })
         .expect("food plan");
+    // Pre-CONTENT1 winter-target mechanics; the lean-season reserve has its own tests (lean_tests.rs).
+    policy.lean = None;
     policy.recipes = vec![recipe];
     policy.vessel_recipes.clear();
     policy.winter_keep_days = 6;

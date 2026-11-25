@@ -1036,3 +1036,105 @@ fn visitors_without_a_meeting_tile_still_wait_and_leave() {
     );
     assert!(matches!(w.state, VisitState::Leaving | VisitState::Gone));
 }
+
+/// CONTENT1: the first migrants who join, the first trade and a discovery by practice each answer "why?" with a chain
+/// of at least two links (the arrival, the caravan, the steward's perceived need).
+#[test]
+fn content1_joins_trades_and_discoveries_have_a_why_chain() {
+    use sim_systems::runtime::mood::why_chain;
+    let last = |engine: &SimEngine, kind: ChronicleKind| {
+        engine
+            .resources
+            .chronicle
+            .last_index_where(|e| e.kind == kind)
+            .expect("entry")
+    };
+    // Migrants: they joined because their wave arrived.
+    let mut engine = sim_test::colony_engine(3);
+    while engine.resources.colony.neighbours.waiting_wave().is_none()
+        && engine.current_tick() < 13 * DAY
+    {
+        tick_checked(&mut engine);
+    }
+    let wave = engine
+        .resources
+        .colony
+        .neighbours
+        .waiting_wave()
+        .cloned()
+        .expect("wave");
+    assert!(submit(&mut engine, Command::AcceptMigrants { wave: wave.id }).accepted);
+    let joined = last(&engine, ChronicleKind::MigrantsJoined);
+    assert!(why_chain(&engine.resources.chronicle, joined).len() >= 2);
+    // Trade: it happened because the caravan came.
+    let mut engine = trading_world(0);
+    let c = engine
+        .resources
+        .colony
+        .neighbours
+        .trading_caravan()
+        .cloned()
+        .expect("caravan");
+    let at = open_area(&engine, 3, 3);
+    assert!(
+        submit(
+            &mut engine,
+            Command::AddStockpile {
+                x0: at.0,
+                y0: at.1,
+                x1: at.0 + 2,
+                y1: at.1 + 2
+            }
+        )
+        .accepted
+    );
+    engine
+        .resources
+        .colony
+        .item_ledger
+        .create(ItemKind::FlintBlade, 12);
+    sim_systems::runtime::jobs::items::put_items(
+        &mut engine.resources,
+        at,
+        ItemSpec::raw(ItemKind::FlintBlade, None),
+        12,
+    );
+    // The cheapest goods stack, paid with just enough blades (80 % / 120 %), as the barter test does.
+    let (i, g) = c
+        .goods
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, g)| sim_core::colony::values::value(g.kind, g.quality))
+        .expect("goods");
+    let unit = u64::from(sim_core::colony::values::value(g.kind, g.quality));
+    let blade = u64::from(sim_core::colony::values::value(ItemKind::FlintBlade, 50));
+    let need = (unit * 1_200).div_ceil(blade * 800) as u16;
+    let traded = submit(
+        &mut engine,
+        Command::Trade {
+            caravan: c.id,
+            give: vec![(at.0, at.1, need)],
+            take: vec![(i as u16, 1)],
+        },
+    );
+    assert!(traded.accepted, "{traded:?}");
+    let trade = last(&engine, ChronicleKind::Traded);
+    assert!(why_chain(&engine.resources.chronicle, trade).len() >= 2);
+    // Discovery: spinning grows from the fibre the steward gathered against the cold (rule 18).
+    let steward = engine.resources.chronicle.push_caused(
+        sim_core::chronicle::ChronicleEntry::new(
+            engine.current_tick(),
+            ChronicleKind::StewardAction,
+        )
+        .cause(18),
+        None,
+    );
+    let spinning = knowledge::id("spinning").expect("spinning");
+    assert_eq!(
+        sim_systems::runtime::knowledge::discover::discovery_cause(
+            &engine.resources.chronicle,
+            spinning
+        ),
+        Some(steward)
+    );
+}

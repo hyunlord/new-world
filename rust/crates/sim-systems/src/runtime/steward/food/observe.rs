@@ -4,6 +4,39 @@ use sim_core::chronicle::{CauseRef, ChronicleEntry, ChronicleKind};
 use sim_core::colony::steward::{rules, Action};
 use sim_engine::SimResources;
 
+/// A ripe plant within the forage radius whose raw yield, stored now, lasts to the end of winter.
+fn keeping_food_in_reach(
+    res: &SimResources,
+    policy: &sim_core::colony::steward::FoodPlan,
+    facts: &super::FoodSummary,
+) -> bool {
+    let Some(hearth) = crate::runtime::jobs::hearth::hearth_tiles(res)
+        .first()
+        .copied()
+    else {
+        return false;
+    };
+    let catalog = sim_core::colony::content::installed_or_bundled();
+    res.food.plants.iter().any(|(&tile, plant)| {
+        plant.units_left > 0
+            && tile.0.abs_diff(hearth.0).max(tile.1.abs_diff(hearth.1))
+                <= policy.harvest_radius(facts.lean_missing)
+            && crate::runtime::food::plants::harvestable(res, tile)
+            && crate::commands::camp_reaches(res, tile)
+            && catalog.plant(plant.species).is_some_and(|def| {
+                def.yield_item
+                    .definition()
+                    .food
+                    .as_ref()
+                    .filter(|food| food.raw_edible)
+                    .is_some_and(|food| {
+                        food.lifetime_days(sim_core::colony::content::FoodStorageClass::Stockpile)
+                            >= facts.winter_in.saturating_add(facts.winter_days)
+                    })
+            })
+    })
+}
+
 /// Observe once after daily expiry; this never issues an order or changes policy.
 pub fn observe(world: &World, res: &mut SimResources) {
     if res.rules.colony.is_none() {
@@ -41,6 +74,7 @@ pub fn observe(world: &World, res: &mut SimResources) {
     }
     let settlement = res.settlements.keys().min().copied();
     // Winter-start evidence is retained even when automatic orders are disabled.
+    let mut plan_entry = None;
     if (facts.preparing && res.steward.enabled) || year_day == winter_start {
         let index = res.chronicle.push_caused(
             ChronicleEntry::new(res.current_tick, ChronicleKind::WinterFoodPlan)
@@ -57,6 +91,26 @@ pub fn observe(world: &World, res: &mut SimResources) {
                 stored_units: facts.stored_units,
                 required_units: need,
             },
+        );
+        plan_entry = Some(index);
+    }
+    // CONTENT1 (D-CONTENT1-6): once a year, say when the lean season is short and no food that keeps
+    // grows within reach (shortcut: drying of berries/meat is not counted as a keeping route).
+    if facts.preparing
+        && facts.lean_missing > 0
+        && !keeping_food_in_reach(res, policy, &facts)
+        && !res
+            .chronicle
+            .entries()
+            .iter()
+            .any(|e| e.kind == ChronicleKind::LeanNoKeepingFood && e.cause == year)
+    {
+        res.chronicle.push_caused(
+            ChronicleEntry::new(res.current_tick, ChronicleKind::LeanNoKeepingFood)
+                .settlement(settlement)
+                .cause(year)
+                .value(i64::try_from(facts.lean_missing).unwrap_or(i64::MAX)),
+            plan_entry.map(CauseRef::Entry),
         );
     }
     if year_day == 0

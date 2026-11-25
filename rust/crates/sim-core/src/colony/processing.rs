@@ -22,9 +22,29 @@ pub struct PassiveBatch {
     pub requires_river: bool,
 }
 
+/// CONTENT1 (D-CONTENT1-7): a started craft whose crafter was pulled away. Its inputs were
+/// consumed at the start and stay in the workshop as work in progress (the charge stays in the
+/// furnace); the next qualified crafter of the bill resumes it without consuming new inputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CraftWip {
+    /// Workshop holding the consumed inputs.
+    pub workshop: WorkshopId,
+    /// Bill the craft was started for.
+    pub bill: BillId,
+    /// The first input's material (the output's material).
+    pub material: Option<crate::material::MaterialId>,
+    /// Cultivated-origin share of the consumed food inputs.
+    pub origin: super::cultivation::OriginShare,
+    /// Work ticks still to do.
+    pub ticks_left: u32,
+}
+
 /// Ordered batches, persisted separately from historical resource bodies.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProcessingState {
     /// Stable craft-completion order, independent of map iteration.
     pub pending: Vec<PassiveBatch>,
+    /// Parked crafts in park order; persisted in the format27 tail.
+    #[serde(skip)]
+    pub wip: Vec<CraftWip>,
 }

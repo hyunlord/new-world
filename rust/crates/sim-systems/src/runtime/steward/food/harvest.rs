@@ -31,6 +31,18 @@ pub(super) fn plan(
     let mut winter_gap = reserve
         .saturating_sub(facts.winter_units)
         .saturating_sub(pending_winter);
+    // CONTENT1 lean: unmet need per day from today; each harvest fills only the days it lasts to.
+    let mut unmet = facts.lean_unmet.clone();
+    if policy.lean.is_some() {
+        winter_gap = facts.lean_missing;
+        lean_fill(
+            policy,
+            &mut unmet,
+            &mut winter_gap,
+            u32::MAX,
+            pending_winter,
+        );
+    }
     let catalog = installed_or_bundled();
     let mut ingredients = super::dependencies::ingredient_deficits(world, res, policy, facts);
     let mut seed_need = super::dependencies::seed_inputs(world, res, policy, facts);
@@ -88,6 +100,16 @@ pub(super) fn plan(
                     policy.winter_keep_days,
                 )
         });
+        // CONTENT1 lean reserve: any edible yield may feed lean days; `lean_fill` credits only the
+        // days it still exists on (stockpile keep-days from now).
+        let keep = food
+            .filter(|food| food.raw_edible)
+            .map_or(0, |food| food.lifetime_days(FoodStorageClass::Stockpile));
+        let durable = if policy.lean.is_some() {
+            keep > 0
+        } else {
+            durable
+        };
         if accepted.contains(&tile) {
             if let Some(missing) = seed_need.get_mut(&def.yield_item) {
                 *missing = missing.saturating_sub(u64::from(plant.units_left));
@@ -100,11 +122,11 @@ pub(super) fn plan(
                 immediate_gap = immediate_gap.saturating_sub(units);
             }
             if durable {
-                winter_gap = winter_gap.saturating_sub(units);
+                lean_fill(policy, &mut unmet, &mut winter_gap, keep, units);
             }
             continue;
         }
-        if distance(tile, hearth) > policy.forage_radius
+        if distance(tile, hearth) > policy.harvest_radius(facts.lean_missing)
             || res.colony.designations.contains_key(&tile)
             || res
                 .steward
@@ -117,12 +139,24 @@ pub(super) fn plan(
                 .iter()
                 .any(|group| !facts.groups.contains(group))
         });
-        candidates.push((tile, units, edible, durable, missing_group));
+        candidates.push((tile, units, edible, durable, missing_group, keep));
     }
     let urgent = facts.usable_units.saturating_mul(1000) < facts.daily_milli;
-    candidates.sort_by_key(|(tile, _, edible, durable, missing)| {
+    // CONTENT1 (D-CONTENT1-6): while the lean season is short, foods that keep longest come first
+    // (nuts, pulses before roots); labour per unit is the walk, so nearer plants break ties.
+    let lean_short = policy.lean.is_some() && winter_gap > 0;
+    let batch = policy
+        .harvest_batch
+        .saturating_add(policy.lean.as_ref().map_or(0, |lean| {
+            let extra = winter_gap.div_ceil(u64::from(lean.units_per_mark.max(1)));
+            u32::try_from(extra)
+                .unwrap_or(u32::MAX)
+                .min(lean.max_extra_marks)
+        }));
+    candidates.sort_by_key(|(tile, _, edible, durable, missing, keep)| {
         (
             urgent && !edible,
+            Reverse(if lean_short { *keep } else { 0 }),
             Reverse(*missing),
             Reverse(facts.preparing && *durable),
             distance(*tile, hearth),
@@ -132,8 +166,8 @@ pub(super) fn plan(
     });
     let mut out = Vec::new();
     let mut chosen_groups = facts.groups.clone();
-    for (tile, units, edible, durable, _) in candidates {
-        if u32::try_from(out.len()).unwrap_or(u32::MAX) >= policy.harvest_batch {
+    for (tile, units, edible, durable, _, keep) in candidates {
+        if u32::try_from(out.len()).unwrap_or(u32::MAX) >= batch {
             break;
         }
         let Some(plant) = res.food.plants.get(&tile) else {
@@ -159,7 +193,7 @@ pub(super) fn plan(
             });
         let ingredient_needed = ingredients.get(&def.yield_item).copied().unwrap_or(0) > 0;
         if (immediate_gap == 0 || !edible)
-            && (winter_gap == 0 || !durable)
+            && (winter_gap == 0 || !durable || !lean_helps(policy, &unmet, keep))
             && !diversity
             && !ingredient_needed
             && !seed_needed
@@ -183,7 +217,7 @@ pub(super) fn plan(
             immediate_gap = immediate_gap.saturating_sub(units);
         }
         if durable {
-            winter_gap = winter_gap.saturating_sub(units);
+            lean_fill(policy, &mut unmet, &mut winter_gap, keep, units);
         }
         if let Some(missing) = ingredients.get_mut(&def.yield_item) {
             *missing = missing.saturating_sub(u64::from(plant.units_left));
@@ -274,10 +308,49 @@ pub(super) fn targets(policy: &FoodPlan, facts: &FoodSummary) -> (u64, u64) {
         .daily_milli
         .saturating_mul(u64::from(policy.reserve_days))
         .div_ceil(1000);
-    let reserve = if facts.preparing {
+    let reserve = if policy.lean.is_some() {
+        // CONTENT1: callers subtract `winter_units`, leaving the spoilage-aware lean shortfall.
+        facts.lean_missing.saturating_add(facts.winter_units)
+    } else if facts.preparing {
         super::summary::winter_target(policy, facts)
     } else {
         0
     };
     (immediate, reserve)
+}
+
+/// CONTENT1 lean: whether a lot lasting `keep` days from now still has an unmet day to feed.
+fn lean_helps(policy: &FoodPlan, unmet: &[u64], keep: u32) -> bool {
+    policy.lean.is_none()
+        || unmet
+            .iter()
+            .take(usize::try_from(keep).unwrap_or(usize::MAX))
+            .any(|need| *need > 0)
+}
+
+/// Credit `units` against the winter gap. CONTENT1 lean: they fill the unmet days they last to
+/// (`keep` days from now), latest first, so long keepers cover late winter and short-lived food the
+/// days before it; the gap is what stays unmet. Without the lean plan: plain subtraction.
+pub(super) fn lean_fill(
+    policy: &FoodPlan,
+    unmet: &mut [u64],
+    gap: &mut u64,
+    keep: u32,
+    units: u64,
+) {
+    if policy.lean.is_none() {
+        *gap = gap.saturating_sub(units);
+        return;
+    }
+    let mut left = units.saturating_mul(1000);
+    let reach = usize::try_from(keep).unwrap_or(usize::MAX).min(unmet.len());
+    for need in unmet[..reach].iter_mut().rev() {
+        if left == 0 {
+            break;
+        }
+        let take = (*need).min(left);
+        *need -= take;
+        left -= take;
+    }
+    *gap = unmet.iter().sum::<u64>().div_ceil(1000);
 }

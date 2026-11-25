@@ -20,6 +20,9 @@ enum CondRaw {
     ClayBankNear(u32),
     Practice { job_kind: String, count: u32 },
     Trades(u32),
+    Made(String, u16),
+    OreSeen(u16),
+    Endured(String, u16),
 }
 
 #[derive(Deserialize, Serialize)]
@@ -150,6 +153,35 @@ pub(crate) fn parse_with_catalog(text: &str, catalog: &Catalog) -> Result<Knowle
                     ),
                     CondRaw::Knows(node, p) => Cond::Knows(id_of(node)?, *p),
                     CondRaw::ClayBankNear(d) => Cond::ClayBankNear(*d),
+                    CondRaw::Made(item, n) => {
+                        if *n == 0 {
+                            return Err("Made count must be positive".into());
+                        }
+                        Cond::Made(
+                            catalog
+                                .item_by_name(item)
+                                .ok_or_else(|| format!("unknown item {item}"))?,
+                            *n,
+                        )
+                    }
+                    CondRaw::OreSeen(n) => {
+                        if *n == 0 {
+                            return Err("OreSeen count must be positive".into());
+                        }
+                        Cond::OreSeen(*n)
+                    }
+                    CondRaw::Endured(kind, n) => {
+                        if *n == 0 {
+                            return Err("Endured count must be positive".into());
+                        }
+                        Cond::Endured(
+                            // The catalog being built (the installed one would re-enter its own init).
+                            catalog
+                                .pressure_by_name(kind)
+                                .ok_or_else(|| format!("unknown pressure {kind}"))?,
+                            *n,
+                        )
+                    }
                     CondRaw::Trades(count) => {
                         if *count == 0 {
                             return Err("Trades count must be positive".into());

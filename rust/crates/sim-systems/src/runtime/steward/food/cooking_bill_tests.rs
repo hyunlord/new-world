@@ -63,6 +63,8 @@ fn fixture(steward: bool) -> (World, SimResources, FoodPlan, u32) {
             _ => None,
         })
         .expect("food policy");
+    // Pre-CONTENT1 winter-target mechanics; the lean-season reserve has its own tests (lean_tests.rs).
+    policy.lean = None;
     policy.recipes = vec![recipe];
     policy.vessel_recipes.clear();
     (world, res, policy, bill)
@@ -1011,7 +1013,7 @@ fn emergency_cooking_spends_bootstrap_grain_before_people_starve() {
     assert_eq!(facts.usable_units, 0);
     assert_eq!(
         super::dependencies::seed_inputs(&world, &res, &policy, &facts).get(&grain),
-        Some(&36)
+        Some(&40)
     );
     let commands = super::cooking::plan(&world, &res, &policy, &facts);
     assert!(

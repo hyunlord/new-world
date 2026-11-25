@@ -41,7 +41,7 @@ pub(super) fn discovery_materials(world: &World, policy: &FoodPlan) -> BTreeMap<
         pending.extend(node.prereqs.iter().copied());
         for condition in &node.discover {
             match *condition {
-                Cond::Stockpile(kind, count) => {
+                Cond::Stockpile(kind, count) | Cond::Made(kind, count) => {
                     demand
                         .entry(kind)
                         .and_modify(|n| *n = (*n).max(u32::from(count)))

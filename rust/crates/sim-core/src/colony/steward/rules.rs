@@ -24,6 +24,15 @@ pub enum Condition {
     ThreatApproaching,
     /// A practitioner can prepare a pen or designate a wild kid for capture.
     Livestock,
+    /// CONTENT1: a migrant wave waits at the hearth for an answer.
+    MigrantsWaiting,
+    /// CONTENT1: a caravan is trading at the hearth.
+    CaravanWaiting,
+    /// CONTENT1: someone feels the cold (the `Cold` mark of the firewood rule).
+    Cold,
+    /// CONTENT1: winter is coming or here (the food plan's preparation window or winter itself):
+    /// the season everyone knows, when wraps, bedding and cloth are made ready.
+    WinterComing,
 }
 /// Ordinary-order planning mechanics; all content choices reside in this data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,7 +127,39 @@ pub enum Action {
     FoodPlan(super::FoodPlan),
     /// Request a capacity-bearing template, then ordinary capture orders.
     Livestock,
+    /// CONTENT1: answer a waiting migrant wave: accept it while the stockpiled food feeds everyone,
+    /// newcomers included, for `food_days` at `daily_milli` thousandths of a unit per person;
+    /// decline it otherwise (or at the population cap).
+    Migrants {
+        /// Days of stored food the colony keeps for everyone after the wave joins.
+        food_days: u16,
+        /// Food units per person and day, in thousandths.
+        daily_milli: u32,
+    },
+    /// CONTENT1: barter surplus stock for a trading caravan's goods.
+    Barter(BarterPlan),
+    /// CONTENT1: keep raw materials on the stockpiles for the rule's perceived need (quarry and
+    /// harvest orders for each `(item, floor)` below its floor).
+    Gather {
+        /// Raw materials and the stockpiled count the need asks for.
+        items: Vec<(ItemKind, u32)>,
+    },
 }
+
+/// CONTENT1: what the steward gives and takes with a caravan (ordinary `Trade` commands).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BarterPlan {
+    /// Kinds the colony may give, in order, each down to its kept stockpiled count.
+    pub give: Vec<(ItemKind, u32)>,
+    /// Kinds the colony takes, in order, while its stockpiled count is below the target.
+    pub take: Vec<(ItemKind, u32)>,
+    /// Take first the artifacts whose making no colonist practises (the eureka clue, ADR 0032).
+    pub lacked: bool,
+    /// Most trades with one caravan.
+    pub max_trades: u32,
+}
+
 /// Seasonal fuel reserve; quantities remain authored independently of tool bills.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -214,7 +255,7 @@ pub fn parse_rules(text: &str) -> Result<RuleFile, String> {
                     && *service_cells <= 64
             }
             (
-                Condition::Production,
+                Condition::Production | Condition::Cold | Condition::WinterComing,
                 Action::Bills {
                     recipes,
                     winter_recipe,
@@ -244,6 +285,19 @@ pub fn parse_rules(text: &str) -> Result<RuleFile, String> {
             ) => crate::colony::knowledge::id(knowledge).is_some() && *days > 0,
             (Condition::KnowledgeRisk, Action::Teach) => true,
             (Condition::Livestock, Action::Livestock) => true,
+            (
+                Condition::MigrantsWaiting,
+                Action::Migrants {
+                    food_days,
+                    daily_milli,
+                },
+            ) => *food_days > 0 && *daily_milli > 0,
+            (Condition::Cold | Condition::WinterComing, Action::Gather { items }) => {
+                !items.is_empty() && items.iter().all(|(_, floor)| *floor > 0)
+            }
+            (Condition::CaravanWaiting, Action::Barter(plan)) => {
+                !plan.give.is_empty() && plan.max_trades > 0
+            }
             (Condition::FoodDeficit, Action::FoodPlan(plan)) => plan.valid(),
             (
                 Condition::ThreatApproaching,

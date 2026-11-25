@@ -57,6 +57,19 @@ pub(super) fn validate(res: &SimResources) -> Result<(), String> {
         entry.0 += 1;
         entry.1 = entry.1.max(capacity);
     }
+    // D-CONTENT1-7: a parked craft names a real workshop/bill id (either may be gone until
+    // JobExecuteSystem counts the loss) and still has work to do.
+    if res.processing.wip.iter().any(|wip| {
+        wip.workshop == 0
+            || wip.workshop >= res.colony.next_workshop_id
+            || wip.bill == 0
+            || wip.bill >= res.colony.next_bill_id
+            || wip.ticks_left == 0
+            || wip.origin.lower > wip.origin.upper
+            || wip.origin.upper > sim_core::colony::cultivation::OriginShare::SCALE
+    }) {
+        return Err("invalid parked craft identity, work or origin".into());
+    }
     if counts.values().any(|(count, capacity)| count > capacity) {
         return Err("pending nonfood batches exceed authored workshop capacity".into());
     }

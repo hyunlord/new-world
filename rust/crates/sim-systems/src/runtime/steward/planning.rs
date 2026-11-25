@@ -184,10 +184,37 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
     let Some(hearth) = hearth_tiles(res).first().copied() else {
         return Vec::new();
     };
+    // CONTENT1: a need-keyed rule acts only while its need is perceived.
+    if rule.condition == sim_core::colony::steward::Condition::Cold
+        && world
+            .query::<&sim_core::components::Cold>()
+            .iter()
+            .next()
+            .is_none()
+    {
+        return Vec::new();
+    }
+    if rule.condition == sim_core::colony::steward::Condition::WinterComing
+        && !super::food::winter_near(res)
+    {
+        return Vec::new();
+    }
     let adults = world.query::<&Agent>().without::<&Child>().iter().count() as u32;
     match &rule.action {
         Action::FoodPlan(policy) => super::food::plan(world, res, policy),
         Action::Livestock => super::livestock::plan(world, res),
+        Action::Migrants {
+            food_days,
+            daily_milli,
+        } => super::visitors::migrants(world, res, *food_days, *daily_milli),
+        Action::Barter(barter) => super::visitors::barter(world, res, barter),
+        Action::Gather { items } => super::production::inputs_with_discovery(
+            world,
+            res,
+            hearth,
+            &[],
+            items.iter().copied().collect(),
+        ),
         Action::Defence { .. } => Vec::new(),
         Action::Stockpile {
             base_cells,
@@ -413,8 +440,13 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
                                     .all(|x| !crate::runtime::cultivation::occupies(res, (x, y)))
                             })
                         });
+                        // D-CONTENT1-7: a water process (retting) needs its pit at water.
+                        let watered = def.process.as_ref().is_none_or(|process| {
+                            crate::runtime::jobs::processing::wet_for(res, t, process)
+                        });
                         avoids_house
                             && avoids_fields
+                            && watered
                             && footprint_size.is_some_and(|size| {
                                 super::zone_growth::allows(
                                     res,
@@ -1514,6 +1546,7 @@ fn wanted_bills(
         fuel,
         stocked,
         replace_tag,
+        ..
     } = action
     else {
         return Vec::new();
@@ -2196,7 +2229,100 @@ mod rule_coverage {
                             .expect("held axe");
                     }
                 }
+                // CONTENT1: a wave waits for an answer; a caravan brings a wanted good and a surplus stack pays.
+                Action::Migrants { .. } => {
+                    let tile = hearth_tiles(&engine.resources)[0];
+                    engine.resources.colony.neighbours.waves.push(
+                        sim_core::colony::neighbours::Wave {
+                            id: 1,
+                            neighbour: 0,
+                            people: Vec::new(),
+                            pos: tile,
+                            path: Vec::new(),
+                            state: sim_core::colony::neighbours::VisitState::Waiting { since: 0 },
+                            day: 0,
+                            answer: None,
+                            joined: Vec::new(),
+                        },
+                    );
+                }
+                Action::Barter(barter) => {
+                    let tile = hearth_tiles(&engine.resources)[0];
+                    let (give, keep) = barter.give[0];
+                    // A surplus above the kept count, one stack per stockpile cell.
+                    let mut left = keep + 30;
+                    for i in 0..16u32 {
+                        if left == 0 {
+                            break;
+                        }
+                        let cell = (tile.0 + 2 + i % 4, tile.1 + 2 + i / 4);
+                        let n = left.min(u32::from(give.definition().stack_max));
+                        engine.resources.colony.zone_of_tile.insert(cell, 0);
+                        engine
+                            .resources
+                            .colony
+                            .item_ledger
+                            .create(give, u64::from(n));
+                        crate::runtime::jobs::items::put_items(
+                            &mut engine.resources,
+                            cell,
+                            sim_core::colony::ItemSpec::raw(give, None),
+                            u16::try_from(n).unwrap_or(u16::MAX),
+                        );
+                        left -= n;
+                    }
+                    engine.resources.colony.neighbours.caravans.push(
+                        sim_core::colony::neighbours::Caravan {
+                            id: 1,
+                            neighbour: 0,
+                            goods: vec![sim_core::colony::neighbours::Goods {
+                                kind: barter.take[0].0,
+                                count: 1,
+                                quality: 30,
+                            }],
+                            pos: tile,
+                            path: Vec::new(),
+                            state: sim_core::colony::neighbours::VisitState::Waiting { since: 0 },
+                            day: 0,
+                            spot: None,
+                            owed: Vec::new(),
+                            trades: 0,
+                        },
+                    );
+                }
+                // CONTENT1: the need is felt in a season when wild flax is ripe.
+                Action::Gather { .. } => {
+                    let catalog = sim_core::colony::content::installed_or_bundled();
+                    let species = catalog.plant_by_name("wild_flax").expect("wild flax");
+                    let tile = hearth_tiles(&engine.resources)[0];
+                    let at = (tile.0 + 3, tile.1);
+                    engine.resources.current_tick = 9 * engine.resources.ticks_per_day;
+                    engine.resources.food.plants.insert(
+                        at,
+                        sim_core::colony::food::PlantState {
+                            species,
+                            units_left: 4,
+                            next_regrow_day: u32::MAX,
+                        },
+                    );
+                    assert!(
+                        crate::runtime::food::plants::harvestable(&engine.resources, at),
+                        "ripe wild flax"
+                    );
+                }
                 _ => {}
+            }
+            if rule.condition == sim_core::colony::steward::Condition::WinterComing {
+                // Day 9 lies in the authored winter preparation window (reserve_start_day 8).
+                engine.resources.current_tick = 9 * engine.resources.ticks_per_day;
+            }
+            if rule.condition == sim_core::colony::steward::Condition::Cold {
+                for &(_, entity) in &people {
+                    engine
+                        .world
+                        .insert_one(entity, sim_core::components::Cold)
+                        .expect("cold");
+                }
             }
             let commands = plan(&engine.world, &engine.resources, rule);
             assert!(!commands.is_empty(), "positive rule {}", rule.id);
@@ -2292,6 +2418,19 @@ mod rule_coverage {
                 Action::Teach => {
                     engine.resources.colony.tech.states[0].status = TechStatus::Stable;
                 }
+                Action::Migrants { .. } => engine.resources.colony.neighbours.waves.clear(),
+                Action::Gather { .. } => {
+                    for &(_, entity) in &people {
+                        let _ = engine
+                            .world
+                            .remove_one::<sim_core::components::Cold>(entity);
+                    }
+                    if rule.condition == sim_core::colony::steward::Condition::WinterComing {
+                        // Day 0: spring, outside the preparation window and winter.
+                        engine.resources.current_tick = 0;
+                    }
+                }
+                Action::Barter(_) => engine.resources.colony.neighbours.caravans.clear(),
                 Action::Livestock => {
                     for &(_, entity) in &people {
                         engine

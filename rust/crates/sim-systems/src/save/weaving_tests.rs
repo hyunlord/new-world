@@ -114,6 +114,36 @@ fn processing_tail_roundtrip_preserves_qualifying_time_and_blocked_ready_output(
 }
 
 #[test]
+fn format27_parked_craft_roundtrips_and_format26_loads_without_one() {
+    use sim_core::colony::processing::CraftWip;
+    // Given a craft parked at workshop 1 (D-CONTENT1-7: its consumed inputs wait there).
+    let mut engine = engine_with_pending_processing();
+    engine.resources.processing.wip.push(CraftWip {
+        workshop: 1,
+        bill: 1,
+        material: None,
+        origin: Default::default(),
+        ticks_left: 7,
+    });
+    let expected = engine.resources.processing.clone();
+    // The format27 tail keeps it exactly.
+    let bytes = save(&mut engine).expect("save format27");
+    assert_eq!(&bytes[8..12], &27u32.to_le_bytes());
+    let mut loaded = load_with(&bytes, |_| {}).expect("load format27");
+    assert_eq!(loaded.resources.processing, expected);
+    assert_eq!(save(&mut loaded).expect("resave"), bytes);
+    // A published format26 save has no tail and loads with no parked craft.
+    let legacy = save_format26(&mut engine).expect("format26 save");
+    assert_eq!(&legacy[8..12], &26u32.to_le_bytes());
+    let migrated = load_with(&legacy, |_| {}).expect("format26 loads");
+    assert!(migrated.resources.processing.wip.is_empty());
+    assert_eq!(migrated.resources.processing.pending, expected.pending);
+    // A parked craft without work left is rejected.
+    engine.resources.processing.wip[0].ticks_left = 0;
+    assert!(save(&mut engine).is_err());
+}
+
+#[test]
 fn processing_save_rejects_unauthored_output_duration_and_overcapacity() {
     // Given otherwise valid pending state, corrupt one authoritative property.
     for defect in 0..5 {
@@ -136,7 +166,7 @@ fn processing_save_rejects_unauthored_output_duration_and_overcapacity() {
         }
         // Corrupt the explicit tail independently of the guarded writer.
         let mut envelope: Envelope = decode(&valid_bytes[12..]).unwrap();
-        let mut body: BodyV26 = decode(&envelope.payload).unwrap();
+        let mut body: BodyV27 = decode(&envelope.payload).unwrap();
         body.legacy.processing = engine.resources.processing.clone();
         envelope.payload = encode(&body).unwrap();
         let mut corrupt = valid_bytes[..12].to_vec();

@@ -1773,6 +1773,12 @@
   "MIND_FACT_JOB_LIVESTOCK": "포획 또는 가축 산물 수확 작업을 맡고 있음",
   "MIND_LIVESTOCK_WORK": "가축 돌보기",
   "C1_STEWARD_LIVESTOCK": "우리를 마련하고 야생 새끼 포획",
+  "C1_STEWARD_FIBRE": "겨울 전에 몸감개·깔개용 풀 섬유 모으기",
+  "C1_STEWARD_CORD": "모은 섬유로 짐과 도구를 묶을 끈 꼬기",
+  "C1_STEWARD_CLOTH": "겨울 전에 실을 잣고 천 짜기",
+  "C1_STEWARD_FLOUR": "모아 둔 곡식 빻기",
+  "C1_STEWARD_MIGRANTS": "모닥불가의 이주민에게 답하기 (다음 수확까지 먹을 것이 모자라면 돌려보냄)",
+  "C1_STEWARD_BARTER": "대상과 물물교환하기",
   "ITEM_CHARCOAL": "숯",
   "ITEM_COPPER_ORE": "구리 광석",
   "ITEM_TIN_ORE": "주석 광석",
@@ -1874,6 +1880,9 @@
   "KNOWLEDGE_MASK": "가면",
   "KNOWLEDGE_TATTOO": "문신",
   "C2_COND_TRADES_FMT": "물물교환 {amount}회 완료",
+  "C1_COND_MADE_FMT": "{item} {amount}개 이상 모으거나 만들어 봄",
+  "C1_COND_ORE_SEEN_FMT": "땅에서 광석을 봄 ({amount})",
+  "C1_COND_ENDURED_FMT": "{pressure}을(를) 겪음 ({amount})",
   "C2_NEO_MILESTONE_TITLE": "신석기 마을",
   "C2_CH6_TITLE": "6장: 첫 구리",
   "C2_CH6_YEAR": "돌에서 금속으로",
@@ -2087,5 +2096,6 @@
   "HOUSE_VACANCY_FMT": "빈 잠자리: {free} / {capacity}",
   "HOUSE_HOME_FMT": "사는 곳: {house}",
   "HOUSE_HOME_LODGER_FMT": "사는 곳: {house} (더부살이)",
-  "HOUSE_HOME_NONE": "사는 곳: 집 없음"
+  "HOUSE_HOME_NONE": "사는 곳: 집 없음",
+  "C1_CHRON_LEAN_NO_KEEPING_FOOD": "겨울 식량이 {missing}만큼 모자란데, 오래 두고 먹을 먹거리(견과·콩)가 가까이 자라지 않는다"
 }

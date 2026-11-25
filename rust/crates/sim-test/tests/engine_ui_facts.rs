@@ -322,6 +322,12 @@ fn steward_scope_boundary_rejects_without_mutation_and_valid_changes_are_logged(
             (15, "C3_STEWARD_BOG_BLOOMERY".to_string()),
             (16, "C3_STEWARD_REFINE".to_string()),
             (17, "C3_STEWARD_IRON_AXES".to_string()),
+            (18, "C1_STEWARD_FIBRE".to_string()),
+            (19, "C1_STEWARD_MIGRANTS".to_string()),
+            (20, "C1_STEWARD_BARTER".to_string()),
+            (21, "C1_STEWARD_CORD".to_string()),
+            (22, "C1_STEWARD_CLOTH".to_string()),
+            (23, "C1_STEWARD_FLOUR".to_string()),
         ]
     );
 }

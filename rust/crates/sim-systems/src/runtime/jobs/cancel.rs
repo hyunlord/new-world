@@ -7,7 +7,7 @@
 //! The decision seam uses `release_job`, which leaves the state
 //! and `SeekTarget` to the decision system.
 use hecs::{Entity, World};
-use sim_core::colony::{CancelReason, Carry, Job, JobKind, JobStage, ReserveKey, Tool};
+use sim_core::colony::{CancelReason, Carry, Job, JobKind, ReserveKey, Tool};
 use sim_core::components::{Agent, AgentId, AgentState, Position, SeekTarget};
 use sim_engine::SimResources;
 
@@ -80,9 +80,10 @@ pub fn release_job(
         }
     }
     drop_carry(world, res, entity);
+    let mut origin = None;
     if let Some(id) = agent_id(world, entity) {
         release_all(res, id);
-        res.cultivation.craft_origins.remove(&id);
+        origin = res.cultivation.craft_origins.remove(&id);
     }
     if let Ok(job) = world.remove_one::<Job>(entity) {
         // A site finished this tick before its builder was pulled away: the build still counts.
@@ -91,15 +92,8 @@ pub fn release_job(
             res.colony.tallies.jobs_done += 1;
         } else {
             *res.colony.tallies.cancels.entry(reason).or_insert(0) += 1;
-            count_lost_craft(res, &job);
+            super::processing::park(res, &job, origin);
         }
-    }
-}
-
-/// A craft cancelled after it started lost its inputs (M2; they were consumed at the start).
-fn count_lost_craft(res: &mut SimResources, job: &Job) {
-    if matches!(job.kind, JobKind::Craft { .. }) && matches!(job.stage, JobStage::Working { .. }) {
-        res.colony.tallies.crafts_lost += 1;
     }
 }
 
@@ -203,9 +197,10 @@ pub fn on_death(world: &mut World, res: &mut SimResources, entity: Entity) {
         put_items_for(res, tile, spec, 1, agent_id(world, entity));
         let _ = world.remove_one::<sim_core::colony::people::Apparel>(entity);
     }
+    let mut origin = None;
     if let Some(id) = agent_id(world, entity) {
         release_all(res, id);
-        res.cultivation.craft_origins.remove(&id);
+        origin = res.cultivation.craft_origins.remove(&id);
     }
     if let Ok(job) = world.get::<&Job>(entity).map(|j| *j) {
         *res.colony
@@ -213,13 +208,14 @@ pub fn on_death(world: &mut World, res: &mut SimResources, entity: Entity) {
             .cancels
             .entry(CancelReason::Died)
             .or_insert(0) += 1;
-        count_lost_craft(res, &job);
+        super::processing::park(res, &job, origin);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sim_core::colony::JobStage;
 
     #[test]
     fn a_builder_pulled_away_after_its_site_finished_keeps_the_build() {
