@@ -32,9 +32,20 @@ pub fn winter_near(res: &SimResources) -> bool {
 
 /// Plan normal replayable commands from one current food snapshot.
 pub fn plan(world: &World, res: &SimResources, policy: &FoodPlan) -> Vec<Command> {
+    // Optional call-local telemetry (WORLDSIM_MUX2_PROFILE=1): stage times, never read by decisions.
+    let profile = std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1");
+    let mut marks: Vec<(&str, std::time::Instant)> = vec![("start", std::time::Instant::now())];
+    let mut mark = |name: &'static str| {
+        if profile {
+            marks.push((name, std::time::Instant::now()));
+        }
+    };
     let facts = summary(world, res, policy);
+    mark("summary");
     let mut commands = field_orders(world, res, policy, &facts);
+    mark("field_orders");
     commands.extend(storage::plan(world, res, policy, &facts));
+    mark("storage");
     let roofed_store = res.colony.rooms.values().any(|room| {
         room.role == sim_core::rooms::RoomRole::Storehouse && super::housing::constructed(res, room)
     });
@@ -50,7 +61,9 @@ pub fn plan(world: &World, res: &SimResources, policy: &FoodPlan) -> Vec<Command
         immediate_facts.preparing = false;
         commands.extend(harvest::plan(world, res, &immediate, &immediate_facts));
     }
+    mark("harvest");
     commands.extend(cooking::plan(world, res, policy, &facts));
+    mark("cooking");
     let reserved_pots = dependencies::reserved_cooking_pots(res, policy);
     if let Some((&tile, _)) = res.colony.ground_items.iter().find(|(tile, stack)| {
         stack.kind.definition().pot_capacity > 0
@@ -63,6 +76,24 @@ pub fn plan(world: &World, res: &SimResources, policy: &FoodPlan) -> Vec<Command
             )
     }) {
         commands.push(Command::DeployFoodPot { tile });
+    }
+    mark("pots");
+    if profile {
+        let spans: Vec<String> = marks
+            .windows(2)
+            .map(|w| {
+                format!(
+                    "\"{}\":{}",
+                    w[1].0,
+                    w[1].1.duration_since(w[0].1).as_nanos()
+                )
+            })
+            .collect();
+        eprintln!(
+            "MUX2_STEWARD_FOOD_SPANS {{\"tick\":{},{}}}",
+            res.current_tick,
+            spans.join(",")
+        );
     }
     commands
 }
