@@ -1046,7 +1046,7 @@ func _spread_tiles(touched: Dictionary) -> void:
 		var group: Array = (_settled.get(tile, {}) as Dictionary).keys()
 		group.sort()
 		for k: int in group.size():
-			var off: Vector2 = Vector2.ZERO if group.size() < 2 else Vector2.from_angle(TAU * float(k) / float(group.size())) * (0.44 if _style2 else 0.28)
+			var off: Vector2 = _share_offset(k, group.size(), 0.44 if _style2 else 0.28)
 			var m: Dictionary = _motion[group[k]]
 			if m.get("spread", Vector2.ZERO) != off:
 				m["spread"] = off
@@ -1104,12 +1104,22 @@ func _spread_sharers() -> void:
 		var group: Array = sharers[tile]
 		group.sort()
 		for k: int in group.size():
-			var off: Vector2 = Vector2.ZERO if group.size() < 2 else Vector2.from_angle(TAU * float(k) / float(group.size())) * (0.44 if _style2 else 0.28)
+			var off: Vector2 = _share_offset(k, group.size(), 0.44 if _style2 else 0.28)
 			var m: Dictionary = _motion[group[k]]
 			if m.get("spread", Vector2.ZERO) != off:
 				m["spread"] = off
 				_state[group[k]]["dirty"] = true
 				_active[group[k]] = true
+
+
+## Drawing slot of sharer `k` of `n` on one tile, within ±`r` of its centre: x and y ranks are both distinct (y rank
+## (k * (n - 1)) mod n), so at any 90° view yaw no two sharers stand straight behind one another (a ring put two of
+## three on one view line and hid one: A7-GATE run 2, step 39).
+static func _share_offset(k: int, n: int, r: float) -> Vector2:
+	if n < 2:
+		return Vector2.ZERO
+	var step: float = 2.0 * r / float(n - 1)
+	return Vector2(-r + step * float(k), -r + step * float((k * (n - 1)) % n))
 
 
 static func _pos(m: Dictionary) -> Vector2:
