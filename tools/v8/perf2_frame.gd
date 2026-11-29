@@ -284,6 +284,10 @@ func _run() -> void:
 	# (CPU submit + GPU; vsync off). Used where the GPU timer is unavailable.
 	if _arg("--freeze", "") == "1":
 		main.process_mode = Node.PROCESS_MODE_DISABLED
+	# `--hour H`: pin the sky's light hour (the clock keeps running); each row records the hour the sky drew.
+	var sky_node: Node = main.get_node_or_null("World3D/Sky")
+	if sky_node != null and _arg("--hour", "") != "":
+		sky_node.call("set_hour_override", float(_arg("--hour", "-1")))
 	var rd: RenderingDevice = RenderingServer.get_rendering_device()
 	var probes: Array = []
 	_probes_in_order(main, probes)
@@ -319,6 +323,8 @@ func _run() -> void:
 		row["draw_calls"] = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 		row["primitives"] = Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 		row["objects"] = Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
+		if sky_node != null:
+			row["hour"] = float(sky_node.get("_previous_hour"))
 		row["gpu_ms"] = RenderingServer.viewport_get_measured_render_time_gpu(vp)
 		row["render_cpu_ms"] = RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
 		if rd != null and sample_frames % 60 == 5:
