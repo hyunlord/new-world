@@ -328,9 +328,23 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
             }
         }
         action @ Action::House { .. } => {
-            if let Some(command) = super::completion::plan(res, rule) {
+            // Optional call-local telemetry (WORLDSIM_MUX2_PROFILE=1); never read by decisions.
+            let profile = std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1");
+            let t0 = std::time::Instant::now();
+            let completion = super::completion::plan(res, rule);
+            let completion_ns = t0.elapsed().as_nanos();
+            if let Some(command) = completion {
                 return vec![command];
             }
+            let t1 = std::time::Instant::now();
+            let report = |what: &str, ns: u128| {
+                if profile {
+                    eprintln!(
+                        "MUX2_STEWARD_HOUSE_RULE {{\"tick\":{},\"rule\":{},\"completion_ns\":{},\"{}_ns\":{}}}",
+                        res.current_tick, rule.id, completion_ns, what, ns
+                    );
+                }
+            };
             if matches!(
                 action,
                 Action::House {
@@ -338,11 +352,16 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
                     ..
                 }
             ) {
-                if let Some(site) = crate::runtime::house_growth::upgrade_candidate(world, res) {
+                let upgrade = crate::runtime::house_growth::upgrade_candidate(world, res);
+                report("upgrade", t1.elapsed().as_nanos());
+                if let Some(site) = upgrade {
                     return vec![Command::UpgradeBuilding { site }];
                 }
             }
-            house(world, res, hearth, action, false).commands
+            let t2 = std::time::Instant::now();
+            let commands = house(world, res, hearth, action, false).commands;
+            report("house", t2.elapsed().as_nanos());
+            commands
         }
         Action::Bills {
             recipes, stocked, ..
