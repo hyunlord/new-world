@@ -270,6 +270,30 @@ pub(super) fn anchor_house(
         .filter(|&anchor| super::super::zone_growth::within(bounds, anchor, size))
         .collect();
     anchors.sort_by_key(|&(x, y)| (distance((x, y), hearth), y, x));
+    // PERF2-1b5: the footprint blockers below depend on the tile alone (pure reads of state that
+    // does not change inside this call), so each tile's verdict is computed once and reused by
+    // every overlapping anchor: same predicates, same anchors in the same order, same result.
+    let pots: BTreeSet<Tile> = res.food.pots.values().map(|pot| pot.tile).collect();
+    let mut verdict = vec![0u8; res.tile_grid.len()];
+    let mut blocked = |tile: Tile| -> bool {
+        let i = res.tile_grid.idx(tile.0, tile.1);
+        if verdict[i] == 0 {
+            let hit = !permitted(res, tile)
+                || crate::runtime::cultivation::occupies(res, tile)
+                || !crate::runtime::nav::passable(res, tile)
+                || crate::runtime::jobs::items::is_water(res, tile)
+                || crate::runtime::jobs::items::has_wall(res, tile)
+                || crate::runtime::jobs::items::under_building(res, tile)
+                || res.colony.nodes.contains_key(&tile)
+                || res.colony.beds.contains_key(&tile)
+                || res.colony.zone_of_tile.contains_key(&tile)
+                || work.contains(&tile)
+                || reserved.contains(&tile)
+                || pots.contains(&tile);
+            verdict[i] = if hit { 2 } else { 1 };
+        }
+        verdict[i] == 2
+    };
     for anchor in anchors {
         let Some(right) = anchor.0.checked_add(size.0) else {
             continue;
@@ -288,20 +312,7 @@ pub(super) fn anchor_house(
             .collect();
         // These are check_blueprint's unchanged footprint blockers, except trees,
         // which may pass only the exact established clearance policy below.
-        if tiles.iter().any(|tile| {
-            !permitted(res, *tile)
-                || crate::runtime::cultivation::occupies(res, *tile)
-                || !crate::runtime::nav::passable(res, *tile)
-                || crate::runtime::jobs::items::is_water(res, *tile)
-                || crate::runtime::jobs::items::has_wall(res, *tile)
-                || crate::runtime::jobs::items::under_building(res, *tile)
-                || res.colony.nodes.contains_key(tile)
-                || res.colony.beds.contains_key(tile)
-                || res.colony.zone_of_tile.contains_key(tile)
-                || work.contains(tile)
-                || reserved.contains(tile)
-                || res.food.pots.values().any(|pot| pot.tile == *tile)
-        }) {
+        if tiles.iter().any(|tile| blocked(*tile)) {
             continue;
         }
         let clearing: Vec<_> = tiles
