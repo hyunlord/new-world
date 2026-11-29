@@ -70,9 +70,21 @@ fn pass(world: &mut World, res: &mut SimResources, phase: u64, slices: u64) {
         // LOOP-D-teach: grace-window bookkeeping runs before any rule acts and in replay too, so a
         // replayed world reaches the same `need_since` as the live one.
         if phase == 0 && res.steward.enabled {
+            let profile = std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1");
+            let t0 = std::time::Instant::now();
             track_needs(world, res);
+            let t1 = std::time::Instant::now();
             // Derived layout runs at the same phase for live and replayed commands.
             zone_growth::maybe_grow_zones(world, res);
+            // Optional call-local telemetry (never enters decisions).
+            if profile {
+                eprintln!(
+                    "MUX2_STEWARD_PHASE0 {{\"tick\":{},\"track_needs_ns\":{},\"grow_zones_ns\":{}}}",
+                    res.current_tick,
+                    nanos(t1.duration_since(t0)),
+                    nanos(t1.elapsed())
+                );
+            }
         }
         if res.steward.replay {
             let pending = std::mem::take(&mut res.steward.pending);
@@ -168,7 +180,18 @@ fn track_needs(world: &World, res: &mut SimResources) {
         if !res.steward.scope.permits(rule.scope) {
             continue;
         }
-        if planning::plan(world, res, rule).is_empty() {
+        let start = std::time::Instant::now();
+        let empty = planning::plan(world, res, rule).is_empty();
+        if std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1") {
+            eprintln!(
+                "MUX2_STEWARD_TRACK_NEED {{\"tick\":{},\"rule\":{},\"plan_ns\":{},\"empty\":{}}}",
+                res.current_tick,
+                rule.id,
+                nanos(start.elapsed()),
+                empty
+            );
+        }
+        if empty {
             res.steward.need_since.remove(&rule.id);
         } else {
             let tick = res.current_tick;
