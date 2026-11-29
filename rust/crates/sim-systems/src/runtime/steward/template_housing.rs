@@ -274,6 +274,7 @@ pub(super) fn anchor_house(
     let profile = std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1");
     let t_start = std::time::Instant::now();
     let mut counts = [0u32; 5];
+    let mut wood_budget: Option<(u32, u32, u32)> = None;
     let mut ns = [0u128; 3];
     let report = |counts: &[u32; 5], ns: &[u128; 3]| {
         if profile {
@@ -365,22 +366,27 @@ pub(super) fn anchor_house(
             });
             if let Some((items, margin)) = budget {
                 counts[3] += 1;
-                let (have, marked) = wood_supply(world, res, items, true);
+                // PERF2-1b5: supply and target do not depend on the anchor (pure reads of state this
+                // call never changes); computed once on the first anchor that needs them.
+                let (have, marked, target) = *wood_budget.get_or_insert_with(|| {
+                    let (have, marked) = wood_supply(world, res, items, true);
+                    let cost: u32 = costs
+                        .iter()
+                        .filter(|(item, _)| items.contains(item))
+                        .map(|(_, count)| *count)
+                        .sum();
+                    let target = building_log_need(world, items)
+                        .max(cost)
+                        .saturating_add(margin)
+                        .saturating_add(fuel_input_need(world, res, items));
+                    (have, marked, target)
+                });
                 let added: u32 = clearing
                     .iter()
                     .filter(|tile| !res.colony.designations.contains_key(tile))
                     .filter_map(|tile| res.colony.trees.get(tile))
                     .map(|tree| u32::from(tree.logs))
                     .sum();
-                let cost: u32 = costs
-                    .iter()
-                    .filter(|(item, _)| items.contains(item))
-                    .map(|(_, count)| *count)
-                    .sum();
-                let target = building_log_need(world, items)
-                    .max(cost)
-                    .saturating_add(margin)
-                    .saturating_add(fuel_input_need(world, res, items));
                 if added > 0 && have.saturating_add(marked).saturating_add(added) > target {
                     ns[0] += t_budget.elapsed().as_nanos();
                     continue;
