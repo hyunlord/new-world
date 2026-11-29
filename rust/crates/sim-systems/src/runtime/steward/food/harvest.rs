@@ -20,10 +20,22 @@ pub(super) fn plan(
     else {
         return Vec::new();
     };
+    // Optional call-local telemetry (WORLDSIM_MUX2_PROFILE=1); never read by decisions.
+    let profile = std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1");
+    let mut marks: Vec<(&'static str, std::time::Instant)> =
+        vec![("start", std::time::Instant::now())];
+    let mut mark = |name: &'static str| {
+        if profile {
+            marks.push((name, std::time::Instant::now()));
+        }
+    };
     let (immediate, reserve) = targets(policy, facts);
     let (pending_immediate, pending_winter) = pending_output(world, res, policy, facts);
+    mark("pending_output");
     let convertible = super::cooking::convertible_immediate(world, res, policy, facts);
+    mark("convertible");
     let mut capacity = super::harvest_capacity(world, res, policy, facts, convertible);
+    mark("capacity");
     let mut immediate_gap = immediate
         .saturating_sub(facts.usable_units)
         .saturating_sub(pending_immediate)
@@ -45,8 +57,10 @@ pub(super) fn plan(
     }
     let catalog = installed_or_bundled();
     let mut ingredients = super::dependencies::ingredient_deficits(world, res, policy, facts);
+    mark("ingredients");
     let mut seed_need = super::dependencies::seed_inputs(world, res, policy, facts);
     let mut seed_available = super::cooking::free_inputs(world, res);
+    mark("seeds_inputs");
     let seed_recipe = super::dependencies::seed_recipe(policy).and_then(|kind| kind.recipe());
     for (kind, missing) in &mut seed_need {
         let physical = if kind.definition().food.is_some() {
@@ -78,6 +92,7 @@ pub(super) fn plan(
             accepted.insert(plant);
         }
     }
+    mark("seeds_accepted");
     let mut candidates = Vec::new();
     for (&tile, plant) in &res.food.plants {
         if plant.units_left == 0 || !crate::runtime::food::plants::harvestable(res, tile) {
@@ -141,6 +156,8 @@ pub(super) fn plan(
         });
         candidates.push((tile, units, edible, durable, missing_group, keep));
     }
+    mark("candidates");
+    let candidate_count = candidates.len();
     let urgent = facts.usable_units.saturating_mul(1000) < facts.daily_milli;
     // CONTENT1 (D-CONTENT1-6): while the lean season is short, foods that keep longest come first
     // (nuts, pulses before roots); labour per unit is the walk, so nearer plants break ties.
@@ -225,6 +242,27 @@ pub(super) fn plan(
         if let Some(food) = food {
             chosen_groups.extend(food.groups.iter().cloned());
         }
+    }
+    mark("choose");
+    if profile {
+        let spans: Vec<String> = marks
+            .windows(2)
+            .map(|w| {
+                format!(
+                    "\"{}\":{}",
+                    w[1].0,
+                    w[1].1.duration_since(w[0].1).as_nanos()
+                )
+            })
+            .collect();
+        eprintln!(
+            "MUX2_HARVEST_SPANS {{\"tick\":{},\"plants\":{},\"candidates\":{},\"orders\":{},{}}}",
+            res.current_tick,
+            res.food.plants.len(),
+            candidate_count,
+            out.len(),
+            spans.join(",")
+        );
     }
     out
 }
