@@ -308,7 +308,11 @@ pub fn collect_tech_node(world: &hecs::World, res: &SimResources, node: i64) -> 
                 ),
                 Cond::ClayBankNear(d) => (3, String::new(), i64::from(d), met),
                 Cond::Trades(count) => (5, String::new(), i64::from(count), met),
-                Cond::Made(item, n) => (6, item.name().to_string(), i64::from(n), met),
+                Cond::Made(item, n)
+                | Cond::MadeWithin(item, n, _, _)
+                | Cond::PracticedWithin(item, n, _, _) => {
+                    (6, item.name().to_string(), i64::from(n), met)
+                }
                 Cond::OreSeen(n) => (7, String::new(), i64::from(n), met),
                 Cond::Endured(kind, n) => (8, kind.name().to_string(), i64::from(n), met),
                 Cond::Practice(job, count) => (

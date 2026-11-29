@@ -220,12 +220,34 @@ pub struct ItemLedger {
     /// M5.5 (ADR 0032): items the colony handed to a caravan (they leave the world here, like `consumed`).
     #[serde(default)]
     pub traded_out: BTreeMap<ItemKind, u64>,
+    /// CONTENT1: items created since the job layer last attributed them to the person whose work made
+    /// them (`ColonyState::made_by`); a per-tick buffer, never saved and never compared.
+    #[serde(skip)]
+    pub fresh: FreshItems,
+    /// CONTENT1 (D-CONTENT1-20): craft inputs used up since the job layer last attributed them (same rules).
+    #[serde(skip)]
+    pub fresh_used: FreshItems,
 }
+
+/// CONTENT1: the [`ItemLedger::fresh`] buffer; equal to any other (it is transient bookkeeping).
+#[derive(Debug, Clone, Default)]
+pub struct FreshItems(pub Vec<(ItemKind, u64)>);
+
+impl PartialEq for FreshItems {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for FreshItems {}
 
 impl ItemLedger {
     /// Record `n` new items of `kind`.
     pub fn create(&mut self, kind: ItemKind, n: u64) {
         *self.created.entry(kind).or_insert(0) += n;
+        if n > 0 {
+            self.fresh.0.push((kind, n));
+        }
     }
 
     /// Record `n` items of `kind` used up.
@@ -265,6 +287,9 @@ impl ItemLedger {
         for &(kind, n) in inputs {
             self.consume(kind, u64::from(n));
             *self.craft_inputs.entry(kind).or_insert(0) += u64::from(n);
+            if n > 0 {
+                self.fresh_used.0.push((kind, u64::from(n)));
+            }
         }
     }
 

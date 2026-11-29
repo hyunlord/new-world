@@ -137,33 +137,10 @@ fn invalid_saved_policy_is_rejected_before_registration() {
     let mut engine = engine_with_history();
     let bytes = save(&mut engine).expect("valid save");
     let mut envelope: Envelope = decode(read_header(&bytes).expect("header")).expect("envelope");
-    let mut current: BodyV27 = decode(&envelope.payload).expect("body");
-    let body = &mut current.legacy;
+    let mut current: BodyV28 = decode(&envelope.payload).expect("body");
+    let body = &mut current.legacy.legacy;
     body.mind.policy_source = Some(SOURCE.replace("hunger", "unknown_fact"));
-    envelope.payload = encode(&BodyRef {
-        current_tick: body.current_tick,
-        resources: &body.resources,
-        world: &body.world,
-        systems: &body.systems,
-        steward: &body.steward,
-        content_state: &body.content_state,
-        mind: &body.mind,
-        food: &body.food,
-        cultivation: &body.cultivation,
-        processing: &body.processing,
-        buildings: &body.buildings,
-        livestock: &body.livestock,
-        neighbour_upper: &body.neighbour_upper,
-        ore: &body.ore,
-        metal: &body.metal,
-        growth: &current.growth,
-        workshop_last_used: &current.workshop_last_used,
-        reputation: &current.reputation,
-    })
-    .expect("malformed fixture");
-    envelope
-        .payload
-        .extend(encode(&current.housing).expect("housing tail"));
+    envelope.payload = encode(&current).expect("malformed fixture");
     let mut corrupt = MAGIC.to_vec();
     corrupt.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
     corrupt.extend(encode(&envelope).expect("envelope"));
@@ -690,8 +667,8 @@ fn accepted_order_can_save_at_next_tick_boundary_without_advancing_clock() {
     let bytes = save(&mut engine).expect("accepted next-boundary order must save immediately");
     assert_eq!(engine.resources.current_tick, last_tick);
     let mut corrupt: Envelope = decode(&bytes[12..]).unwrap();
-    let mut current: BodyV27 = decode(&corrupt.payload).unwrap();
-    let body = &mut current.legacy;
+    let mut current: BodyV28 = decode(&corrupt.payload).unwrap();
+    let body = &mut current.legacy.legacy;
     body.resources.colony.command_log.last_mut().unwrap().tick = boundary + 1;
     corrupt.payload = encode(&current).unwrap();
     let mut malformed = bytes[..12].to_vec();

@@ -165,6 +165,15 @@ pub enum Cond {
     /// CONTENT1: at least `n` items of the kind were ever brought in or made (the item ledger's
     /// `created`): practice with a material, even when it was eaten or used up since.
     Made(ItemKind, u16),
+    /// CONTENT1 (D-CONTENT1-16/20): at least `n` items of the kind were made in the last `days` days by the
+    /// village's people (attributed to the person whose work made them); the discoverer must be one of
+    /// them, with making on at least `min_days` distinct days — discovery is a by-product of doing.
+    /// `(item, n, days, min_days)`.
+    MadeWithin(ItemKind, u16, u16, u8),
+    /// CONTENT1 (D-CONTENT1-20): like [`Self::MadeWithin`], but working WITH the item counts too: made or used
+    /// up as a craft input by that person `(item, n, days, min_days)`. The discoverer must have practised on at
+    /// least `min_days` distinct days of the window (one batch is a one-off contact, not practice).
+    PracticedWithin(ItemKind, u16, u16, u8),
     /// CONTENT1: at least `n` ore deposits were seen (revealed by quarrying or walking near them).
     OreSeen(u16),
     /// CONTENT1: the settlement lived through at least `n` pressures of this kind (wolves, a cold snap).
@@ -265,6 +274,10 @@ pub struct KnowledgeDefs {
     pub nodes: Vec<KnowledgeDef>,
     /// Era markers M4 does not have yet, by name and weight (they count in the denominator).
     pub absent_markers: Vec<(String, u16)>,
+    /// CONTENT1 (D-CONTENT1-21): a node with MadeWithin / PracticedWithin conditions is discovered at a
+    /// practice event (a job step that makes or uses its item) with one chance in `practice_event_odds[d - 1]`
+    /// for difficulty `d`.
+    pub practice_event_odds: [u32; 3],
 }
 
 impl KnowledgeDefs {

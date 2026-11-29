@@ -263,6 +263,23 @@ def compare_fixture(name, base, head, base_commit, changed, *, feature_first: bo
     print(f"FIXTURE {name}: MATCH; excluded paths: {masked}")
 
 
+def smoke_gate_rows(summary):
+    """Q-K1 rows (seed, day, node, used_within_16d, card_lead_days) when every seed carries m4.lost_gate, else None."""
+    rows = []
+    for row in summary["seeds"]:
+        gate = row.get("m4", {}).get("lost_gate")
+        if gate is None:
+            return None
+        if type(gate) is not list:
+            raise ValueError("smoke: m4.lost_gate is not a list")
+        for entry in gate:
+            if (type(entry) is not list or len(entry) != 4 or type(entry[0]) is not int or type(entry[1]) is not str
+                    or type(entry[2]) is not bool or not (entry[3] is None or type(entry[3]) is int)):
+                raise ValueError(f"smoke/{row.get('seed')}: malformed m4.lost_gate entry {entry!r}")
+            rows.append((row["seed"], entry[0], entry[1], entry[2], entry[3]))
+    return rows
+
+
 def smoke_pair(base, head) -> None:
     """D-FEATURE-FIRST: paired collapse floor, not a per-world balance bar."""
     base_rows = colony_safety_rows(base, "feature_smoke")
@@ -274,6 +291,20 @@ def smoke_pair(base, head) -> None:
             raise ValueError(f"smoke/{seed}: candidate extinction where BASE survives")
     base_total = sum(lost for _, lost in base_rows.values())
     head_total = sum(lost for _, lost in head_rows.values())
+    gate_rows = smoke_gate_rows(head)
+    if gate_rows is not None:
+        # Owner decision Q-K1 (ADR 0083): step 44 gates losses of knowledge used in this village within the 16 days
+        # before the loss, and losses without a player-visible warning card >= 3 days before; never-used knowledge
+        # lost after such a warning is reported, not gated.
+        gated = [r for r in gate_rows if r[3] or r[4] is None or r[4] < 3]
+        for seed, day, node, used, lead in gate_rows:
+            kind = "GATED" if (used or lead is None or lead < 3) else "REPORTED"
+            print(f"smoke loss {kind}: seed {seed} day {day} {node} used_within_16d={used} card_lead_days={lead}")
+        if gated:
+            raise ValueError(f"smoke KnowledgeLost gated (Q-K1: used within 16 d or warned < 3 d) {len(gated)} > 0")
+        print(f"FEATURE_SMOKE PASS: 8 worlds x 48 days; KnowledgeLost BASE={base_total} candidate={head_total} "
+              f"(Q-K1: gated 0, reported {len(gate_rows)})")
+        return
     ceiling = 2 * base_total + 2
     if head_total > ceiling:
         raise ValueError(f"smoke KnowledgeLost {head_total} exceeds 2 * BASE {base_total} + 2 = {ceiling}")

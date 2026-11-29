@@ -56,6 +56,18 @@ pub struct StewardPacing {
     pub pass_slices: u32,
 }
 
+/// CONTENT1 (D-CONTENT1-15): the camp sleeping layout of people without a bed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CampSleepRule {
+    /// The innermost Chebyshev ring around the hearth that holds spots.
+    pub first_ring: u32,
+    /// The outermost ring.
+    pub last_ring: u32,
+    /// Each ring offers every `spacing`-th tile first, then the tiles between.
+    pub spacing: u32,
+}
+
 /// The day-life tunables (`data/colony/daylife.ron`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -68,6 +80,9 @@ pub struct DaylifeRule {
     pub social: SocialRule,
     /// Steward pacing.
     pub steward: StewardPacing,
+    /// CONTENT1: camp sleeping spots (`None`: everyone without a bed sleeps on the nearest sleep tile).
+    #[serde(default)]
+    pub camp_sleep: Option<CampSleepRule>,
 }
 
 #[derive(Deserialize)]
@@ -102,6 +117,14 @@ mod tests {
         let r = DaylifeRule::get().expect("daylife.ron parses");
         assert_eq!(r.job_admission.bedtime_slack_minutes, 20);
         assert_eq!(r.hunt.max_ticks, 360);
+        assert_eq!(
+            r.camp_sleep,
+            Some(CampSleepRule {
+                first_ring: 2,
+                last_ring: 4,
+                spacing: 2
+            })
+        );
         let typo = DATA_RON.replacen("bedtime_slack_minutes:", "bedtime_slack_minutesx:", 1);
         assert!(parse(&typo).is_none(), "a misspelt field is refused");
         let other = DATA_RON.replace("schema_version: 1", "schema_version: 99");

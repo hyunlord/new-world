@@ -83,7 +83,10 @@ fn unknown_references_duplicate_nodes_and_cycles_reject() {
     .is_err());
     for malformed in [
         BUNDLED.replace("Recipe(\"haft_axe\")", "Recipe(\"missing\")"),
-        BUNDLED.replace("Made(\"raw_pot\", 2)", "Made(\"missing\", 2)"),
+        BUNDLED.replace(
+            "MadeWithin(item: \"raw_pot\", n: 2, days: 8)",
+            "MadeWithin(item: \"missing\", n: 2, days: 8)",
+        ),
         BUNDLED.replace("(id: \"foraging\"", "(id: \"fire_keeping\""),
         BUNDLED.replacen("prereqs: []", "prereqs: [\"fire_keeping\"]", 1),
         BUNDLED.replacen("threshold: 300", "threshold: 1001", 1),

@@ -37,6 +37,49 @@ pub struct KnowledgeWatch {
     max_stall: u64,
     teach_done: u64,
     teach_done_ticks: Vec<u64>,
+    /// Owner decision Q-K1 (step 44): per node, the gated-craft total seen yesterday, the last day of gated use, the
+    /// first day of the current run of the warning card, and the status yesterday.
+    gate_crafts: Vec<u64>,
+    gate_last_use: Vec<Option<u64>>,
+    gate_card_since: Vec<Option<u64>>,
+    gate_status: Vec<TechStatus>,
+    /// `[day, node, used within 16 d, card lead in days (null = no card)]` for every loss.
+    gate_lost: Vec<Value>,
+}
+
+/// Owner decision Q-K1: the gated work done with node `node` so far: crafts of its gated recipes (total), and
+/// whether a mark of a gated designation or a site of a gated blueprint stands now.
+fn gated_use(engine: &SimEngine, node: &sim_core::colony::knowledge::KnowledgeDef) -> (u64, bool) {
+    use sim_core::colony::knowledge::Gate;
+    let res = &engine.resources;
+    let mut crafts = 0;
+    let mut standing = false;
+    let mut sites = None;
+    for gate in &node.gates {
+        match gate {
+            Gate::Recipe(r) => {
+                crafts += res
+                    .colony
+                    .tallies
+                    .craft_quality
+                    .iter()
+                    .filter(|((_, code), _)| *code == r.code())
+                    .map(|(_, (c, _))| *c)
+                    .sum::<u64>();
+            }
+            Gate::Designation(d) => standing |= res.colony.designations.values().any(|m| m == d),
+            Gate::Workshop(k) | Gate::Blueprint(k) => {
+                standing |= sites
+                    .get_or_insert_with(|| {
+                        sim_systems::runtime::jobs::items::colony_sites(&engine.world)
+                    })
+                    .values()
+                    .any(|v| v.site.kind == *k);
+            }
+            _ => {}
+        }
+    }
+    (crafts, standing)
 }
 
 fn blade_quality(engine: &SimEngine) -> (u64, u64) {
@@ -174,6 +217,45 @@ impl KnowledgeWatch {
             daily["conditions_high"] = json!(conditions_high);
         }
         self.daily.push(daily);
+        self.gate_day(engine, (now + 1) / DAY);
+    }
+
+    /// Owner decision Q-K1 (step 44), once per day end: gated use and the warning card (alert technique_at_risk:
+    /// practitioners == 1, or 1-2 holders and practitioners 0) per node; a node newly Lost is recorded with whether it
+    /// was used in the 16 days before and how long the card had been shown.
+    fn gate_day(&mut self, engine: &SimEngine, day: u64) {
+        let d = defs();
+        let tech = &engine.resources.colony.tech;
+        let n = d.nodes.len();
+        if self.gate_status.len() != n {
+            self.gate_crafts = vec![0; n];
+            self.gate_last_use = vec![None; n];
+            self.gate_card_since = vec![None; n];
+            self.gate_status = vec![TechStatus::Unknown; n];
+        }
+        for (i, node) in d.nodes.iter().enumerate() {
+            let (crafts, standing) = gated_use(engine, node);
+            if crafts > self.gate_crafts[i] || standing {
+                self.gate_last_use[i] = Some(day);
+            }
+            self.gate_crafts[i] = crafts;
+            let Some(state) = tech.states.get(i) else {
+                continue;
+            };
+            let card = state.practitioners == 1
+                || (state.practitioners == 0 && (1..=2).contains(&state.holders));
+            if state.status == TechStatus::Lost && self.gate_status[i] != TechStatus::Lost {
+                let used = self.gate_last_use[i].is_some_and(|u| day.saturating_sub(u) <= 16);
+                let lead = self.gate_card_since[i].map(|s| day.saturating_sub(s));
+                self.gate_lost.push(json!([day, node.name, used, lead]));
+            }
+            if card {
+                self.gate_card_since[i].get_or_insert(day);
+            } else {
+                self.gate_card_since[i] = None;
+            }
+            self.gate_status[i] = state.status;
+        }
     }
 
     /// The `m4` block (see the module header).
@@ -213,6 +295,9 @@ impl KnowledgeWatch {
             "discovered": discovered,
             "learned": learned,
             "lost": lost,
+            // Owner decision Q-K1: [day, node, used within 16 d, card lead days]; gated = used, or warned < 3 d.
+            "lost_gate": self.gate_lost,
+            "lost_gated_count": self.gate_lost.iter().filter(|r| r[2].as_bool() == Some(true) || r[3].as_u64().is_none_or(|lead| lead < 3)).count(),
             "at_risk_events": at_risk,
             "max_stall_days": self.max_stall,
             "teach_done_ticks": self.teach_done_ticks,

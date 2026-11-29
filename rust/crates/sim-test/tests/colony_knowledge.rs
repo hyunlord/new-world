@@ -711,6 +711,28 @@ fn a_curious_hafter_with_stone_discovers_stone_grinding() {
             ItemSpec::raw(ItemKind::Stone, None),
             12,
         );
+        // D-CONTENT1-16/21: discovery is a by-product of doing: the hafter quarries a boulder (MadeWithin(stone, 12, 8)
+        // counts the village's quarried stone; each quarry step is the hafter's practice event).
+        engine.resources.colony.nodes.insert(
+            (8, 5),
+            sim_core::colony::ResourceNode {
+                kind: sim_core::colony::NodeKind::Boulder,
+                left: 60,
+                material: sim_core::colony::materials::GRANITE,
+            },
+        );
+        assert!(
+            submit(
+                &mut engine,
+                Command::DesignateQuarry {
+                    x0: 8,
+                    y0: 5,
+                    x1: 8,
+                    y1: 5
+                }
+            )
+            .accepted
+        );
         let used = run_until(&mut engine, 60 * 1440, |e| {
             e.resources.chronicle.entries().iter().any(|x| {
                 x.kind == sim_core::chronicle::ChronicleKind::KnowledgeDiscovered

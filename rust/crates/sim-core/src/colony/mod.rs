@@ -37,6 +37,7 @@ mod orders;
 pub mod ore;
 pub mod paths;
 pub mod people;
+pub mod practice;
 pub mod processing;
 pub mod reputation;
 pub mod requests;
@@ -58,7 +59,7 @@ pub use building_site::{
 pub use building_template::{BuildingCategory, BuildingTemplate, TemplateCatalog};
 pub use command::{Command, CommandRecord, CommandResult, RejectReason};
 pub use items::{
-    quality_bucket, Carry, ItemKind, ItemLedger, ItemSpec, ItemStack, Tool, RAW_QUALITY,
+    quality_bucket, Carry, FreshItems, ItemKind, ItemLedger, ItemSpec, ItemStack, Tool, RAW_QUALITY,
 };
 pub use job::{CancelReason, Job, JobKind, JobStage, WorkType};
 pub use materials::{ColonyMaterials, MaterialStats};
@@ -216,6 +217,18 @@ pub struct ColonyState {
     /// M3 (ADR 0023): every finished bedroll by tile, with its material (a bed).
     #[serde(default)]
     pub beds: BTreeMap<(u32, u32), crate::material::MaterialId>,
+    /// CONTENT1 (D-CONTENT1-15): each bedless person's own camp sleeping spot (`BedAssignmentSystem`);
+    /// persisted in the format27 tail, not in this body.
+    #[serde(skip)]
+    pub sleep_spots: BTreeMap<AgentId, (u32, u32)>,
+    /// CONTENT1 (D-CONTENT1-16/20): what each person's work made and used up as craft input,
+    /// `(day, item, made, used)` for the recent days (`MadeWithin` / `PracticedWithin` discovery
+    /// conditions); persisted in the format27 tail.
+    #[serde(skip)]
+    pub made_by: BTreeMap<AgentId, Vec<(u16, ItemKind, u32, u32)>>,
+    /// Individual work events and their discovery history, persisted in the format28 tail.
+    #[serde(skip)]
+    pub practice_evidence: practice::PracticeEvidence,
     /// M3 (ADR 0023): the rooms by id (`RoomSystem`), each tile's room, the
     /// next fresh id, the player's role overrides, the rooms announced in the
     /// chronicle, and whether walls, doors or digging changed since the last

@@ -45,7 +45,11 @@ fn the_map_parses_to_166_nodes_with_an_acyclic_prereq_graph() {
     let fire = id("pot_firing").and_then(|i| d.get(i)).cloned();
     assert_eq!(
         fire.map(|k| (k.marker_weight, k.era, k.discover)),
-        Some((3, Era::Neolithic, vec![Cond::Made(ItemKind::RawPot, 2)]))
+        Some((
+            3,
+            Era::Neolithic,
+            vec![Cond::MadeWithin(ItemKind::RawPot, 2, 8, 1)]
+        ))
     );
     // Neolithic markers total16; C2 adds eleven bronze and C3 ten iron marker weights.
     assert_eq!(d.marker_total(), 37);
@@ -270,7 +274,7 @@ fn cultivation_is_discovered_not_seeded_and_replaces_the_farming_marker() {
     let grain = crate::colony::content::installed_or_bundled()
         .item_by_name("wild_grain")
         .expect("grain");
-    assert_eq!(crop.discover, vec![Cond::Made(grain, 6)]);
+    assert_eq!(crop.discover, vec![Cond::MadeWithin(grain, 6, 8, 1)]);
     assert_eq!(
         crop.prereqs,
         vec![

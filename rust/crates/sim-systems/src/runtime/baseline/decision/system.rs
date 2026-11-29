@@ -2884,16 +2884,7 @@ impl RuntimeSystem for AgentDecisionSystem {
                                 .copied()
                                 .is_some_and(|v| v > 0),
                             TargetKind::Sleep => {
-                                resources
-                                    .sleep_tiles
-                                    .get(&key)
-                                    .copied()
-                                    .is_some_and(|v| v > 0)
-                                    && (resources.rules.agent.night_rest.is_none()
-                                        || resources
-                                            .bed_of
-                                            .get(&agent.id)
-                                            .is_none_or(|bed| *bed == key))
+                                crate::runtime::agent::beds::sleeps_here(resources, agent.id, key)
                             }
                             // V7 Phase 6-β / P6β-8: ConstructionSite has a
                             // resource at this tile iff an active site exists
@@ -3782,10 +3773,8 @@ impl RuntimeSystem for AgentDecisionSystem {
                                 target: TargetKind::Sleep
                             }
                         )
-                        && resources
-                            .bed_of
-                            .get(&agent.id)
-                            .is_some_and(|bed| seek_opt.is_some_and(|seek| seek.tile != *bed));
+                        && crate::runtime::agent::beds::sleep_place(resources, agent.id)
+                            .is_some_and(|bed| seek_opt.is_some_and(|seek| seek.tile != bed));
                     if seek_opt.is_none() || bed_changed {
                         #[cfg(feature = "perf_arms")]
                         let _perf_arm_120 =
@@ -3799,10 +3788,7 @@ impl RuntimeSystem for AgentDecisionSystem {
                             ),
                             AgentState::Seeking {
                                 target: TargetKind::Sleep,
-                            } => resources
-                                .bed_of
-                                .get(&agent.id)
-                                .copied()
+                            } => crate::runtime::agent::beds::sleep_place(resources, agent.id)
                                 .filter(|_| resources.rules.agent.night_rest.is_some())
                                 .or_else(|| {
                                     arm_eval!(

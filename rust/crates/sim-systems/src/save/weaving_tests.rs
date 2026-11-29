@@ -131,11 +131,11 @@ fn format27_parked_craft_roundtrips_and_format26_loads_without_one() {
     });
     let expected = engine.resources.processing.clone();
     // The format27 tail keeps it exactly.
-    let bytes = save(&mut engine).expect("save format27");
+    let bytes = save_as(&mut engine, 27).expect("save format27");
     assert_eq!(&bytes[8..12], &27u32.to_le_bytes());
     let mut loaded = load_with(&bytes, |_| {}).expect("load format27");
     assert_eq!(loaded.resources.processing, expected);
-    assert_eq!(save(&mut loaded).expect("resave"), bytes);
+    assert_eq!(save_as(&mut loaded, 27).expect("resave"), bytes);
     // A published format26 save has no tail and loads with no parked craft.
     let legacy = save_format26(&mut engine).expect("format26 save");
     assert_eq!(&legacy[8..12], &26u32.to_le_bytes());
@@ -170,8 +170,8 @@ fn processing_save_rejects_unauthored_output_duration_and_overcapacity() {
         }
         // Corrupt the explicit tail independently of the guarded writer.
         let mut envelope: Envelope = decode(&valid_bytes[12..]).unwrap();
-        let mut body: BodyV27 = decode(&envelope.payload).unwrap();
-        body.legacy.processing = engine.resources.processing.clone();
+        let mut body: BodyV28 = decode(&envelope.payload).unwrap();
+        body.legacy.legacy.processing = engine.resources.processing.clone();
         envelope.payload = encode(&body).unwrap();
         let mut corrupt = valid_bytes[..12].to_vec();
         corrupt.extend(encode(&envelope).unwrap());

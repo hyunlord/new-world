@@ -1137,9 +1137,32 @@ impl RuntimeSystem for JobExecuteSystem {
             .collect();
         rows.sort_by_key(|row| row.0);
         let pot_sources = super::pot_supply::SourceIndex::default();
+        // CONTENT1 (D-CONTENT1-16): what each person's step creates is attributed to them (`made_by`).
+        resources.colony.item_ledger.fresh.0.clear();
+        resources.colony.item_ledger.fresh_used.0.clear();
+        let today = sim_core::colony::knowledge::day_of(resources.current_tick);
+        let mut practised = Vec::new();
         for (id, entity, job) in rows {
             step(world, resources, &rule, id, entity, job, &pot_sources);
+            let kinds = note_made(resources, id, today);
+            if !kinds.is_empty() {
+                let evidence =
+                    resources
+                        .colony
+                        .practice_evidence
+                        .record(id, resources.current_tick, kinds);
+                practised.push((id, entity, evidence));
+            }
         }
+        // D-CONTENT1-21: discovery as a by-product of this tick's work, drawn after every step so that no step
+        // of this tick sees knowledge another step's draw just added.
+        for (id, entity, evidence) in practised {
+            crate::runtime::knowledge::discover::practice_draws(
+                world, resources, entity, id, evidence,
+            );
+        }
+        resources.colony.item_ledger.fresh.0.clear();
+        resources.colony.item_ledger.fresh_used.0.clear();
         #[cfg(debug_assertions)]
         if let Err(problem) = super::invariants::check(world, resources) {
             panic!(
@@ -1148,6 +1171,51 @@ impl RuntimeSystem for JobExecuteSystem {
             );
         }
     }
+}
+
+/// Days of `ColonyState::made_by` kept (longer than any `MadeWithin` window in knowledge.ron).
+pub const MADE_KEEP_DAYS: u16 = 16;
+
+/// CONTENT1 (D-CONTENT1-16): book the items person `id`'s step just created as made by them today,
+/// dropping that person's entries older than [`MADE_KEEP_DAYS`].
+fn note_made(res: &mut SimResources, id: AgentId, today: u16) -> Vec<(ItemKind, bool)> {
+    let made = std::mem::take(&mut res.colony.item_ledger.fresh.0);
+    let used = std::mem::take(&mut res.colony.item_ledger.fresh_used.0);
+    if made.is_empty() && used.is_empty() {
+        return Vec::new();
+    }
+    let mut kinds: Vec<(ItemKind, bool)> = made
+        .iter()
+        .map(|(k, _)| (*k, true))
+        .chain(used.iter().map(|(k, _)| (*k, false)))
+        .collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    let rows = res.colony.made_by.entry(id).or_default();
+    rows.retain(|(day, _, _, _)| today.saturating_sub(*day) < MADE_KEEP_DAYS);
+    let tagged = made
+        .into_iter()
+        .map(|(k, n)| (k, n, true))
+        .chain(used.into_iter().map(|(k, n)| (k, n, false)));
+    for (kind, n, is_made) in tagged {
+        let n = u32::try_from(n).unwrap_or(u32::MAX);
+        let row = match rows
+            .iter_mut()
+            .position(|(day, k, _, _)| *day == today && *k == kind)
+        {
+            Some(i) => &mut rows[i],
+            None => {
+                rows.push((today, kind, 0, 0));
+                rows.last_mut().expect("just pushed")
+            }
+        };
+        if is_made {
+            row.2 = row.2.saturating_add(n);
+        } else {
+            row.3 = row.3.saturating_add(n);
+        }
+    }
+    kinds
 }
 
 #[cfg(test)]

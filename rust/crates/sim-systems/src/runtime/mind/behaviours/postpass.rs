@@ -141,10 +141,8 @@ pub(in crate::runtime) fn finish_tick(
                                 target: TargetKind::Sleep
                             }
                         )
-                        && resources
-                            .bed_of
-                            .get(&agent.id)
-                            .is_some_and(|bed| seek.is_some_and(|s| s.tile != *bed));
+                        && crate::runtime::agent::beds::sleep_place(resources, agent.id)
+                            .is_some_and(|bed| seek.is_some_and(|s| s.tile != bed));
                     // A completed job may leave its construction target attached while
                     // the final FSM has already switched to drinking or sleeping.
                     let colony_resource = resources.rules.colony.is_some()
@@ -154,12 +152,7 @@ pub(in crate::runtime) fn finish_tick(
                             resources.water_tiles.get(tile).is_some_and(|n| *n > 0)
                         }
                         Some(TargetKind::Sleep) => {
-                            resources.sleep_tiles.get(tile).is_some_and(|n| *n > 0)
-                                && (resources.rules.agent.night_rest.is_none()
-                                    || resources
-                                        .bed_of
-                                        .get(&agent.id)
-                                        .is_none_or(|bed| bed == tile))
+                            crate::runtime::agent::beds::sleeps_here(resources, agent.id, *tile)
                         }
                         _ => true,
                     };
@@ -280,10 +273,7 @@ fn resource_target(
         }
         AgentState::Seeking {
             target: TargetKind::Sleep,
-        } => resources
-            .bed_of
-            .get(&agent)
-            .copied()
+        } => crate::runtime::agent::beds::sleep_place(resources, agent)
             .filter(|_| resources.rules.agent.night_rest.is_some())
             .or_else(|| nearest_resource_tile(pos, &resources.sleep_tiles)),
         AgentState::Seeking {

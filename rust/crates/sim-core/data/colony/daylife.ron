@@ -24,5 +24,13 @@
         steward: (
             pass_slices: 1,               // 1 = the whole pass on one tick every 360 (D-SIMFIX1-24); n > 1 spreads it over n ticks
         ),
+        // CONTENT1 (D-CONTENT1-15, gate step 39): people without a bed sleep on their own camp spot, one person per
+        // tile (>= 1 tile apart), on the Chebyshev rings first_ring..=last_ring around the hearth; each ring is
+        // walked clockwise from its top-left corner taking every spacing-th tile first, then the gaps.
+        camp_sleep: Some((
+            first_ring: 2,
+            last_ring: 4,
+            spacing: 2,
+        )),
     ),
 )

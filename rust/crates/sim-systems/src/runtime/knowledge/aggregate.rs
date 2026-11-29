@@ -11,7 +11,7 @@
 //! held, else `Unknown`; one holder → `AtRisk`; else `Stable` with at least
 //! `stable_at` practitioners, `Known` below (M4 DECISIONS D7: the at-risk state
 //! means one holder, so the HUD names one person). Moving into `AtRisk` from
-//! `Known` or `Stable` logs `KnowledgeAtRisk`; moving into `Lost` logs
+//! any other state (CONTENT1: also a lone discoverer, from `Unknown` or `Lost`) logs `KnowledgeAtRisk`; moving into `Lost` logs
 //! `KnowledgeLost` with the last named holder. `names` keeps up to five
 //! practitioners (holders when none practise) by `AgentId`.
 //!
@@ -106,10 +106,10 @@ pub fn compute(
         .copied()
         .collect();
         let changed = status != before.status;
-        if changed
-            && status == TechStatus::AtRisk
-            && matches!(before.status, TechStatus::Known | TechStatus::Stable)
-        {
+        // CONTENT1 (D-CONTENT1-16): a single discoverer (Unknown or Lost -> AtRisk) is warned too, so the
+        // player's teaching card appears for it.
+        // The first measurement (the founders' knowledge) only establishes the states.
+        if changed && status == TechStatus::AtRisk && !prev.states.is_empty() {
             if let Some(holder) = holders.first() {
                 events.push(
                     ChronicleEntry::new(tick, ChronicleKind::KnowledgeAtRisk)
@@ -209,5 +209,79 @@ impl RuntimeSystem for TechAggregateSystem {
         for e in events {
             resources.chronicle.push(e);
         }
+    }
+}
+
+#[cfg(test)]
+mod warning_boundary_tests {
+    use super::compute;
+    use sim_core::chronicle::ChronicleKind;
+    use sim_core::colony::knowledge::{
+        id, Knowledge, Source, TechAggregate, TechStatus, DAY_TICKS,
+    };
+    use sim_core::components::Agent;
+
+    fn state(
+        world: &hecs::World,
+        day: u64,
+        prev: &TechAggregate,
+    ) -> (TechAggregate, Vec<ChronicleKind>) {
+        let mut res = sim_engine::SimResources::new(4, 4, sim_core::MaterialRegistry::new());
+        res.rules = sim_core::rules::WorldRules::colony(0);
+        res.current_tick = day * DAY_TICKS;
+        let (out, events) = compute(world, &res, prev);
+        (out, events.into_iter().map(|e| e.kind).collect())
+    }
+
+    /// D-CONTENT1-18 s3: the three visible signals. Card `knowledge_risk` <- alert `technique_at_risk`
+    /// (ui facts techniques: practitioners == 1); HUD badge <- status AtRisk (holders == 1); chronicle line
+    /// <- KnowledgeAtRisk (any entry into AtRisk after the first measurement).
+    #[test]
+    fn lone_discoverer_and_unpractised_holders_warnings() {
+        let adze = id("adze").expect("adze");
+        let empty = hecs::World::new();
+        let (first, _) = state(&empty, 20, &TechAggregate::default());
+        // A lone discoverer on day 20: practitioners 1 (card), AtRisk (badge), KnowledgeAtRisk (chronicle).
+        let mut world = hecs::World::new();
+        let mut k = Knowledge::default();
+        k.set(adze, 500, Source::Discovered, 20 * DAY_TICKS);
+        let lone = world.spawn((Agent { id: 1 }, k));
+        let (now, events) = state(&world, 20, &first);
+        let s = &now.states[usize::from(adze)];
+        assert_eq!(
+            (s.status, s.holders, s.practitioners),
+            (TechStatus::AtRisk, 1, 1)
+        );
+        assert!(events.contains(&ChronicleKind::KnowledgeAtRisk));
+        // Day 27: still held, not practised for 7 days: practitioners 0 -> no card; badge stays (AtRisk).
+        let (later, _) = state(&world, 27, &now);
+        let s = &later.states[usize::from(adze)];
+        assert_eq!(
+            (s.status, s.holders, s.practitioners),
+            (TechStatus::AtRisk, 1, 0)
+        );
+        // Two unpractised holders: Known, practitioners 0 -> no card, no badge, no chronicle line.
+        let mut k2 = Knowledge::default();
+        k2.set(adze, 500, Source::Discovered, 20 * DAY_TICKS);
+        world.spawn((Agent { id: 2 }, k2));
+        let (two, events) = state(&world, 27, &later);
+        let s = &two.states[usize::from(adze)];
+        assert_eq!(
+            (s.status, s.holders, s.practitioners),
+            (TechStatus::Known, 2, 0)
+        );
+        assert!(!events.contains(&ChronicleKind::KnowledgeAtRisk));
+        // D-CONTENT1-20: the card's alert now also fires for 1-2 holders with practitioners 0 (assets/ui/alerts.json
+        // risk_card); at its first show (day 27, decay starts) the stronger holder has (500 - threshold) steps of
+        // one decay interval left: at least 3 days.
+        let rule = sim_core::rules::KnowledgeRule::M4;
+        let threshold = sim_core::colony::knowledge::defs().threshold(adze);
+        let left_ticks = u64::from(500 - threshold) / u64::from(rule.decay_of(Source::Discovered))
+            * rule.decay_interval;
+        assert!(
+            left_ticks >= 3 * DAY_TICKS,
+            "{left_ticks} ticks left at the first card"
+        );
+        let _ = lone;
     }
 }

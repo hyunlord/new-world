@@ -141,7 +141,7 @@
       "collection": "techniques",
       "predicates": [
         {
-          "field": "practitioners",
+          "field": "risk_card",
           "op": "eq",
           "value": 1
         }

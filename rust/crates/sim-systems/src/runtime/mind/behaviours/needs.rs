@@ -39,12 +39,7 @@ fn advance(c: &mut EffectContext<'_>, kind: TargetKind) -> EffectResult {
                 TargetKind::Food => c.resources.food_tiles.get(&key).is_some_and(|n| *n > 0),
                 TargetKind::Water => c.resources.water_tiles.get(&key).is_some_and(|n| *n > 0),
                 TargetKind::Sleep => {
-                    c.resources.sleep_tiles.get(&key).is_some_and(|n| *n > 0)
-                        && (c.resources.rules.agent.night_rest.is_none()
-                            || c.resources
-                                .bed_of
-                                .get(&c.agent)
-                                .is_none_or(|bed| *bed == key))
+                    crate::runtime::agent::beds::sleeps_here(c.resources, c.agent, key)
                 }
                 TargetKind::GatherFood
                 | TargetKind::GatherWood

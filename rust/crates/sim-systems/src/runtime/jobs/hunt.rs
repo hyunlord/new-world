@@ -761,6 +761,17 @@ fn haul_home(
     let Some(stack) = res.colony.ground_items.get(&from).filter(|s| s.count > 0) else {
         return false;
     };
+    // CONTENT1 (D-CONTENT1-22): another hunter's haul may already hold this stack (two kills dropped on one tile in
+    // consecutive ticks); taking it again would overwrite that reservation while the other haul still counts on it
+    // (colony invariant "reserves X but its job holds Stack"). The second hunter leaves the meat to the haulers.
+    if res
+        .colony
+        .reservations
+        .get(&ReserveKey::Stack(from))
+        .is_some_and(|holder| *holder != id)
+    {
+        return false;
+    }
     // The stack the kill dropped there (`drop_carcass` returns the tiles its meat went to).
     let (spec, count) = (stack.spec(), stack.count);
     let region = res.nav.region_of(pos);
@@ -1047,3 +1058,76 @@ mod item_capability_tests {
 #[cfg(test)]
 #[path = "hunt_food_loss_tests.rs"]
 mod hunt_food_loss_tests;
+
+#[cfg(test)]
+mod haul_home_tests {
+    use super::*;
+    use sim_core::colony::Command;
+
+    /// D-CONTENT1-22 regression (diag16-c27 seed 4, tick 26532): a second hunter whose kill lands on a stack another
+    /// hunter's haul already reserved must not take that reservation over.
+    #[test]
+    fn a_second_hunter_never_takes_over_a_reserved_meat_stack() {
+        let setup = |reserved: Option<AgentId>| {
+            let mut world = World::new();
+            let mut res = SimResources::new(16, 16, sim_core::MaterialRegistry::new());
+            res.rules = sim_core::rules::WorldRules::colony(0);
+            crate::runtime::nav::ensure(&mut res);
+            let hunter = world.spawn((sim_core::components::Agent { id: 7 },));
+            super::super::items::put_items(
+                &mut res,
+                (5, 5),
+                ItemSpec::raw(ItemKind::Meat, None),
+                5,
+            );
+            let stockpile = crate::commands::apply_command(
+                &mut world,
+                &mut res,
+                Command::AddStockpile {
+                    x0: 7,
+                    y0: 7,
+                    x1: 7,
+                    y1: 7,
+                },
+            );
+            assert!(stockpile.accepted);
+            if let Some(holder) = reserved {
+                res.colony
+                    .reservations
+                    .insert(ReserveKey::Stack((5, 5)), holder);
+            }
+            (world, res, hunter)
+        };
+        let rule = WildlifeRule::M5;
+        // Control: an unreserved stack is hauled home by its hunter.
+        let (mut world, mut res, hunter) = setup(None);
+        assert!(haul_home(
+            &mut world,
+            &mut res,
+            &rule,
+            7,
+            hunter,
+            (5, 5),
+            (5, 5)
+        ));
+        assert_eq!(
+            res.colony.reservations.get(&ReserveKey::Stack((5, 5))),
+            Some(&7)
+        );
+        // The stack is already another hunter's haul source: no second haul, the reservation stays.
+        let (mut world, mut res, hunter) = setup(Some(5));
+        assert!(!haul_home(
+            &mut world,
+            &mut res,
+            &rule,
+            7,
+            hunter,
+            (5, 5),
+            (5, 5)
+        ));
+        assert_eq!(
+            res.colony.reservations.get(&ReserveKey::Stack((5, 5))),
+            Some(&5)
+        );
+    }
+}

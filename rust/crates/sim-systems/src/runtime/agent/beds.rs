@@ -2,7 +2,7 @@
 //!
 //! Priority: 145 · Interval: 1 tick · Gate: `WorldRules.agent.night_rest` and (`WorldRules.society.shelter_planning` or `WorldRules.colony`)
 //! Reads: `Agent`, `Kin`, `Child`, `BodyHealth` (households); `SimResources.building_owner`, `building_kinds`, `settlements`, `rules.society.family`, `rules.colony`
-//! Writes: `SimResources.bed_of`; HOUSE1 `colony.buildings.housing` via `housing::reconcile`
+//! Writes: `SimResources.bed_of`, CONTENT1 `colony.sleep_spots` (camp spots of people without a bed, `daylife.ron` `camp_sleep`); HOUSE1 `colony.buildings.housing` via `housing::reconcile`
 //! Events: HOUSE1 `HouseholdFormed`, `HouseOwnershipChanged` (colony, through `housing::reconcile`)
 //!
 //! M3 (ADR 0023, colony with built space): every finished bedroll
@@ -14,7 +14,7 @@
 //!
 //! Stable assignments of live settlement members to owned shelter beds.
 use hecs::World;
-use sim_core::components::{Agent, BuildingKind, SettlementId};
+use sim_core::components::{Agent, AgentId, BuildingKind, SettlementId};
 use sim_engine::{RuntimeSystem, SimResources};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -228,8 +228,128 @@ impl RuntimeSystem for BedAssignmentSystem {
             housing.revision = housing.revision.wrapping_add(1);
         }
         resources.bed_of = assigned;
+        assign_camp_spots(resources, &live);
         self.last_shelters = shelters;
     }
+}
+
+/// CONTENT1 (D-CONTENT1-15): where person `id` goes to sleep: its bed, else its own camp spot.
+pub fn sleep_place(res: &SimResources, id: AgentId) -> Option<(u32, u32)> {
+    res.bed_of
+        .get(&id)
+        .or_else(|| res.colony.sleep_spots.get(&id))
+        .copied()
+}
+
+/// Whether person `id` may lie down to sleep on `tile`: a sleep tile that is its bed (or any sleep tile
+/// for a person without a bed, and any sleep tile outside night rest), or its own camp spot.
+pub fn sleeps_here(res: &SimResources, id: AgentId, tile: (u32, u32)) -> bool {
+    let night_rest = res.rules.agent.night_rest.is_some();
+    let bed = res.bed_of.get(&id);
+    (res.sleep_tiles.get(&tile).is_some_and(|n| *n > 0)
+        && (!night_rest || bed.is_none_or(|b| *b == tile)))
+        || (night_rest && bed.is_none() && res.colony.sleep_spots.get(&id) == Some(&tile))
+}
+
+/// The camp spot tiles around `hearth` in offer order: each Chebyshev ring `first_ring..=last_ring`,
+/// walked clockwise from its top-left corner, every `spacing`-th tile first, then the gaps.
+pub fn camp_spot_order(
+    hearth: (u32, u32),
+    rule: &sim_core::rules::daylife::CampSleepRule,
+) -> Vec<(u32, u32)> {
+    let mut out = Vec::new();
+    let spacing = rule.spacing.max(1) as usize;
+    for r in rule.first_ring.max(1)..=rule.last_ring {
+        let r = i64::from(r);
+        let mut ring = Vec::new();
+        for dx in -r..=r {
+            ring.push((dx, -r));
+        }
+        for dy in -r + 1..=r {
+            ring.push((r, dy));
+        }
+        for dx in (-r..r).rev() {
+            ring.push((dx, r));
+        }
+        for dy in (-r + 1..r).rev() {
+            ring.push((-r, dy));
+        }
+        let tiles: Vec<(u32, u32)> = ring
+            .into_iter()
+            .filter_map(|(dx, dy)| {
+                let x = u32::try_from(i64::from(hearth.0) + dx).ok()?;
+                let y = u32::try_from(i64::from(hearth.1) + dy).ok()?;
+                Some((x, y))
+            })
+            .collect();
+        for pass in 0..spacing {
+            out.extend(tiles.iter().skip(pass).step_by(spacing).copied());
+        }
+    }
+    out
+}
+
+/// CONTENT1 (D-CONTENT1-15, gate step 39): every live settlement member without a bed gets its own camp
+/// spot (one person per tile) around its settlement's hearth, from `daylife.ron` `camp_sleep`. A person
+/// keeps its spot while the tile stays usable; the others take the first free spot in offer order (by id).
+fn assign_camp_spots(resources: &mut SimResources, live: &BTreeSet<AgentId>) {
+    let rule = sim_core::rules::DaylifeRule::get().and_then(|d| d.camp_sleep);
+    let (Some(rule), true, true) = (
+        rule,
+        resources.rules.colony.is_some(),
+        resources.rules.agent.night_rest.is_some(),
+    ) else {
+        resources.colony.sleep_spots.clear();
+        return;
+    };
+    let old = std::mem::take(&mut resources.colony.sleep_spots);
+    let mut taken: BTreeSet<(u32, u32)> = resources.bed_of.values().copied().collect();
+    taken.extend(resources.colony.beds.keys().copied());
+    let mut spots = BTreeMap::new();
+    let mut settlements: Vec<_> = resources.settlements.iter().collect();
+    settlements.sort_by_key(|&(&sid, _)| sid);
+    for (_, settlement) in settlements {
+        let hearth = settlement.formation_tile;
+        let (w, h) = (resources.tile_grid.width, resources.tile_grid.height);
+        let usable = |t: &(u32, u32)| {
+            t.0 < w
+                && t.1 < h
+                && resources.nav.passable(*t)
+                && resources.nav.reachable(hearth, *t)
+                && !resources.building_kinds.contains_key(t)
+        };
+        let order: Vec<(u32, u32)> = camp_spot_order(hearth, &rule)
+            .into_iter()
+            .filter(|t| usable(t))
+            .collect();
+        let mut members: Vec<AgentId> = settlement
+            .member_agents
+            .iter()
+            .copied()
+            .filter(|id| live.contains(id) && !resources.bed_of.contains_key(id))
+            .collect();
+        members.sort_unstable();
+        members.dedup();
+        for id in &members {
+            if let Some(prev) = old
+                .get(id)
+                .filter(|t| order.contains(t) && !taken.contains(t))
+            {
+                spots.insert(*id, *prev);
+                taken.insert(*prev);
+            }
+        }
+        for id in &members {
+            if spots.contains_key(id) {
+                continue;
+            }
+            if let Some(tile) = order.iter().find(|t| !taken.contains(t)) {
+                spots.insert(*id, *tile);
+                taken.insert(*tile);
+            }
+        }
+    }
+    resources.colony.sleep_spots = spots;
 }
 
 #[cfg(test)]
@@ -308,5 +428,37 @@ mod tests {
         r.bed_of.insert(88, (1, 1));
         BedAssignmentSystem::default().tick(&mut world, &mut r);
         assert_eq!(r.bed_of, BTreeMap::from([(88, (1, 1))]));
+    }
+}
+
+#[cfg(test)]
+mod camp_spot_tests {
+    use sim_core::rules::daylife::CampSleepRule;
+
+    /// D-CONTENT1-15 step 39: camp spots are distinct tiles on rings 2..=4 around the hearth, and the
+    /// first spots offered on a ring are at least two tiles apart (spacing 2).
+    #[test]
+    fn camp_spots_are_distinct_tiles_spread_around_the_hearth() {
+        let rule = CampSleepRule {
+            first_ring: 2,
+            last_ring: 4,
+            spacing: 2,
+        };
+        let order = super::camp_spot_order((20, 20), &rule);
+        assert_eq!(order.len(), 16 + 24 + 32);
+        let unique: std::collections::BTreeSet<_> = order.iter().collect();
+        assert_eq!(unique.len(), order.len());
+        let ring = |t: &(u32, u32)| t.0.abs_diff(20).max(t.1.abs_diff(20));
+        assert!(order.iter().all(|t| (2..=4).contains(&ring(t))));
+        let first: Vec<_> = order.iter().take(8).collect();
+        for (i, a) in first.iter().enumerate() {
+            for b in &first[i + 1..] {
+                assert!(a.0.abs_diff(b.0).max(a.1.abs_diff(b.1)) >= 2, "{a:?} {b:?}");
+            }
+        }
+        // Near the map corner the ring is clipped, never wrapped.
+        assert!(super::camp_spot_order((1, 1), &rule)
+            .iter()
+            .all(|t| t.0 <= 5 && t.1 <= 5));
     }
 }

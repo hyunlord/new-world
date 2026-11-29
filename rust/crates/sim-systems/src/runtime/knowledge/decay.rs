@@ -56,7 +56,7 @@ impl RuntimeSystem for KnowledgeDecaySystem {
             .map(|(e, (a, _))| (a.id, e))
             .collect();
         rows.sort_unstable();
-        for (_, entity) in rows {
+        for (person, entity) in rows {
             let state = world.get::<&AgentState>(entity).map(|s| *s).ok();
             let Ok(mut k) = world.get::<&mut Knowledge>(entity) else {
                 continue;
@@ -77,6 +77,9 @@ impl RuntimeSystem for KnowledgeDecaySystem {
                 .fold(KnowledgeMask::ZERO, |m, e| m | bit(e.id()));
             if k.decay(tick, unused, |s| rule.decay_of(s), |s| rule.floor_of(s)) {
                 let lost = held & !k.practice();
+                for node in ids_of(lost) {
+                    resources.colony.practice_evidence.forget(person, node);
+                }
                 forgotten += u64::from(lost.count_ones());
                 forgotten_seeded += u64::from((lost & seeded).count_ones());
             }

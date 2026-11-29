@@ -105,8 +105,10 @@ pub const MAGIC: [u8; 8] = *b"WORLDSIM";
 /// 24 = separate growth tail: footfall/path stages, zone provenance and dwelling stages.
 /// 25 = workshop last-use ticks and settlement reputation tail (M-GROW 3.4 building looks, 3.6 reputation).
 /// 26 = HOUSE1 tail: house history, households and house ownership (`HousingState`).
-/// 27 = CONTENT1 tail: crafts parked as work in progress (`ProcessingState::wip`).
-pub const FORMAT_VERSION: u32 = 27;
+/// 27 = CONTENT1 tail: crafts parked as work in progress (`ProcessingState::wip`) and the camp sleeping
+///      spots (`ColonyState::sleep_spots`) and what each person made lately (`ColonyState::made_by`).
+/// 28 = individual discovery evidence, processed keys and knowledge generations.
+pub const FORMAT_VERSION: u32 = 28;
 mod cultivation_catalog;
 mod cultivation_validation;
 mod legacy_cultivation_v15;
@@ -314,6 +316,20 @@ struct BodyV27 {
     reputation: sim_core::colony::reputation::ReputationState,
     housing: sim_core::colony::household::HousingState,
     wip: Vec<sim_core::colony::processing::CraftWip>,
+    sleep_spots: std::collections::BTreeMap<sim_core::components::AgentId, (u32, u32)>,
+    made_by: std::collections::BTreeMap<
+        sim_core::components::AgentId,
+        Vec<(u16, sim_core::colony::ItemKind, u32, u32)>,
+    >,
+    // Format27 consumed this latch before verifying work. Its value cannot identify a draw.
+    _practice_ready: std::collections::BTreeSet<(sim_core::components::AgentId, u8)>,
+}
+
+#[cfg_attr(test, derive(Serialize))]
+#[derive(Deserialize)]
+struct BodyV28 {
+    legacy: BodyV27,
+    practice_evidence: sim_core::colony::practice::PracticeEvidence,
 }
 
 /// Exact format12 body, before independently persisted food state.
@@ -442,6 +458,14 @@ fn save_as(engine: &mut SimEngine, version: u32) -> Result<Vec<u8>, SaveError> {
     }
     if version >= 27 {
         payload.extend(encode(&engine.resources.processing.wip).map_err(SaveError::Encode)?);
+        payload.extend(encode(&engine.resources.colony.sleep_spots).map_err(SaveError::Encode)?);
+        payload.extend(encode(&engine.resources.colony.made_by).map_err(SaveError::Encode)?);
+        let legacy_latch = std::collections::BTreeSet::<(sim_core::components::AgentId, u8)>::new();
+        payload.extend(encode(&legacy_latch).map_err(SaveError::Encode)?);
+    }
+    if version >= 28 {
+        payload
+            .extend(encode(&engine.resources.colony.practice_evidence).map_err(SaveError::Encode)?);
     }
     let envelope = Envelope {
         revision: catalog.revision().to_owned(),
@@ -506,6 +530,9 @@ pub fn load_with(
     let mut reputation = sim_core::colony::reputation::ReputationState::default();
     let mut housing = sim_core::colony::household::HousingState::default();
     let mut wip = Vec::new();
+    let mut sleep_spots = std::collections::BTreeMap::new();
+    let mut made_by = std::collections::BTreeMap::new();
+    let mut practice_evidence = sim_core::colony::practice::PracticeEvidence::default();
     let mut body: Body = if legacy {
         let old: LegacyBody = decode(encoded).map_err(SaveError::Decode)?;
         Body {
@@ -730,12 +757,21 @@ pub fn load_with(
                 housing = old.housing;
                 old.legacy
             } else {
-                let current: BodyV27 = decode(&envelope.payload).map_err(SaveError::Decode)?;
+                let current = if source_version == 27 {
+                    // Preserve the historical aggregates. They cannot reconstruct individual events.
+                    decode(&envelope.payload).map_err(SaveError::Decode)?
+                } else {
+                    let current: BodyV28 = decode(&envelope.payload).map_err(SaveError::Decode)?;
+                    practice_evidence = current.practice_evidence;
+                    current.legacy
+                };
                 growth = current.growth;
                 workshop_last_used = current.workshop_last_used;
                 reputation = current.reputation;
                 housing = current.housing;
                 wip = current.wip;
+                sleep_spots = current.sleep_spots;
+                made_by = current.made_by;
                 current.legacy
             }
         }
@@ -748,6 +784,9 @@ pub fn load_with(
     resources.cultivation = body.cultivation;
     resources.processing = body.processing;
     resources.processing.wip = wip;
+    resources.colony.sleep_spots = sleep_spots;
+    resources.colony.made_by = made_by;
+    resources.colony.practice_evidence = practice_evidence;
     resources.colony.buildings = body.buildings;
     growth.restore(&mut resources);
     growth::validate(&resources).map_err(SaveError::Decode)?;
@@ -1056,6 +1095,7 @@ fn read_header(bytes: &[u8]) -> Result<&[u8], SaveError> {
         && found != 24
         && found != 25
         && found != 26
+        && found != 27
     {
         return Err(SaveError::Version {
             found,
@@ -1200,3 +1240,41 @@ mod cultivation_tests;
 
 #[cfg(test)]
 mod weaving_tests;
+
+#[cfg(test)]
+#[test]
+fn format27_keeps_work_totals_without_inventing_discovery_events() {
+    use sim_core::colony::ItemKind;
+
+    sim_core::colony::content::bootstrap(sim_core::colony::content::BootSelection::Bundled)
+        .expect("bundle");
+    let mut engine = SimEngine::new(4, 4, sim_core::MaterialRegistry::new());
+    let pot = ItemKind::from_name("raw_pot").expect("raw pot");
+    engine
+        .resources
+        .colony
+        .made_by
+        .insert(3, vec![(0, pot, 2, 0)]);
+    let bytes = save_as(&mut engine, 27).expect("format 27");
+    let mut envelope: Envelope = decode(&bytes[12..]).expect("envelope");
+    let mut body: BodyV27 = decode(&envelope.payload).expect("format 27 body");
+    body._practice_ready.insert((3, 7));
+    envelope.payload = encode(&body).expect("legacy practice latch");
+    let mut legacy = bytes[..12].to_vec();
+    legacy.extend(encode(&envelope).expect("envelope"));
+
+    let mut restored = load_with(&legacy, |_| {}).expect("old save loads");
+    assert_eq!(
+        restored.resources.colony.made_by,
+        engine.resources.colony.made_by
+    );
+    let evidence = &restored.resources.colony.practice_evidence;
+    assert!(evidence.events(3).is_empty());
+    assert_eq!(evidence.generation(3, 7), 0);
+    let bytes = save(&mut restored).expect("upgrade");
+    assert_eq!(bytes[8..12], FORMAT_VERSION.to_le_bytes());
+    assert_eq!(
+        save(&mut load_with(&bytes, |_| {}).expect("reload upgraded save")).expect("resave"),
+        bytes
+    );
+}

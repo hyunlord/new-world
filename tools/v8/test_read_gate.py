@@ -564,6 +564,25 @@ class FeatureFirstTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "KnowledgeLost"):
             read_gate_checks.smoke_pair(base, candidate)
 
+    def test_q_k1_gates_used_or_unwarned_losses_only(self):
+        # Owner decision Q-K1 (ADR 0083): with m4.lost_gate the old ceiling no longer applies.
+        base, candidate = self.smoke(), self.smoke()
+        for row in candidate["seeds"]:
+            row["m4"]["lost_gate"] = []
+        candidate["seeds"][0]["m4"]["lost"] = [[i, "node", 1] for i in range(5)]
+        candidate["seeds"][0]["m4"]["lost_gate"] = [[30 + i, "node", False, 10] for i in range(5)]
+        read_gate_checks.smoke_pair(base, candidate)  # five never-used losses, warned 10 d: reported only
+        for bad in ([31, "node", True, 10], [31, "node", False, 2], [31, "node", False, None]):
+            with self.subTest(bad=bad):
+                broken = json.loads(json.dumps(candidate))
+                broken["seeds"][1]["m4"]["lost_gate"] = [bad]
+                with self.assertRaisesRegex(ValueError, "Q-K1"):
+                    read_gate_checks.smoke_pair(base, broken)
+        malformed = json.loads(json.dumps(candidate))
+        malformed["seeds"][1]["m4"]["lost_gate"] = [[31, "node", "yes", 10]]
+        with self.assertRaisesRegex(ValueError, "malformed"):
+            read_gate_checks.smoke_pair(base, malformed)
+
     def test_zero_base_loss_allows_two_total_not_two_per_seed(self):
         base, candidate = self.smoke(), self.smoke()
         for row in candidate["seeds"][:2]:

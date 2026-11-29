@@ -9,7 +9,21 @@ use serde::{Deserialize, Serialize};
 struct FileRaw {
     schema_version: u32,
     absent_markers: Vec<(String, u16)>,
+    /// CONTENT1 (D-CONTENT1-21): per practice event, one in `n` by difficulty 1..=3.
+    #[serde(default = "default_practice_odds")]
+    practice_event_odds: Vec<u32>,
     knowledge: Vec<NodeRaw>,
+}
+
+/// CONTENT1 (D-CONTENT1-21): the default distinct practice days of MadeWithin / PracticedWithin
+/// (D-CONTENT1-20 had 2; reverted to 1).
+fn one_day() -> u8 {
+    1
+}
+
+/// CONTENT1 (D-CONTENT1-21): practice-event discovery odds when knowledge.ron names none.
+fn default_practice_odds() -> Vec<u32> {
+    vec![4, 6, 8]
 }
 
 #[derive(Deserialize, Serialize)]
@@ -18,9 +32,26 @@ enum CondRaw {
     Skill(String, u8),
     Knows(String, u16),
     ClayBankNear(u32),
-    Practice { job_kind: String, count: u32 },
+    Practice {
+        job_kind: String,
+        count: u32,
+    },
     Trades(u32),
     Made(String, u16),
+    MadeWithin {
+        item: String,
+        n: u16,
+        days: u16,
+        #[serde(default = "one_day")]
+        min_days: u8,
+    },
+    PracticedWithin {
+        item: String,
+        n: u16,
+        days: u16,
+        #[serde(default = "one_day")]
+        min_days: u8,
+    },
     OreSeen(u16),
     Endured(String, u16),
 }
@@ -164,6 +195,20 @@ pub(crate) fn parse_with_catalog(text: &str, catalog: &Catalog) -> Result<Knowle
                             *n,
                         )
                     }
+                    CondRaw::MadeWithin { item, n, days, min_days }
+                    | CondRaw::PracticedWithin { item, n, days, min_days } => {
+                        if *n == 0 || *days == 0 || *min_days == 0 || u16::from(*min_days) > *days {
+                            return Err("MadeWithin/PracticedWithin: n, days, min_days must be positive and min_days <= days".into());
+                        }
+                        let kind = catalog
+                            .item_by_name(item)
+                            .ok_or_else(|| format!("unknown item {item}"))?;
+                        if matches!(c, CondRaw::MadeWithin { .. }) {
+                            Cond::MadeWithin(kind, *n, *days, *min_days)
+                        } else {
+                            Cond::PracticedWithin(kind, *n, *days, *min_days)
+                        }
+                    }
                     CondRaw::OreSeen(n) => {
                         if *n == 0 {
                             return Err("OreSeen count must be positive".into());
@@ -288,10 +333,21 @@ pub(crate) fn parse_with_catalog(text: &str, catalog: &Catalog) -> Result<Knowle
             name_key: raw.name_key.clone(),
         });
     }
+    if file.practice_event_odds.len() != 3 || file.practice_event_odds.contains(&0) {
+        return Err(
+            "knowledge.ron: practice_event_odds needs three positive odds (difficulty 1..=3)"
+                .into(),
+        );
+    }
     let defs = KnowledgeDefs {
         eras,
         nodes,
         absent_markers: file.absent_markers,
+        practice_event_odds: [
+            file.practice_event_odds[0],
+            file.practice_event_odds[1],
+            file.practice_event_odds[2],
+        ],
     };
     validate_graph(&defs)?;
     Ok(defs)

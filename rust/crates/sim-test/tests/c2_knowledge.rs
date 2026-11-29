@@ -209,8 +209,9 @@ fn c2_alloy_discovery_can_precede_its_first_tin_request() {
     let tin = ItemKind::from_name("tin_ingot").expect("tin ingot");
     res.colony.zone_of_tile.insert((2, 2), 0);
     sim_systems::runtime::jobs::items::put_items(&mut res, (2, 2), ItemSpec::raw(copper, None), 3);
-    // CONTENT1: the alloy condition counts ingots made (Made), not ones still stockpiled.
-    res.colony.item_ledger.created.insert(copper, 3);
+    // CONTENT1: the alloy condition counts ingots made lately (MadeWithin, by whoever smelted them), not
+    // ones still stockpiled.
+    res.colony.made_by.insert(1, vec![(0, copper, 3, 0)]);
     assert!(!holds(&world, &res, Cond::Stockpile(tin, 1)));
     assert!(
         alloy.discover.iter().all(|c| holds(&world, &res, *c)),

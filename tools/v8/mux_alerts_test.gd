@@ -55,7 +55,7 @@ static func _cases() -> Array[Dictionary]:
 		{"id": "idle_adults", "table": "people", "row": _person({"working": false}), "negative": {"drafted": true}, "kind": "person"},
 		{"id": "orders_unreachable", "table": "unreachable_orders", "row": _row({}), "negative": {}, "kind": "tile"},
 		{"id": "knowledge_waiting", "table": "knowledge_waits", "row": _row({"node_id": 13}), "negative": {}, "kind": "technique"},
-		{"id": "technique_at_risk", "table": "techniques", "row": _row({"practitioners": 1}), "negative": {"practitioners": 2}, "kind": "technique"},
+		{"id": "technique_at_risk", "table": "techniques", "row": _row({"practitioners": 1, "holders": 1, "risk_card": 1}), "negative": {"risk_card": 0}, "kind": "technique"},
 		{"id": "wolves_approaching", "table": "animals", "row": _row({"kind": 0, "distance_to_camp": 12}), "negative": {"distance_to_camp": 13}, "kind": "animal"},
 		{"id": "migrants_waiting", "table": "migrants", "row": _row({"waiting": true}), "negative": {"waiting": false}, "kind": "migrant"},
 		{"id": "trader_present", "table": "traders", "row": _row({"present": true}), "negative": {"present": false}, "kind": "trader"},
@@ -235,7 +235,7 @@ static func _raw_positive() -> Dictionary:
 	_append_raw(raw, "meat_lots", {"days": 0, "counts": 27})
 	_append_raw(raw, "unreachable", {"agent_ids": 8, "xs": 10, "ys": 12, "until_ticks": 100})
 	_append_raw(raw, "waits", {"kinds": 1, "a": 10, "b": 12, "nodes": 13})
-	_append_raw(raw, "tech", {"ids": 13, "practitioners": 1})
+	_append_raw(raw, "tech", {"ids": 13, "practitioners": 1, "holders": 1})
 	_append_raw(raw, "animals", {"ids": 1, "kinds": 0, "xs": 10, "ys": 12})
 	for prefix: String in ["wave", "caravan"]:
 		for suffix: String in ["ids", "states", "x", "y"]:
