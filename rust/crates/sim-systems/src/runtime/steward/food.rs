@@ -293,12 +293,16 @@ fn field_orders(
     if needed == 0 {
         return Vec::new();
     }
+    let t_reserved = std::time::Instant::now();
     let mut reserved = super::planning::reserved_field_house_tiles(world, res, hearth);
+    let reserved_house_ns = t_reserved.elapsed().as_nanos();
     for (_, site) in world.query::<&sim_core::colony::ColonySite>().iter() {
         reserved.extend(site.tiles());
     }
     reserved.extend(res.colony.site_work_tiles.values().copied());
     reserved.extend(res.colony.workshops.values().map(|shop| shop.work_tile()));
+    let reserved_ns = t_reserved.elapsed().as_nanos();
+    let t_scan = std::time::Instant::now();
     let mut tiles = Vec::new();
     for y in 0..res.tile_grid.height {
         for x in 0..res.tile_grid.width {
@@ -319,6 +323,12 @@ fn field_orders(
                 tiles.push((x, y));
             }
         }
+    }
+    if std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1") {
+        eprintln!(
+            "MUX2_STEWARD_FIELD_SPANS {{\"tick\":{},\"reserved_house_ns\":{},\"reserved_ns\":{},\"scan_ns\":{},\"tiles\":{}}}",
+            res.current_tick, reserved_house_ns, reserved_ns, t_scan.elapsed().as_nanos(), tiles.len()
+        );
     }
     tiles.sort_by_key(|&(x, y)| (x.abs_diff(hearth.0).max(y.abs_diff(hearth.1)), y, x));
     tiles
