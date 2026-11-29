@@ -120,8 +120,21 @@ pub(super) fn ingredient_deficits(
     policy: &FoodPlan,
     facts: &super::FoodSummary,
 ) -> BTreeMap<ItemKind, u64> {
+    // Optional call-local telemetry (WORLDSIM_MUX2_PROFILE=1); never read by decisions.
+    let t0 = std::time::Instant::now();
     let reserved = cooking_reserve(world, res, policy, facts);
-    super::cooking::priority_targets(world, res, policy, facts, &reserved, true).missing
+    let t1 = std::time::Instant::now();
+    let missing =
+        super::cooking::priority_targets(world, res, policy, facts, &reserved, true).missing;
+    if std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1") {
+        eprintln!(
+            "MUX2_INGREDIENT_SPANS {{\"tick\":{},\"cooking_reserve_ns\":{},\"priority_targets_ns\":{}}}",
+            res.current_tick,
+            t1.duration_since(t0).as_nanos(),
+            t1.elapsed().as_nanos()
+        );
+    }
+    missing
 }
 
 /// Assigned output already counts toward bills; its still-shelved input cannot count twice.
