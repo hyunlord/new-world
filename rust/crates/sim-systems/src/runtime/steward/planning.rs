@@ -826,17 +826,14 @@ fn house(
     for template in ranked {
         let t = std::time::Instant::now();
         let ring = template_housing::ring_action(template, action);
+        let kind = if ring.is_some() { "ring" } else { "anchor" };
         let plan = if let Some(action) = ring {
             house_geometry(world, res, hearth, &action, reserve_only, Some(template))
         } else {
             template_housing::anchor_house(world, res, hearth, template, reserve_only)
         };
         if profile {
-            steps.push(format!(
-                "[\"{}\",{}]",
-                if ring.is_some() { "ring" } else { "anchor" },
-                t.elapsed().as_nanos()
-            ));
+            steps.push(format!("[\"{}\",{}]", kind, t.elapsed().as_nanos()));
         }
         if !plan.reserved.is_empty() {
             if profile {
