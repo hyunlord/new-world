@@ -816,16 +816,37 @@ fn house(
         return HousePlan::default();
     }
     let catalog = sim_core::colony::content::installed_or_bundled();
+    // Optional call-local telemetry (WORLDSIM_MUX2_PROFILE=1); never read by decisions.
+    let profile = std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1");
+    let t0 = std::time::Instant::now();
+    let ranked = template_selection::ranked(world, res, catalog);
+    let ranked_ns = t0.elapsed().as_nanos();
+    let mut steps: Vec<String> = Vec::new();
     // Try every legal envelope for a tier before falling back to the next tier.
-    for template in template_selection::ranked(world, res, catalog) {
-        let plan = if let Some(action) = template_housing::ring_action(template, action) {
+    for template in ranked {
+        let t = std::time::Instant::now();
+        let ring = template_housing::ring_action(template, action);
+        let plan = if let Some(action) = ring {
             house_geometry(world, res, hearth, &action, reserve_only, Some(template))
         } else {
             template_housing::anchor_house(world, res, hearth, template, reserve_only)
         };
+        if profile {
+            steps.push(format!(
+                "[\"{}\",{}]",
+                if ring.is_some() { "ring" } else { "anchor" },
+                t.elapsed().as_nanos()
+            ));
+        }
         if !plan.reserved.is_empty() {
+            if profile {
+                eprintln!("MUX2_HOUSE_TEMPLATES {{\"tick\":{},\"reserve_only\":{},\"ranked_ns\":{},\"steps\":[{}]}}", res.current_tick, reserve_only, ranked_ns, steps.join(","));
+            }
             return plan;
         }
+    }
+    if profile {
+        eprintln!("MUX2_HOUSE_TEMPLATES {{\"tick\":{},\"reserve_only\":{},\"ranked_ns\":{},\"steps\":[{}]}}", res.current_tick, reserve_only, ranked_ns, steps.join(","));
     }
     HousePlan::default()
 }
