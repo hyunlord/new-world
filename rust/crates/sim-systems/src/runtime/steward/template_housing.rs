@@ -270,6 +270,16 @@ pub(super) fn anchor_house(
         .filter(|&anchor| super::super::zone_growth::within(bounds, anchor, size))
         .collect();
     anchors.sort_by_key(|&(x, y)| (distance((x, y), hearth), y, x));
+    // Optional call-local telemetry (WORLDSIM_MUX2_PROFILE=1); never read by decisions.
+    let profile = std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1");
+    let t_start = std::time::Instant::now();
+    let mut counts = [0u32; 5];
+    let mut ns = [0u128; 3];
+    let report = |counts: &[u32; 5], ns: &[u128; 3]| {
+        if profile {
+            eprintln!("MUX2_ANCHOR_HOUSE {{\"tick\":{},\"anchors\":{},\"footprint_ok\":{},\"clearing_ok\":{},\"budget_checks\":{},\"nav_previews\":{},\"budget_ns\":{},\"nav_ns\":{},\"total_ns\":{}}}", res.current_tick, counts[0], counts[1], counts[2], counts[3], counts[4], ns[0], ns[1], t_start.elapsed().as_nanos());
+        }
+    };
     // PERF2-1b5: the footprint blockers below depend on the tile alone (pure reads of state that
     // does not change inside this call), so each tile's verdict is computed once and reused by
     // every overlapping anchor: same predicates, same anchors in the same order, same result.
@@ -295,6 +305,7 @@ pub(super) fn anchor_house(
         verdict[i] == 2
     };
     for anchor in anchors {
+        counts[0] += 1;
         let Some(right) = anchor.0.checked_add(size.0) else {
             continue;
         };
@@ -315,6 +326,7 @@ pub(super) fn anchor_house(
         if tiles.iter().any(|tile| blocked(*tile)) {
             continue;
         }
+        counts[1] += 1;
         let clearing: Vec<_> = tiles
             .iter()
             .copied()
@@ -331,6 +343,8 @@ pub(super) fn anchor_house(
         }) {
             continue;
         }
+        counts[2] += 1;
+        let t_budget = std::time::Instant::now();
         if let Some(data) = &data {
             let budget = data.rules.iter().find_map(|rule| {
                 let Action::Wood {
@@ -350,6 +364,7 @@ pub(super) fn anchor_house(
                 Some((items, *margin))
             });
             if let Some((items, margin)) = budget {
+                counts[3] += 1;
                 let (have, marked) = wood_supply(world, res, items, true);
                 let added: u32 = clearing
                     .iter()
@@ -367,10 +382,14 @@ pub(super) fn anchor_house(
                     .saturating_add(margin)
                     .saturating_add(fuel_input_need(world, res, items));
                 if added > 0 && have.saturating_add(marked).saturating_add(added) > target {
+                    ns[0] += t_budget.elapsed().as_nanos();
                     continue;
                 }
             }
         }
+        ns[0] += t_budget.elapsed().as_nanos();
+        counts[4] += 1;
+        let t_nav = std::time::Instant::now();
         // Hut planned_nav is unchanged, so a hut cannot introduce a new wall/roof
         // component. Keep all current access valid and require reachability to its cells.
         let nav = if res.nav.is_built() {
@@ -380,7 +399,9 @@ pub(super) fn anchor_house(
         };
         let mut preview = sim_core::nav::NavState::default();
         preview.install(nav);
-        if !preview.preview_reaches_all(hearth, tiles.iter().copied()) {
+        let reaches = preview.preview_reaches_all(hearth, tiles.iter().copied());
+        ns[1] += t_nav.elapsed().as_nanos();
+        if !reaches {
             continue;
         }
         let commands = if !clearing.is_empty() {
@@ -406,11 +427,13 @@ pub(super) fn anchor_house(
                 station: None,
             }]
         };
+        report(&counts, &ns);
         return HousePlan {
             commands,
             reserved: tiles.clone(),
             covered: tiles,
         };
     }
+    report(&counts, &ns);
     HousePlan::default()
 }
