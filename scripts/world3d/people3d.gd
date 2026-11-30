@@ -418,10 +418,12 @@ func _update_bin_views(camera: Camera3D) -> void:
 		return
 	var near_cap: int = _tier_cap("near_cap")
 	var shadow_cap: int = _tier_cap("near_shadow_cap")
-	var people: int = 0
+	# Caps on: per-bin head counts are part of the key (people walk between bins with the total unchanged; with only the
+	# total, the cap decision froze at the first frame - PERF2-1b6).
+	var people: PackedInt32Array = []
 	if near_cap > 0 or shadow_cap > 0:
 		for crowd: Dictionary in _crowds.values():
-			people += (crowd["slot"] as Dictionary).size()
+			people.append((crowd["slot"] as Dictionary).size())
 	var key: Array = [camera.global_transform, camera.fov, camera.size, camera.projection, _crowds.size(), _lod_at, people,
 		near_cap, shadow_cap]
 	if key == _view_key:
@@ -502,17 +504,33 @@ func _cap_near_tier(eye: Vector3, planes: Array[Plane], near_cap: int, shadow_ca
 		if (near_end <= 0.0 or d < near_end + VIEW_HYSTERESIS) and _in_view(box, planes):
 			order.append([d, crowd])
 		else:
+			crowd["capped"] = false
+			crowd["shadow"] = true
 			_set_near_cap(crowd, false, true)
 	order.sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) < float(y[0]))
 	var kept: int = 0
+	# PERF2-1b6 debug (env WORLDSIM_PEOPLE_CAP_DEBUG=1, prints only): one line per cap decision pass.
+	var dbg: bool = OS.get_environment("WORLDSIM_PEOPLE_CAP_DEBUG") == "1"
+	var lines: PackedStringArray = []
 	for entry: Array in order:
 		var crowd: Dictionary = entry[1]
 		var n: int = (crowd["slot"] as Dictionary).size()
-		var capped: bool = near_cap > 0 and kept > 0 and kept + n > near_cap
-		var shadow: bool = shadow_cap <= 0 or kept == 0 or kept + n <= shadow_cap
+		# Hysteresis (D-PERF2-1B-10): a bin already full / casting keeps it up to the cap + 10 %.
+		var full_to: int = int(near_cap * 1.1) if not bool(crowd.get("capped", false)) else near_cap
+		var shade_to: int = int(shadow_cap * 1.1) if bool(crowd.get("shadow", true)) else shadow_cap
+		var capped: bool = near_cap > 0 and kept > 0 and kept + n > full_to
+		var shadow: bool = shadow_cap <= 0 or kept == 0 or kept + n <= shade_to
 		if not capped:
 			kept += n
+		crowd["capped"] = capped
+		crowd["shadow"] = shadow
 		_set_near_cap(crowd, capped, shadow)
+		if dbg:
+			lines.append("%s:d%.1f:n%d:%s%s%s" % [str(crowd["chunk"]), float(entry[0]), n, "C" if capped else "K",
+				"S" if shadow else "-", "" if crowd["mid"] != null else "(nomid)"])
+	if dbg:
+		print("PERF2_CAP frame=%d cap=%d shadow_cap=%d bins=%d kept=%d %s" % [Engine.get_process_frames(), near_cap,
+			shadow_cap, order.size(), kept, " ".join(lines)])
 
 
 ## A capped bin hides its near mesh and draws its next tier (mid, else LOD) from distance 0; a bin with neither keeps
