@@ -491,36 +491,43 @@ func _in_view(box: AABB, planes: Array[Plane]) -> bool:
 func _cap_near_tier(eye: Vector3, planes: Array[Plane], near_cap: int, shadow_cap: int) -> void:
 	if near_cap <= 0 and shadow_cap <= 0:
 		return
-	var near_at: float = minf(STYLE2_MID_DISTANCE, _lod_at if _lod_at > 0.0 else STYLE2_LOD_DISTANCE)
 	var order: Array = []
 	for crowd: Dictionary in _crowds.values():
 		var bin: MultiMeshInstance3D = crowd["mmi"]
-		var mid: MultiMeshInstance3D = crowd["mid"]
-		if bin.multimesh == null or mid == null:
+		if bin.multimesh == null:
 			continue
 		var box: AABB = bin.global_transform * bin.multimesh.custom_aabb
 		var d: float = eye.distance_to(box.get_center())
-		if d < near_at + VIEW_HYSTERESIS and _in_view(box, planes):
+		var near_end: float = bin.visibility_range_end
+		if (near_end <= 0.0 or d < near_end + VIEW_HYSTERESIS) and _in_view(box, planes):
 			order.append([d, crowd])
 		else:
-			_set_near_cap(crowd, false, true, near_at)
-	order.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+			_set_near_cap(crowd, false, true)
+	order.sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) < float(y[0]))
 	var kept: int = 0
 	for entry: Array in order:
 		var crowd: Dictionary = entry[1]
 		var n: int = (crowd["slot"] as Dictionary).size()
-		var capped: bool = near_cap > 0 and kept + n > near_cap and kept > 0
-		var shadow: bool = shadow_cap <= 0 or kept + n <= shadow_cap or kept == 0
+		var capped: bool = near_cap > 0 and kept > 0 and kept + n > near_cap
+		var shadow: bool = shadow_cap <= 0 or kept == 0 or kept + n <= shadow_cap
 		if not capped:
 			kept += n
-		_set_near_cap(crowd, capped, shadow, near_at)
+		_set_near_cap(crowd, capped, shadow)
 
 
-func _set_near_cap(crowd: Dictionary, capped: bool, shadow: bool, near_at: float) -> void:
+## A capped bin hides its near mesh and draws its next tier (mid, else LOD) from distance 0; a bin with neither keeps
+## the near mesh.
+func _set_near_cap(crowd: Dictionary, capped: bool, shadow: bool) -> void:
 	var bin: MultiMeshInstance3D = crowd["mmi"]
-	var mid: MultiMeshInstance3D = crowd["mid"]
+	var fallback: MultiMeshInstance3D = crowd["mid"] if crowd["mid"] != null and (crowd["mid"] as MultiMeshInstance3D).visible \
+		else crowd["lod"]
+	if fallback == null:
+		capped = false
+	elif not crowd.has("fb_begin"):
+		crowd["fb_begin"] = fallback.visibility_range_begin
 	bin.visible = not capped
-	mid.visibility_range_begin = 0.0 if capped else near_at
+	if fallback != null:
+		fallback.visibility_range_begin = 0.0 if capped else float(crowd["fb_begin"])
 	bin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
