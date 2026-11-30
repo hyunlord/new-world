@@ -321,8 +321,11 @@ pub(super) fn priority_targets(
     let emergency = facts.usable_units.saturating_mul(1000) < facts.daily_milli;
     let mut physical_targets = None;
     mark("setup");
+    let mut practitioner_ns: u128 = 0;
+    let mut bill_count_ns: u128 = 0;
     for project in [false, true] {
         if project {
+            mark("pass0");
             if !emergency {
                 preservation = super::preservation::budget(
                     world,
@@ -332,6 +335,7 @@ pub(super) fn priority_targets(
                     &mut inputs,
                     &mut headroom,
                 );
+                mark("preservation_budget");
                 if !procure {
                     break;
                 }
@@ -374,9 +378,14 @@ pub(super) fn priority_targets(
                         !(bill.auto || steward_owns_recipe(res, shop.id, kind))
                             || super::super::production::player_edited_bill(res, shop.id, bill.id)
                     })
-                || !has_practitioner(world, res, recipe, |practice| {
-                    crate::runtime::jobs::food_recipe_supplyable(res, shop, recipe, practice)
-                })
+                || {
+                    let t = std::time::Instant::now();
+                    let ok = has_practitioner(world, res, recipe, |practice| {
+                        crate::runtime::jobs::food_recipe_supplyable(res, shop, recipe, practice)
+                    });
+                    practitioner_ns += t.elapsed().as_nanos();
+                    !ok
+                }
             {
                 continue;
             }
@@ -389,11 +398,13 @@ pub(super) fn priority_targets(
             {
                 continue;
             }
+            let t_bill = std::time::Instant::now();
             let counted = u64::from(crate::runtime::jobs::bills::bill_count(
                 world,
                 res,
                 recipe.output.0,
             ));
+            bill_count_ns += t_bill.elapsed().as_nanos();
             let raw: u64 = recipe
                 .inputs
                 .iter()
@@ -493,10 +504,12 @@ pub(super) fn priority_targets(
             })
             .collect();
         eprintln!(
-            "MUX2_PRIORITY_SPANS {{\"tick\":{},\"procure\":{},\"emergency\":{},{}}}",
+            "MUX2_PRIORITY_SPANS {{\"tick\":{},\"procure\":{},\"emergency\":{},\"practitioner_ns\":{},\"bill_count_ns\":{},{}}}",
             res.current_tick,
             procure,
             emergency,
+            practitioner_ns,
+            bill_count_ns,
             spans.join(",")
         );
     }
