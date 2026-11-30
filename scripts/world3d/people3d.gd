@@ -89,6 +89,8 @@ const MID_RATE: int = 2
 var _warm_frames: int = 3
 var _warm_root: Node3D = null
 var _view_key: Array = []
+## PERF2-1b7: per-bin head counts at the last cap decision (caps on only).
+var _cap_people: PackedInt32Array = []
 var _frame_no: int = 0
 ## PERF2-1 C: the get_people_view serial last applied (-1: the next view refreshes every row), the settled people by
 ## tile (AgentId → true; the sharers _spread_sharers spreads) and walkers that arrived since the last refresh.
@@ -424,13 +426,20 @@ func _update_bin_views(camera: Camera3D) -> void:
 	if near_cap > 0 or shadow_cap > 0:
 		for crowd: Dictionary in _crowds.values():
 			people.append((crowd["slot"] as Dictionary).size())
-	var key: Array = [camera.global_transform, camera.fov, camera.size, camera.projection, _crowds.size(), _lod_at, people,
+	var key: Array = [camera.global_transform, camera.fov, camera.size, camera.projection, _crowds.size(), _lod_at,
 		near_cap, shadow_cap]
-	if key == _view_key:
-		return
-	_view_key = key
 	var eye: Vector3 = camera.global_position
 	var planes: Array[Plane] = camera.get_frustum()
+	# PERF2-1b7: head counts re-run only the cap decision; the tier pass below runs on the base key alone, as without
+	# caps (re-running it on every count change re-sent each bin to the native walker and shifted day frames).
+	# A bin whose applied cap changed needs the tier pass (its fallback's begin distance moved).
+	var recap: bool = false
+	if people != _cap_people:
+		_cap_people = people
+		recap = _cap_near_tier(eye, planes, near_cap, shadow_cap)
+	if key == _view_key and not recap:
+		return
+	_view_key = key
 	_cap_near_tier(eye, planes, near_cap, shadow_cap)
 	for crowd: Dictionary in _crowds.values():
 		var bin: MultiMeshInstance3D = crowd["mmi"]
@@ -490,9 +499,10 @@ func _in_view(box: AABB, planes: Array[Plane]) -> bool:
 	return true
 
 
-func _cap_near_tier(eye: Vector3, planes: Array[Plane], near_cap: int, shadow_cap: int) -> void:
+func _cap_near_tier(eye: Vector3, planes: Array[Plane], near_cap: int, shadow_cap: int) -> bool:
 	if near_cap <= 0 and shadow_cap <= 0:
-		return
+		return false
+	var changed: bool = false
 	var order: Array = []
 	for crowd: Dictionary in _crowds.values():
 		var bin: MultiMeshInstance3D = crowd["mmi"]
@@ -506,7 +516,7 @@ func _cap_near_tier(eye: Vector3, planes: Array[Plane], near_cap: int, shadow_ca
 		else:
 			crowd["capped"] = false
 			crowd["shadow"] = true
-			_set_near_cap(crowd, false, true)
+			changed = _set_near_cap(crowd, false, true) or changed
 	order.sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) < float(y[0]))
 	var kept: int = 0
 	# PERF2-1b6 debug (env WORLDSIM_PEOPLE_CAP_DEBUG=1, prints only): one line per cap decision pass.
@@ -524,27 +534,28 @@ func _cap_near_tier(eye: Vector3, planes: Array[Plane], near_cap: int, shadow_ca
 			kept += n
 		crowd["capped"] = capped
 		crowd["shadow"] = shadow
-		_set_near_cap(crowd, capped, shadow)
+		changed = _set_near_cap(crowd, capped, shadow) or changed
 		if dbg:
 			lines.append("%s:d%.1f:n%d:%s%s%s" % [str(crowd["chunk"]), float(entry[0]), n, "C" if capped else "K",
 				"S" if shadow else "-", "" if crowd["mid"] != null else "(nomid)"])
 	if dbg:
 		print("PERF2_CAP frame=%d cap=%d shadow_cap=%d bins=%d kept=%d %s" % [Engine.get_process_frames(), near_cap,
 			shadow_cap, order.size(), kept, " ".join(lines)])
+	return changed
 
 
 ## A capped bin hides its near mesh and draws its next tier (mid, else LOD) from distance 0; a bin with neither keeps
-## the near mesh. Nodes are written only when the applied state changes (PERF2-1b7: re-writing every pass restored a
-## begin distance cached before _simplify_far moved the tiers, so day frames drew 136 triangles fewer than base); an
-## uncapped fallback gets back the begin distance base gives it (the end of the tier before it).
-func _set_near_cap(crowd: Dictionary, capped: bool, shadow: bool) -> void:
+## the near mesh. Nodes are written only when the applied state changes (PERF2-1b7: re-writing every pass could restore
+## a begin distance cached before _simplify_far moved the tiers); an uncapped fallback gets back the begin distance base
+## gives it (the end of the tier before it). Returns whether anything was written.
+func _set_near_cap(crowd: Dictionary, capped: bool, shadow: bool) -> bool:
 	var bin: MultiMeshInstance3D = crowd["mmi"]
 	var mid: MultiMeshInstance3D = crowd["mid"]
 	var fallback: MultiMeshInstance3D = mid if mid != null and mid.visible else crowd["lod"]
 	if fallback == null:
 		capped = false
 	if capped == bool(crowd.get("cap_on", false)) and shadow == bool(crowd.get("shade_on", true)):
-		return
+		return false
 	crowd["cap_on"] = capped
 	crowd["shade_on"] = shadow
 	bin.visible = not capped
@@ -552,6 +563,7 @@ func _set_near_cap(crowd: Dictionary, capped: bool, shadow: bool) -> void:
 		var base_begin: float = mid.visibility_range_end if fallback != mid and mid != null else bin.visibility_range_end
 		fallback.visibility_range_begin = 0.0 if capped else base_begin
 	bin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return true
 
 
 func _write_near(aid: int, st: Dictionary, fallback: String, moving: bool, clock: float, distance: float,
@@ -704,7 +716,7 @@ func _simplify_far(on: bool) -> void:
 		_lod_at = lod_at
 		for crowd: Dictionary in _crowds.values():
 			if bool(crowd.get("cap_on", false)):
-				_set_near_cap(crowd, false, bool(crowd.get("shade_on", true)))
+				var _dropped: bool = _set_near_cap(crowd, false, bool(crowd.get("shade_on", true)))
 			if crowd["lod"] != null:
 				if crowd["mid"] != null:
 					var near_at: float = minf(STYLE2_MID_DISTANCE, lod_at)
