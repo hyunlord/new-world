@@ -271,7 +271,17 @@ pub(super) fn priority_targets(
     procure: bool,
 ) -> Allocation {
     use sim_core::colony::ItemKind;
+    // Optional call-local telemetry (WORLDSIM_MUX2_PROFILE=1); never read by decisions.
+    let prof = std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1");
+    let mut marks: Vec<(&'static str, std::time::Instant)> =
+        vec![("start", std::time::Instant::now())];
+    let mut mark = |name: &'static str| {
+        if prof {
+            marks.push((name, std::time::Instant::now()));
+        }
+    };
     let available = available_recipes(world, res, policy, reserved);
+    mark("available");
     let total = facts
         .daily_milli
         .saturating_mul(u64::from(policy.cooked_days_milli))
@@ -290,9 +300,12 @@ pub(super) fn priority_targets(
                 * edible_units(kind, false)
         })
         .sum();
+    mark("occupied");
     let mut room = total.saturating_sub(occupied);
     let mut headroom = food_headroom(world, res, policy, facts);
+    mark("headroom");
     let mut inputs = free_inputs(world, res);
+    mark("free_inputs");
     let mut deductions = reserved.clone();
     for ((_, item), count) in &mut inputs {
         let deduction = deductions.entry(*item).or_default();
@@ -307,6 +320,7 @@ pub(super) fn priority_targets(
     let mut preservation = super::preservation::Budget::default();
     let emergency = facts.usable_units.saturating_mul(1000) < facts.daily_milli;
     let mut physical_targets = None;
+    mark("setup");
     for project in [false, true] {
         if project {
             if !emergency {
@@ -461,9 +475,30 @@ pub(super) fn priority_targets(
             }
         }
     }
+    mark("loop");
     if emergency {
         preservation =
             super::preservation::budget(world, res, policy, facts, &mut inputs, &mut headroom);
+    }
+    mark("emergency_preservation");
+    if prof {
+        let spans: Vec<String> = marks
+            .windows(2)
+            .map(|w| {
+                format!(
+                    "\"{}\":{}",
+                    w[1].0,
+                    w[1].1.duration_since(w[0].1).as_nanos()
+                )
+            })
+            .collect();
+        eprintln!(
+            "MUX2_PRIORITY_SPANS {{\"tick\":{},\"procure\":{},\"emergency\":{},{}}}",
+            res.current_tick,
+            procure,
+            emergency,
+            spans.join(",")
+        );
     }
     for (&item, &amount) in &preservation.missing {
         *missing.entry(item).or_default() += amount;
