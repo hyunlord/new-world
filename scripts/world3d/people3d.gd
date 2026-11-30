@@ -416,12 +416,20 @@ func _warm_pipelines() -> void:
 func _update_bin_views(camera: Camera3D) -> void:
 	if camera == null:
 		return
-	var key: Array = [camera.global_transform, camera.fov, camera.size, camera.projection, _crowds.size(), _lod_at]
+	var near_cap: int = _tier_cap("near_cap")
+	var shadow_cap: int = _tier_cap("near_shadow_cap")
+	var people: int = 0
+	if near_cap > 0 or shadow_cap > 0:
+		for crowd: Dictionary in _crowds.values():
+			people += (crowd["slot"] as Dictionary).size()
+	var key: Array = [camera.global_transform, camera.fov, camera.size, camera.projection, _crowds.size(), _lod_at, people,
+		near_cap, shadow_cap]
 	if key == _view_key:
 		return
 	_view_key = key
 	var eye: Vector3 = camera.global_position
 	var planes: Array[Plane] = camera.get_frustum()
+	_cap_near_tier(eye, planes, near_cap, shadow_cap)
 	for crowd: Dictionary in _crowds.values():
 		var bin: MultiMeshInstance3D = crowd["mmi"]
 		if bin.multimesh == null:
@@ -437,7 +445,7 @@ func _update_bin_views(camera: Camera3D) -> void:
 				vis = false
 				break
 		var near_end: float = bin.visibility_range_end
-		var w_near: bool = near_end <= 0.0 or d < near_end + VIEW_HYSTERESIS
+		var w_near: bool = bin.visible and (near_end <= 0.0 or d < near_end + VIEW_HYSTERESIS)
 		var mid: MultiMeshInstance3D = crowd["mid"]
 		var w_mid: bool = mid != null and mid.visible and d >= mid.visibility_range_begin - VIEW_HYSTERESIS \
 			and (mid.visibility_range_end <= 0.0 or d < mid.visibility_range_end + VIEW_HYSTERESIS)
@@ -459,6 +467,61 @@ func _update_bin_views(camera: Camera3D) -> void:
 				if _state.has(aid):
 					_state[aid]["dirty"] = true
 					_active[aid] = true
+
+
+## PERF2-1b5 (D-PERF2-1B-10): render-only budgets for the full near mesh. `people.near_cap` (people): visible style-2
+## bins in near range, nearest first, keep the near mesh until the cap; the rest draw their mid mesh from distance 0.
+## `people.near_shadow_cap` (people): only the nearest near-mesh bins up to the cap cast sun shadows. 0 = off.
+## Bin-granular (a bin's people switch together). Env WORLDSIM_PEOPLE_NEAR_CAP / _NEAR_SHADOW_CAP override (A/B tools).
+func _tier_cap(name: String) -> int:
+	var env: String = OS.get_environment("WORLDSIM_PEOPLE_" + name.to_upper())
+	return int(env) if env.is_valid_int() else int(Data3D.param("people." + name, 0))
+
+
+func _in_view(box: AABB, planes: Array[Plane]) -> bool:
+	for plane: Plane in planes:
+		var n: Vector3 = plane.normal
+		var inner: Vector3 = box.position + Vector3(box.size.x if n.x < 0.0 else 0.0, box.size.y if n.y < 0.0 else 0.0,
+			box.size.z if n.z < 0.0 else 0.0)
+		if plane.distance_to(inner) > VIEW_MARGIN:
+			return false
+	return true
+
+
+func _cap_near_tier(eye: Vector3, planes: Array[Plane], near_cap: int, shadow_cap: int) -> void:
+	if near_cap <= 0 and shadow_cap <= 0:
+		return
+	var near_at: float = minf(STYLE2_MID_DISTANCE, _lod_at if _lod_at > 0.0 else STYLE2_LOD_DISTANCE)
+	var order: Array = []
+	for crowd: Dictionary in _crowds.values():
+		var bin: MultiMeshInstance3D = crowd["mmi"]
+		var mid: MultiMeshInstance3D = crowd["mid"]
+		if bin.multimesh == null or mid == null:
+			continue
+		var box: AABB = bin.global_transform * bin.multimesh.custom_aabb
+		var d: float = eye.distance_to(box.get_center())
+		if d < near_at + VIEW_HYSTERESIS and _in_view(box, planes):
+			order.append([d, crowd])
+		else:
+			_set_near_cap(crowd, false, true, near_at)
+	order.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	var kept: int = 0
+	for entry: Array in order:
+		var crowd: Dictionary = entry[1]
+		var n: int = (crowd["slot"] as Dictionary).size()
+		var capped: bool = near_cap > 0 and kept + n > near_cap and kept > 0
+		var shadow: bool = shadow_cap <= 0 or kept + n <= shadow_cap or kept == 0
+		if not capped:
+			kept += n
+		_set_near_cap(crowd, capped, shadow, near_at)
+
+
+func _set_near_cap(crowd: Dictionary, capped: bool, shadow: bool, near_at: float) -> void:
+	var bin: MultiMeshInstance3D = crowd["mmi"]
+	var mid: MultiMeshInstance3D = crowd["mid"]
+	bin.visible = not capped
+	mid.visibility_range_begin = 0.0 if capped else near_at
+	bin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _write_near(aid: int, st: Dictionary, fallback: String, moving: bool, clock: float, distance: float,
