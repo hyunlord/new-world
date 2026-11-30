@@ -558,6 +558,8 @@ func _set_near_cap(crowd: Dictionary, capped: bool, shadow: bool) -> bool:
 		return false
 	crowd["cap_on"] = capped
 	crowd["shade_on"] = shadow
+	if OS.get_environment("WORLDSIM_PEOPLE_CAP_DEBUG") == "1":
+		print("PERF2_CAP_WRITE frame=%d bin=%s capped=%s shadow=%s" % [Engine.get_process_frames(), str(crowd["chunk"]), capped, shadow])
 	bin.visible = not capped
 	if fallback != null:
 		var base_begin: float = mid.visibility_range_end if fallback != mid and mid != null else bin.visibility_range_end
