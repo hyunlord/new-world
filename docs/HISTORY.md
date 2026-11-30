@@ -1,12 +1,12 @@
 # WorldSim 역사
 
+- 2026-12-01 — CONTENT1 A8: 지식 감쇠 V3(기술 성격별 지수 보존, 반감기 물리 162일·인지 97일, 첫 숙련 여유분, 이주민은 작성 명세 그대로)를 로컬 브랜치에 넣었다([ADR 0084](decisions/0084-knowledge-decay-v3.md)). 단계41은 PERF2의 GPU 부하 감소 전까지 v8/main 대비 판정하는 임시 규칙([ADR 0085](decisions/0085-step41-temporary-relative-rule.md)); 그 규칙으로 A7 게이트5는 실패해 미게시.
 - 2026-11-22 — SIMFIX1: SIMAUDIT1의 빠른 수정 일곱 가지(오두막 지붕, 취침 전 일 받기 제한·준비, 대화 초대·20틱 대화, 사냥 포기 규칙, 놀이 깜박임, 굶주림 화덕행, Steward 사냥 구역 재발행)를 저장 형식 변경 없이 넣었다. 조정값은 `daylife.ron`. [ADR 0082](decisions/0082-day-life-fixes.md)
 - 2026-11-21 — INTEG1: 스타일 2 작업선(`v8/s2kit`)을 실제 병합 커밋으로 v8 본선에 합치고 기본 화면으로 바꿨다. 이전 화면은 `--style=legacy`로 한 릴리스 동안 유지한다. 줌별 기울기, 닫힌 지붕 규칙, 가죽·이엉·솥 재질, 집 정보, 행동→동작 연결을 더했다. 작업선 ADR은 0074–0080으로 번호를 바꿨다. [ADR 0081](decisions/0081-style-2-default.md)
 - 2026-11-21 — HOUSE1: 집을 기존 건설 ID(루트 BuildingSiteId)로 식별하고, 지속 가구 ID·소유권·상속·신거주 규칙(Neolocal 기본)과 format26 저장을 더했다. 소유 가구가 침상을 먼저 쓰고 빈 자리는 침상 없는 주민이 묵는다(D-HOUSE1-1). [ADR 0073](decisions/0073-house-identity-and-household-ownership.md)
 - 2026-11-21 — MOCAP1에서 공개 CMU 동작 12종을 주민 네 체형에 맞췄다. 스타일 2 근거리에 도구와 접촉을 맞춘 30 Hz 동작을 적용했다. 종전 주택 화면 모음은 Git 이력 `71ea70ae:docs/images/s2house_contact_sheet.png`에 보존한다. [결정](decisions/0080-style-2-motion-capture.md)
 - 2026-11-20 — ACTION1: 주민 행동과 물품 이전 신호를 읽기 전용으로 연결했다. [ADR 0072](decisions/0072-visible-actions.md)
-- 2026-11-20 — S2HOUSE2에서 평면과 공사 형태를 맞추고 이엉, 지붕 골선, 흙바닥 단면과 오후광을 다듬었다([ADR0079](decisions/0079-style-2-house-shapes-and-light.md)). S2HOUSE에서 템플릿 단위의 지붕과 공사 연출을 추가하고 눌린 풀과 오후광을 다듬었다([ADR0078](decisions/0078-style-2-house-shells.md)). S2ENV에서 스타일 2의 초지와 관목, 낮 조명을 보강하고 주민 4종의 무릎·발목 굽힘을 보정했다([ADR0077](decisions/0077-style-2-environment.md)).
-- 2026-11-20 — S2KIT에서 절제된 사실풍의 주민·건축·소품을 보강했다. 비교 대상은 ANCHOR2의 120일차 마을이다([ADR0076](decisions/0076-style-2-model-kit.md)).
+- 2026-11-20 — S2HOUSE2에서 평면과 공사 형태를 맞추고 이엉, 지붕 골선, 흙바닥 단면과 오후광을 다듬었다([ADR0079](decisions/0079-style-2-house-shapes-and-light.md)). S2HOUSE에서 템플릿 단위의 지붕과 공사 연출을 추가하고 눌린 풀과 오후광을 다듬었다([ADR0078](decisions/0078-style-2-house-shells.md)). S2ENV에서 스타일 2의 초지와 관목, 낮 조명을 보강하고 주민 4종의 무릎·발목 굽힘을 보정했다([ADR0077](decisions/0077-style-2-environment.md)). S2KIT에서 절제된 사실풍의 주민·건축·소품을 보강했다. 비교 대상은 ANCHOR2의 120일차 마을이다([ADR0076](decisions/0076-style-2-model-kit.md)).
 - 2026-11-19 — MERGE1: UI1 HUD(자원·메뉴 칩, 명령 카드, 성장 연대기, 주민 욕구와 이유, 따뜻한 테마, [ADR0071](decisions/0071-settlement-hud.md))와 MOOD1 색보정(줌에 따라 지도 모습으로 페이드)·방 조명·밤 실루엣을 M-GROW 위에 합쳤다. DETAIL1(지형 텍스처·풀·잎·구름·SSAO)은 화풍2로 대체되어 제외했고, 단계39를 깨던 스텐실 투시와 진한 낮 외곽선은 v8/main 것을 유지했다. 시뮬레이션 무변경.
 - 2026-11-19 — M-GROW-a 길의 마모·이동 간격, 원인을 남기는 집사 구역 배치, 거주 단계·마당과 안전한 시대별 개축, format24 저장 확장을 `f9caf0ba5`로 게시했다. 전체 게이트51/51(단계41 면제 없이 최대46.9ms), 크래시 감지 PASS. 앞선 두 전체 게이트의 단계41 실패와 정지·수정(fix-F/G)은 [보고서](v8/mgrow/MGROW_REPORT.md)에 보존한다([ADR0070](decisions/0070-bounded-village-growth.md)).
 - 2026-11-19 — Slice 1에서 절제된 사실풍 앵커를 추가했다. 주민의 새 보행, 원거리 나무 카드, 기존 지붕 단면 보존을 로컬에서 검토한다([ADR0075](decisions/0075-style-2-anchor.md)).
