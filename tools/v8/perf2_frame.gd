@@ -231,6 +231,13 @@ func _run() -> void:
 				else:
 					env.set(f + "_enabled", false)
 			continue
+		# PERF2-1b7: "Parent/Pattern*" hides the matching direct children (e.g. Terrain/Water_* vs Terrain/Chunk_*).
+		if name.contains("*"):
+			var parent: Node = w3d.get_node_or_null(name.get_base_dir()) if name.contains("/") else w3d
+			if parent != null:
+				for child: Node in parent.find_children(name.get_file(), "Node3D", false, false):
+					(child as Node3D).visible = false
+			continue
 		var hidden: Node = w3d.get_node_or_null(name)
 		if hidden is Node3D:
 			(hidden as Node3D).visible = false

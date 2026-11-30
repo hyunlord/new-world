@@ -534,18 +534,23 @@ func _cap_near_tier(eye: Vector3, planes: Array[Plane], near_cap: int, shadow_ca
 
 
 ## A capped bin hides its near mesh and draws its next tier (mid, else LOD) from distance 0; a bin with neither keeps
-## the near mesh.
+## the near mesh. Nodes are written only when the applied state changes (PERF2-1b7: re-writing every pass restored a
+## begin distance cached before _simplify_far moved the tiers, so day frames drew 136 triangles fewer than base); an
+## uncapped fallback gets back the begin distance base gives it (the end of the tier before it).
 func _set_near_cap(crowd: Dictionary, capped: bool, shadow: bool) -> void:
 	var bin: MultiMeshInstance3D = crowd["mmi"]
-	var fallback: MultiMeshInstance3D = crowd["mid"] if crowd["mid"] != null and (crowd["mid"] as MultiMeshInstance3D).visible \
-		else crowd["lod"]
+	var mid: MultiMeshInstance3D = crowd["mid"]
+	var fallback: MultiMeshInstance3D = mid if mid != null and mid.visible else crowd["lod"]
 	if fallback == null:
 		capped = false
-	elif not crowd.has("fb_begin"):
-		crowd["fb_begin"] = fallback.visibility_range_begin
+	if capped == bool(crowd.get("cap_on", false)) and shadow == bool(crowd.get("shade_on", true)):
+		return
+	crowd["cap_on"] = capped
+	crowd["shade_on"] = shadow
 	bin.visible = not capped
 	if fallback != null:
-		fallback.visibility_range_begin = 0.0 if capped else float(crowd["fb_begin"])
+		var base_begin: float = mid.visibility_range_end if fallback != mid and mid != null else bin.visibility_range_end
+		fallback.visibility_range_begin = 0.0 if capped else base_begin
 	bin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -698,6 +703,8 @@ func _simplify_far(on: bool) -> void:
 	if lod_at != _lod_at:
 		_lod_at = lod_at
 		for crowd: Dictionary in _crowds.values():
+			if bool(crowd.get("cap_on", false)):
+				_set_near_cap(crowd, false, bool(crowd.get("shade_on", true)))
 			if crowd["lod"] != null:
 				if crowd["mid"] != null:
 					var near_at: float = minf(STYLE2_MID_DISTANCE, lod_at)
@@ -720,9 +727,15 @@ func _simplify_far(on: bool) -> void:
 			mat.next_pass = row["lod_pass"]
 
 
+## Bin (chunk) size in tiles, at least 4: `people.chunk_tiles`; env WORLDSIM_PEOPLE_CHUNK_TILES overrides (PERF2-1b7 A/B).
+func _chunk_tiles() -> int:
+	var env: String = OS.get_environment("WORLDSIM_PEOPLE_CHUNK_TILES")
+	return maxi(4, int(env) if env.is_valid_int() else int(Data3D.param("people.chunk_tiles", 16)))
+
+
 ## The bin of `model` in the chunk holding `tile`, made on first use.
 func _bin(model: String, tile: Vector2i) -> String:
-	var size: int = maxi(4, int(Data3D.param("people.chunk_tiles", 16)))
+	var size: int = _chunk_tiles()
 	var chunk: Vector2i = Vector2i(floori(float(tile.x) / size), floori(float(tile.y) / size))
 	var key: String = "%s|%d|%d" % [model, chunk.x, chunk.y]
 	if _crowds.has(key):
@@ -825,7 +838,7 @@ func _grow(key: String, need: int, copies: int) -> void:
 	var mm: MultiMesh = crowd["mmi"].multimesh
 	if mm != null and mm.instance_count >= need * copies and mm.instance_count % copies == 0:
 		return
-	var size: float = float(maxi(4, int(Data3D.param("people.chunk_tiles", 16))))
+	var size: float = float(_chunk_tiles())
 	var corner: Vector3 = Vector3(float(crowd["chunk"].x) * size, 0.0, float(crowd["chunk"].y) * size)
 	var aabb: AABB = AABB(corner - Vector3(3.0, 8.0, 3.0), Vector3(size + 6.0, 24.0, size + 6.0))
 	# The kit splits each chunk into up to four bins, so avoid reserving eight copies per sparse cohort.
@@ -865,7 +878,7 @@ func _release(aid: int, copies: int) -> void:
 		return
 	var slot: int = int(crowd["slot"][aid])
 	var cap: int = _cap(crowd["mmi"].multimesh, copies)
-	var size: float = float(maxi(4, int(Data3D.param("people.chunk_tiles", 16))))
+	var size: float = float(_chunk_tiles())
 	var hidden: Transform3D = Transform3D(Basis().scaled(Vector3.ZERO), Vector3(float(crowd["chunk"].x) * size, 0.0, float(crowd["chunk"].y) * size))
 	for c: int in copies:
 		for n: Variant in [crowd["mmi"], crowd["mid"], crowd["lod"], crowd["blob"]]:
