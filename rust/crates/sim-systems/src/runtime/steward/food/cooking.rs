@@ -16,6 +16,9 @@ pub(super) fn has_practitioner(
 ) -> bool {
     let gated = crate::runtime::knowledge::rule(res).is_some();
     let primary = knowledge::gates().recipe(recipe.id);
+    // PERF2-1b5: `accepts` is a pure function of the practice mask, so each distinct mask is tested once
+    // (adults mostly share a few masks); the answer is the same as testing every adult.
+    let mut seen: std::collections::HashSet<KnowledgeMask> = std::collections::HashSet::new();
     world
         .query::<(&sim_core::components::Agent, Option<&Knowledge>)>()
         .without::<&sim_core::components::Child>()
@@ -26,7 +29,7 @@ pub(super) fn has_practitioner(
             } else {
                 KnowledgeMask::MAX
             };
-            primary & !practice == 0 && accepts(practice)
+            primary & !practice == 0 && seen.insert(practice) && accepts(practice)
         })
 }
 
