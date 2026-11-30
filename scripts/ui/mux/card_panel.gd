@@ -142,6 +142,9 @@ func _alert_active(alert_id: String) -> bool:
 	var panel: Node = _get_alerts_panel()
 	if panel == null or not "evaluator" in panel:
 		return false
+	# PERF2-1b10: join the alerts' background evaluation first, so the matches do not depend on thread timing.
+	if panel.has_method("sync_evaluation"):
+		panel.call("sync_evaluation")
 	var evaluator: RefCounted = panel.get("evaluator")
 	if evaluator == null:
 		return false
@@ -155,6 +158,9 @@ func _alert_causes(alert_id: String) -> Array:
 	var panel: Node = _get_alerts_panel()
 	if panel == null or not "evaluator" in panel:
 		return []
+	# PERF2-1b10: join the alerts' background evaluation first, so the matches do not depend on thread timing.
+	if panel.has_method("sync_evaluation"):
+		panel.call("sync_evaluation")
 	var evaluator: RefCounted = panel.get("evaluator")
 	if evaluator == null:
 		return []

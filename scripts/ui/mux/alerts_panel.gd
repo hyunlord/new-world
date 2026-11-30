@@ -15,6 +15,14 @@ var evaluator: Evaluator = Evaluator.new()
 ## PERF2-1 D: colonies of at least ASYNC_PEOPLE evaluate their alerts on a worker thread (_task, -1 when none).
 const ASYNC_PEOPLE: int = 200
 var _task: int = -1
+## PERF2-1b10: a large colony re-evaluates once per ALERT_BUCKET_TICKS sim-tick bucket (0.5 s at 1x), not per 0.5 s of
+## frame delta, and the worker result is always joined on the next frame (not when the pool says it is done), so the
+## shown alerts and the card counts read from them depend only on the sim tick.
+const ALERT_BUCKET_TICKS: int = 6
+## At high speed (buckets skipped since the last evaluation) also at most one evaluation per this much real time.
+const ALERT_MIN_MSEC: int = 250
+var _alert_bucket: int = -1
+var _alert_msec: int = -1000000
 var _world: Node
 var _locale: Node
 var _list: VBoxContainer
@@ -153,16 +161,24 @@ func _mux2_record(metric: String, elapsed: int) -> void:
 func _process_alerts(delta: float) -> void:
 	if not is_instance_valid(_world): return
 	if _task >= 0:
-		if not WorkerThreadPool.is_task_completed(_task):
-			return
-		_join()
-		_show_refresh()
+		sync_evaluation()
 		return
 	var started: int = Time.get_ticks_usec() if _mux2_profile else 0
-	if not evaluator.due(delta):
+	var people: int = (SimReads.read(_world, "get_people_view").get("agent_ids", PackedInt64Array()) as PackedInt64Array).size()
+	if people >= ASYNC_PEOPLE:
+		var tick: int = int(SimReads.read(_world, "get_time_snapshot").get("tick", -1))
+		@warning_ignore("integer_division")
+		var bucket: int = tick / ALERT_BUCKET_TICKS if tick >= 0 else -1
+		if bucket == _alert_bucket and bucket >= 0:
+			return
+		# 1x visits every bucket (step 1) and never reads the wall clock; only skipped buckets are rate-limited.
+		if bucket - _alert_bucket > 1 and _alert_bucket >= 0 and Time.get_ticks_msec() - _alert_msec < ALERT_MIN_MSEC:
+			return
+		_alert_bucket = bucket
+		_alert_msec = Time.get_ticks_msec()
+	elif not evaluator.due(delta):
 		return
 	var raw: Dictionary = SimReads.read(_world, "get_ui_facts")
-	var people: int = (SimReads.read(_world, "get_people_view").get("agent_ids", PackedInt64Array()) as PackedInt64Array).size()
 	if people >= ASYNC_PEOPLE:
 		# PERF2-1 D: a large colony's facts take ~16 ms to adapt and evaluate; off the main thread. The evaluator is not
 		# touched on the main thread until the task is joined (_join before every other evaluator use).
@@ -182,6 +198,13 @@ func _show_refresh() -> void:
 func _exit_tree() -> void:
 	# A worker task still running at quit crashes the engine's teardown (recursive_mutex): finish it first.
 	_join()
+
+
+## Join a running background evaluation and show its result (main thread; card_panel calls it before reading matches).
+func sync_evaluation() -> void:
+	if _task >= 0:
+		_join()
+		_show_refresh()
 
 
 ## Wait for a running background evaluation (main thread only).
@@ -205,6 +228,7 @@ func _language_changed(_language: String) -> void:
 
 func _reset() -> void:
 	_join()
+	_alert_bucket = -1
 	evaluator.reset()
 	_rebuild()
 
