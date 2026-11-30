@@ -20,6 +20,9 @@ const TILE: float = 64.0
 
 ## Sim ticks per re-summary for 200+ people (0.5 s at 1x). Tick-based, not wall-clock, so the shown counts depend only on the sim.
 const ACTIVITY_THROTTLE_TICKS: int = 6
+## At high speed (bucket skipped since the last summary) also at most one re-summary per this much real time.
+const ACTIVITY_MIN_MSEC: int = 250
+var _activity_msec: int = -1000000
 var _locale: Node = null
 var _world_sim: Node = null
 var _panel: PanelContainer
@@ -273,9 +276,15 @@ func _refresh_activity() -> void:
 	# PERF2-1 D: a colony of 200+ re-summarises once per ACTIVITY_THROTTLE_TICKS bucket, not every tick.
 	# PERF2-1b8: the bucket is in sim ticks (was 500 ms wall clock, which made the counts depend on frame speed).
 	var large: bool = (SimReads.read(_world_sim, "get_people_view").get("agent_ids", PackedInt64Array()) as PackedInt64Array).size() >= 200
-	var fresh: bool = large and tick >= 0 and _activity_tick >= 0 and floori(tick / float(ACTIVITY_THROTTLE_TICKS)) == floori(_activity_tick / float(ACTIVITY_THROTTLE_TICKS))
+	var step: int = floori(tick / float(ACTIVITY_THROTTLE_TICKS)) - floori(_activity_tick / float(ACTIVITY_THROTTLE_TICKS))
+	var fresh: bool = large and tick >= 0 and _activity_tick >= 0 and step == 0
+	# PERF2-1b9: when buckets are skipped (high speed) also cap to one summary per ACTIVITY_MIN_MSEC; at 1x every bucket
+	# is visited (step 1) and the wall clock is never read, so counts stay a function of the sim tick only.
+	if large and step > 1 and _activity_tick >= 0 and Time.get_ticks_msec() - _activity_msec < ACTIVITY_MIN_MSEC:
+		fresh = true
 	if (tick != _activity_tick and not fresh) or _activity_summary.is_empty():
 		_activity_tick = tick
+		_activity_msec = Time.get_ticks_msec()
 		_activity_summary = CurrentActivity.summarize(
 			SimReads.read(_world_sim, "get_agent_snapshot"),
 			SimReads.read(_world_sim, "get_activity_snapshot"), tick)
