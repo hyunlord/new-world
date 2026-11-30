@@ -681,6 +681,9 @@ fn apply_inner(
             let imports = res.metal.imports.len();
             match trade(res, practice, caravan, &give, take) {
                 Ok(n) => {
+                    if !take.is_empty() {
+                        crate::runtime::neighbours::trade::record_barter(world, res, caravan);
+                    }
                     // C2-b: the accepted card request is the imports' recorded origin.
                     if let Command::TradeFromCard { card, .. } = &cmd {
                         for import in res.metal.imports.iter_mut().skip(imports) {

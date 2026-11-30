@@ -73,6 +73,19 @@ pub(super) fn build(
     let base = base.into_map()?;
     let extension = extension.unwrap_or_default().into_map()?;
     let revision = sources::revision(&base, &extension);
+    let legacy_retention_revision = if base
+        .get("knowledge.ron")
+        .is_some_and(|bytes| bytes == include_bytes!("../../../data/colony/knowledge.ron"))
+    {
+        let mut legacy_base = base.clone();
+        let old_knowledge = include_str!("../../../data/colony/knowledge.ron")
+            .replace(" retention: Physical,", "")
+            .replace(" retention: Cognitive,", "");
+        legacy_base.insert("knowledge.ron".into(), old_knowledge.into_bytes());
+        Some(sources::revision(&legacy_base, &extension))
+    } else {
+        None
+    };
     let (action_visuals, recipe_visual_rules) = action_visuals::parse(
         if base.contains_key(action_visuals::SOURCE) {
             sources::text(&base, action_visuals::SOURCE)?
@@ -197,6 +210,7 @@ pub(super) fn build(
         materials,
         sources: selected,
         revision,
+        legacy_retention_revision,
         knowledge_defs: KnowledgeDefs::default(),
         knowledge_gates: Gates::default(),
         action_visuals,

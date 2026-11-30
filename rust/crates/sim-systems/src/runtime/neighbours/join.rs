@@ -13,7 +13,7 @@
 //! `MigrantsJoined`.
 use hecs::{Entity, World};
 use sim_core::chronicle::{ChronicleEntry, ChronicleKind};
-use sim_core::colony::knowledge::{day_of, Knowledge, KnowledgeEntry, Source};
+use sim_core::colony::knowledge::{Knowledge, KnowledgeEntry, Source};
 use sim_core::colony::neighbours::{VisitState, WaveAnswer};
 use sim_core::colony::people::{Apparel, Top};
 use sim_core::colony::ItemKind;
@@ -91,11 +91,11 @@ fn spawn(
             Inventory::default(),
         ),
     );
-    let day = day_of(now);
     let entries: Vec<KnowledgeEntry> = spec
         .knowledge
         .iter()
-        .map(|&(node, p)| KnowledgeEntry::new(node, Source::Migrant, p, day))
+        // A8 migration contract: the joiner gets exactly the authored join spec (no entry margin).
+        .map(|&(node, p)| KnowledgeEntry::new_at(node, Source::Migrant, p, now))
         .collect();
     let _ = world.insert_one(entity, Knowledge::from_entries(entries));
     let lineage = Lineage {

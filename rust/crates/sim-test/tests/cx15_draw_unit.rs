@@ -263,7 +263,9 @@ fn cx15_draw_cases() {
         .world
         .get::<&sim_core::components::Lineage>(entity)
         .map_or(actor, |l| l.key);
-    let last = 12 * DAY_TICKS + 240;
+    // V3 (A8): pot_firing 500 from E1 on day 1 falls below its 400 threshold after ~67.6 days unused;
+    // E2 and its production record sit on day 68 (still held, ~401) and decay runs to day 70 + 240 (~398).
+    let last = 70 * DAY_TICKS + 240;
     // Choose a reproducible keyed draw that exposes the replay as an actual rediscovery.
     let seed = (0..64)
         .find(|seed| {
@@ -307,16 +309,16 @@ fn cx15_draw_cases() {
         .and_then(|c| c.knowledge)
         .expect("knowledge rules");
     let mut second = None;
-    for tick in (7 * DAY_TICKS..=last).step_by(rule.decay_interval as usize) {
+    for tick in (68 * DAY_TICKS..=last).step_by(rule.decay_interval as usize) {
         engine.resources.current_tick = tick;
-        if tick == 7 * DAY_TICKS {
+        if tick == 68 * DAY_TICKS {
             // Forming an unfired pot produces discovery evidence for pot_firing,
             // and only reinforces the separate pot_forming node.
             engine
                 .resources
                 .colony
                 .made_by
-                .insert(actor, vec![(1, pot, 2, 0), (7, pot, 2, 0)]);
+                .insert(actor, vec![(1, pot, 2, 0), (68, pot, 2, 0)]);
             let evidence = record(&mut engine, actor, pot);
             second = Some(evidence);
             mark("g", "E2");

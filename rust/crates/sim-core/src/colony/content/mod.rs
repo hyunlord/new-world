@@ -74,6 +74,7 @@ pub struct Catalog {
     materials: BTreeSet<String>,
     sources: BTreeMap<String, Vec<u8>>,
     revision: String,
+    legacy_retention_revision: Option<String>,
     knowledge_defs: KnowledgeDefs,
     knowledge_gates: Gates,
     building_templates: TemplateCatalog,
@@ -305,6 +306,11 @@ impl Catalog {
     pub fn historical_stone_wall_material(&self, id: MaterialId) -> bool {
         self.historical_stone_materials.contains(&id)
     }
+    /// The corresponding bundled content revision before retention was authored.
+    pub fn legacy_retention_revision(&self) -> Option<&str> {
+        self.legacy_retention_revision.as_deref()
+    }
+
     /// Save-compatible content revision, independent of staging paths and action visuals.
     pub fn revision(&self) -> &str {
         &self.revision

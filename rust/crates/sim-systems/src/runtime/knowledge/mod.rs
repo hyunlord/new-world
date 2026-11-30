@@ -110,17 +110,57 @@ pub fn practice_of(world: &World, entity: Entity) -> KnowledgeMask {
         .map_or(KnowledgeMask::ZERO, |k| k.practice())
 }
 
+/// Whether the worker is below the full threshold for a required technique.
+pub fn rusty(world: &World, res: &SimResources, entity: Entity, mask: KnowledgeMask) -> bool {
+    mask != 0
+        && rule(res).is_some()
+        && world
+            .get::<&Knowledge>(entity)
+            .is_ok_and(|k| !k.practises_all(mask))
+}
+
+/// Work duration at the worker's current proficiency.
+pub fn work_ticks(
+    world: &World,
+    res: &SimResources,
+    entity: Entity,
+    mask: KnowledgeMask,
+    ticks: u32,
+) -> u32 {
+    if rusty(world, res, entity, mask) {
+        let speed = u64::from(KnowledgeRule::retention().rusty_speed_permille);
+        u32::try_from((u64::from(ticks) * 1000).div_ceil(speed)).unwrap_or(u32::MAX)
+    } else {
+        ticks
+    }
+}
+
+/// Progress for sites whose work count is shared by multiple agents.
+pub fn work_this_tick(
+    world: &World,
+    res: &SimResources,
+    entity: Entity,
+    mask: KnowledgeMask,
+) -> bool {
+    if !rusty(world, res, entity, mask) {
+        return true;
+    }
+    let speed = u64::from(KnowledgeRule::retention().rusty_speed_permille);
+    let phase = res.current_tick % 1000;
+    (phase * speed) % 1000 + speed >= 1000
+}
+
 /// A completed gated job (goal 3.2): every node of `mask` the worker holds
-/// gains the rule's `use_gain` ‰ and is stamped used. Nothing without the rule.
+/// recovers a share of the gap to full proficiency and is stamped used. Nothing without the rule.
 pub fn used(world: &mut World, res: &SimResources, entity: Entity, mask: KnowledgeMask) {
-    let Some(rule) = rule(res) else {
+    if rule(res).is_none() {
         return;
-    };
+    }
     if mask == 0 {
         return;
     }
     if let Ok(mut k) = world.get::<&mut Knowledge>(entity) {
-        k.use_mask(mask, rule.use_gain, res.current_tick);
+        k.reinforce_work(mask, res.current_tick);
     }
     // M5 (ADR 0030): working a gated craft as its practitioner cheers.
     crate::runtime::mood::note(world, res, entity, crate::runtime::mood::Fact::Crafted);
@@ -148,7 +188,7 @@ pub fn open_to_any_builder(world: &World, res: &SimResources, entity: Entity) ->
             .is_ok_and(|s| sim_core::colony::knowledge::gates().build(s.kind) != 0)
 }
 
-/// Whether some living adult practises every node of `mask` (a gated order can run).
+/// Whether a living adult can work every node of `mask`, including rusty work.
 pub fn anyone_practises(world: &World, mask: KnowledgeMask) -> bool {
     if mask == 0 {
         return true;
@@ -157,7 +197,7 @@ pub fn anyone_practises(world: &World, mask: KnowledgeMask) -> bool {
         .query::<&Knowledge>()
         .without::<&Child>()
         .iter()
-        .any(|(_, k)| k.practises_all(mask))
+        .any(|(_, k)| k.work_mask().contains_all(mask))
 }
 
 /// The source code a chronicle `KnowledgeLearned` carries for a channel.

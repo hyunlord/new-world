@@ -174,7 +174,7 @@ pub(super) fn validate(res: &SimResources) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::save::{decode, encode, load, load_with, save, BodyV24, BodyV27, BodyV28, Envelope};
+    use crate::save::{decode, encode, load, load_with, save, BodyV24, BodyV27, BodyV29, Envelope};
 
     fn engine() -> sim_engine::SimEngine {
         sim_core::colony::content::bootstrap(sim_core::colony::content::BootSelection::Bundled)
@@ -189,18 +189,20 @@ mod tests {
         let valid = save(&mut engine).expect("save");
         assert_eq!(&valid[8..12], &crate::save::FORMAT_VERSION.to_le_bytes());
         let mut envelope: Envelope = decode(&valid[12..]).expect("envelope");
-        let mut body: BodyV28 = decode(&envelope.payload).expect("body26");
+        let mut body: BodyV29 = decode(&envelope.payload).expect("body26");
         assert_eq!(
-            body.legacy.housing,
+            body.legacy.legacy.housing,
             Default::default(),
             "baseline worlds carry no housing"
         );
-        body.legacy.housing.founded = true;
+        body.legacy.legacy.housing.founded = true;
         body.legacy
+            .legacy
             .housing
             .houses
             .insert(HouseId(3), HouseHistory::default());
         body.legacy
+            .legacy
             .housing
             .ownership
             .insert(HouseId(3), HouseholdId(0));
@@ -236,8 +238,8 @@ mod tests {
         );
         assert_eq!(save(&mut restored).expect("stable growth"), valid);
         let mut envelope: Envelope = decode(&valid[12..]).expect("envelope");
-        let mut body: BodyV28 = decode(&envelope.payload).expect("body25");
-        body.legacy.growth.path_stage.pop();
+        let mut body: BodyV29 = decode(&envelope.payload).expect("body25");
+        body.legacy.legacy.growth.path_stage.pop();
         envelope.payload = encode(&body).expect("malformed growth");
         let mut corrupt = valid[..12].to_vec();
         corrupt.extend(encode(&envelope).expect("envelope"));
@@ -269,7 +271,7 @@ mod tests {
             [(7, 0)].into_iter().collect()
         );
         let mut envelope: Envelope = decode(&valid[12..]).expect("envelope");
-        let mut body: BodyV28 = decode(&envelope.payload).expect("body25");
+        let mut body: BodyV29 = decode(&envelope.payload).expect("body25");
         let mut legacy = valid[..8].to_vec();
         legacy.extend(24u32.to_le_bytes());
         let mut old = Envelope {
@@ -280,8 +282,9 @@ mod tests {
             legacy: v24_body,
             growth: v24_growth,
             ..
-        } = decode::<BodyV28>(&envelope.payload)
+        } = decode::<BodyV29>(&envelope.payload)
             .expect("current body")
+            .legacy
             .legacy;
         old.payload = encode(&BodyV24 {
             legacy: v24_body,
@@ -291,7 +294,7 @@ mod tests {
         legacy.extend(encode(&old).expect("envelope24"));
         let migrated = load_with(&legacy, |_| {}).expect("format24 loads");
         assert!(migrated.resources.colony.workshop_last_used.is_empty());
-        body.legacy.workshop_last_used.insert(99, 0);
+        body.legacy.legacy.workshop_last_used.insert(99, 0);
         envelope.payload = encode(&body).expect("orphan last use");
         let mut corrupt = valid[..12].to_vec();
         corrupt.extend(encode(&envelope).expect("envelope"));
@@ -488,8 +491,8 @@ mod tests {
         let valid = save(&mut engine).expect("valid save");
         for stage in [u8::MAX, sim_core::colony::paths::STAGE_PAVED] {
             let mut envelope: Envelope = decode(&valid[12..]).expect("envelope");
-            let mut body: BodyV28 = decode(&envelope.payload).expect("body25");
-            body.legacy.growth.path_stage[0] = stage;
+            let mut body: BodyV29 = decode(&envelope.payload).expect("body25");
+            body.legacy.legacy.growth.path_stage[0] = stage;
             envelope.payload = encode(&body).expect("corrupt stage");
             let mut corrupt = valid[..12].to_vec();
             corrupt.extend(encode(&envelope).expect("envelope"));

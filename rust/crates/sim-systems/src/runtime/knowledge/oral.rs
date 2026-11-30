@@ -26,7 +26,7 @@
 //! Both are stamped as using it, without gaining proficiency. This lets an
 //! expert revisit difficult knowledge with an oral learner without promoting
 //! that learner (M6b S1-CAL-3). Among feasible pairs, prefer the teller's
-//! earliest practitioner-loss deadline if unused, including its grace period.
+//! earliest practitioner-loss deadline if unused, from its tick anchor.
 //! Apply that same deadline to rehearsal and telling, retaining keyed ties.
 //! Hearth lore and entries protected by their decay floor need no preference.
 //! Actual use today removes deadline priority for later pairs,
@@ -64,32 +64,39 @@ fn decay_deadline(
     tick: u64,
     rule: &sim_core::rules::KnowledgeRule,
 ) -> Option<u64> {
-    use sim_core::colony::knowledge::{bit, day_of, gates, DAY_TICKS};
+    use sim_core::colony::knowledge::{bit, day_of, gates};
     let entry = known.get(node)?;
+    let anchored = used.get(node).unwrap_or(entry);
     let threshold = defs().threshold(node);
-    let rate = u64::from(rule.decay_of(entry.source()));
-    let last_used = used.get(node).map_or(entry.last_used, |e| e.last_used);
+    let interval = rule.decay_interval;
     if entry.proficiency < threshold
-        || rate == 0
-        || rule.decay_interval == 0
+        || interval == 0
         || rule.floor_of(entry.source()) >= threshold
         || bit(node) & gates().lore(Lore::Hearth) != 0
-        || last_used == day_of(tick)
+        || anchored.last_used == day_of(tick)
+        || anchored.anchor() != entry.anchor()
     {
         return None;
     }
-    let onset_day = u64::from(last_used)
-        .checked_add(rule.unused_days)?
-        .checked_add(1)?;
-    if onset_day > u64::from(u16::MAX) {
-        return None;
+    let config = sim_core::rules::KnowledgeRule::retention();
+    let first = tick.div_ceil(interval);
+    // A gap of at most 1000 rounds to zero after 11 half-lives.
+    let mut low = first;
+    let mut high = first.checked_add(
+        (11 * config
+            .physical_half_life_ticks
+            .max(config.cognitive_half_life_ticks))
+        .div_ceil(interval),
+    )?;
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if entry.retained_at(mid.checked_mul(interval)?, rule) < threshold {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
     }
-    let start = tick.max(onset_day.checked_mul(DAY_TICKS)?);
-    let first = start
-        .div_ceil(rule.decay_interval)
-        .checked_mul(rule.decay_interval)?;
-    let steps = u64::from(entry.proficiency - threshold) / rate + 1;
-    first.checked_add((steps - 1).checked_mul(rule.decay_interval)?)
+    low.checked_mul(interval)
 }
 
 impl RuntimeSystem for OralTransmissionSystem {
@@ -237,10 +244,12 @@ impl RuntimeSystem for OralTransmissionSystem {
                 } else {
                     0
                 };
-            if teller.practice() & story != 0 {
-                if let Some(id) = ids_of(story).next() {
-                    after[ti].touch(id, tick);
-                }
+            if after[ti]
+                .entries()
+                .iter()
+                .any(|entry| story & sim_core::colony::knowledge::bit(entry.id()) != 0)
+            {
+                after[ti].reinforce_work(story, tick);
             }
             let mut order: Vec<_> = candidates
                 .iter()
@@ -274,7 +283,11 @@ impl RuntimeSystem for OralTransmissionSystem {
                     1000,
                 );
                 if roll < u64::from(chance) && d.get(node).is_some() {
-                    after[li].raise_to(node, rule.oral_gain, Source::Oral, tick);
+                    let source = after[li]
+                        .get(node)
+                        .map_or(Source::Oral, |entry| entry.source());
+                    let entry = after[li].acquisition_proficiency(node, rule.oral_gain, source);
+                    after[li].raise_to(node, entry, Source::Oral, tick);
                     learned += 1;
                     listeners.push(here[li].entity);
                     break;
@@ -286,11 +299,7 @@ impl RuntimeSystem for OralTransmissionSystem {
         }
         // The hearth lore: everyone gathered who holds fire keeping uses it tonight.
         for k in after.iter_mut() {
-            for id in ids_of(hearth_lore) {
-                if k.get(id).is_some() {
-                    k.touch(id, tick);
-                }
-            }
+            k.reinforce_work(hearth_lore, tick);
         }
         for ((p, b), a) in here.iter().zip(&before).zip(after) {
             if *b != a {
@@ -447,106 +456,40 @@ mod tests {
     }
 
     #[test]
-    fn deadline_matches_source_rate_grace_and_pending_decay_cadence() {
-        let (_, res, _) = pair();
-        let mut rule = rule(&res).unwrap();
-        let node = defs().id_of("stone_walling").unwrap();
-        let known = |p, source, last| {
-            Knowledge::from_entries(vec![KnowledgeEntry::new(node, source, p, last)])
-        };
-        let k = known(500, Source::Discovered, 24);
-        assert_eq!(decay_deadline(&k, &k, node, 41070, &rule), Some(50640));
-        let pot_margin = known(514, Source::Discovered, 24);
-        assert_eq!(
-            decay_deadline(&pot_margin, &pot_margin, node, 41070, &rule),
-            Some(51480)
-        );
-        rule.decay[Source::Oral.table_index()] = 2;
-        let faster = known(500, Source::Oral, 24);
-        assert_eq!(
-            decay_deadline(&faster, &faster, node, 41070, &rule),
-            Some(47640)
-        );
-        let edge = known(400, Source::Discovered, 24);
-        assert_eq!(
-            decay_deadline(&edge, &edge, node, 44640, &rule),
-            Some(44640)
-        );
-        assert_eq!(
-            decay_deadline(&edge, &edge, node, 44641, &rule),
-            Some(44700)
-        );
-        let below = known(399, Source::Discovered, 24);
-        assert_eq!(decay_deadline(&below, &below, node, 41070, &rule), None);
-        let mut used = k.clone();
-        used.touch(node, 41070);
-        assert_eq!(decay_deadline(&k, &used, node, 41070, &rule), None);
-        rule.decay_interval = 0;
-        assert_eq!(decay_deadline(&k, &k, node, 41070, &rule), None);
-    }
-
-    #[test]
     fn predicted_threshold_deadline_matches_real_pending_decay() {
         use super::super::decay::KnowledgeDecaySystem;
         let (mut world, mut res, entities) = pair();
         let node = defs().id_of("stone_walling").unwrap();
-        let k =
-            Knowledge::from_entries(vec![KnowledgeEntry::new(node, Source::Discovered, 400, 24)]);
-        let due = decay_deadline(&k, &k, node, 41070, &rule(&res).unwrap()).unwrap();
+        let mut k = Knowledge::default();
+        k.set(node, 500, Source::Discovered, 34567);
+        let rule = rule(&res).unwrap();
+        let due = decay_deadline(&k, &k, node, 41070, &rule).unwrap();
+        assert_eq!(due % rule.decay_interval, 0);
+        let mut used = k.clone();
+        used.touch(node, 41070);
+        assert_eq!(decay_deadline(&k, &used, node, 41070, &rule), None);
+        assert_eq!(decay_deadline(&k, &k, node, u64::MAX, &rule), None);
         store(&mut world, entities[0], k);
         world
             .insert_one(entities[0], sim_core::components::AgentState::Idle)
             .unwrap();
         assert!(OralTransmissionSystem.priority() < KnowledgeDecaySystem.priority());
-        res.current_tick = due - KnowledgeDecaySystem.tick_interval();
+        res.current_tick = due - rule.decay_interval;
         KnowledgeDecaySystem.tick(&mut world, &mut res);
-        assert_eq!(knowledge_of(&world, entities[0]).proficiency(node), 400);
+        assert!(knowledge_of(&world, entities[0]).practises(node));
         res.current_tick = due;
         let before = knowledge_of(&world, entities[0]);
         assert_eq!(
-            decay_deadline(&before, &before, node, due, &rule(&res).unwrap()),
+            decay_deadline(&before, &before, node, due, &rule),
             Some(due)
         );
         KnowledgeDecaySystem.tick(&mut world, &mut res);
         let after = knowledge_of(&world, entities[0]);
-        assert_eq!(after.proficiency(node), 399);
         assert!(!after.practises(node));
     }
 
     #[test]
-    fn deadline_respects_saturated_days_and_checked_tick_arithmetic() {
-        let (_, res, _) = pair();
-        let mut rule = rule(&res).unwrap();
-        let node = defs().id_of("stone_walling").unwrap();
-        let known = |last| {
-            Knowledge::from_entries(vec![KnowledgeEntry::new(
-                node,
-                Source::Discovered,
-                400,
-                last,
-            )])
-        };
-        let beyond = known(u16::MAX - 6);
-        let tick = u64::from(u16::MAX) * 1440;
-        assert_eq!(decay_deadline(&beyond, &beyond, node, tick, &rule), None);
-        let final_day = known(u16::MAX - 7);
-        assert_eq!(
-            decay_deadline(&final_day, &final_day, node, tick, &rule),
-            Some(tick)
-        );
-        assert_eq!(
-            decay_deadline(&final_day, &final_day, node, u64::MAX, &rule),
-            None
-        );
-        rule.unused_days = u64::MAX;
-        assert_eq!(
-            decay_deadline(&final_day, &final_day, node, tick, &rule),
-            None
-        );
-    }
-
-    #[test]
-    fn pregrace_deadline_precedes_a_successful_competing_topic() {
+    fn closest_decay_deadline_precedes_a_successful_competing_topic() {
         let (mut world, mut res, entities) = pair();
         certain_telling(&mut res);
         res.current_tick = 28 * 1440 + 750;
@@ -777,7 +720,7 @@ mod tests {
                         Knowledge::from_entries(vec![KnowledgeEntry::new(
                             topics[0],
                             Source::Discovered,
-                            400,
+                            500,
                             days[0],
                         )]),
                     );
@@ -788,7 +731,7 @@ mod tests {
                         Knowledge::from_entries(vec![KnowledgeEntry::new(
                             topics[1],
                             Source::Discovered,
-                            400,
+                            500,
                             days[1],
                         )]),
                     ));
@@ -948,7 +891,7 @@ mod tests {
     }
 
     #[test]
-    fn deadline_excludes_protected_lore_but_includes_the_exact_grace_boundary() {
+    fn deadline_excludes_protected_lore_and_prioritizes_earlier_decay() {
         for case in 0..4 {
             // Given: ordinary ordering prefers recent knowledge over a nonurgent old topic.
             let (mut world, mut res, entities) = pair();
@@ -969,9 +912,6 @@ mod tests {
                 .knowledge
                 .as_mut()
                 .expect("knowledge");
-            if case == 0 {
-                rule.decay[Source::Seeded.table_index()] = 0;
-            }
             if case == 1 {
                 rule.floor[Source::Seeded.table_index()] = defs().threshold(old);
             }
@@ -979,15 +919,15 @@ mod tests {
                 &mut world,
                 entities[0],
                 Knowledge::from_entries(vec![
-                    KnowledgeEntry::new(old, Source::Seeded, 500, if case == 3 { 4 } else { 0 }),
+                    KnowledgeEntry::new(old, Source::Seeded, 500, if case == 0 { 10 } else { 4 }),
                     KnowledgeEntry::new(recent, Source::Discovered, 500, 9),
                 ]),
             );
             store(&mut world, entities[1], Knowledge::default());
             res.world_seed = recent_topic_first_seed(&res, &people(&world, &res)[1], old, recent);
-            // When: protected cases remain excluded; exact grace now has a finite deadline.
+            // When: oral transmission compares the two knowledge topics.
             OralTransmissionSystem.tick(&mut world, &mut res);
-            // Then: S1-CAL-35 intentionally prioritizes the exact-grace case only.
+            // Then: the earlier deadline wins only when the older topic can decay.
             assert_eq!(
                 knowledge_of(&world, entities[1]).proficiency(recent),
                 if case == 3 { 0 } else { 350 },
@@ -1123,7 +1063,7 @@ mod tests {
         // When: the original expert has been used, but teaching eligibility stays in before.
         OralTransmissionSystem.tick(&mut world, &mut res);
         // Then: newly learned practice waits until tomorrow before it can be transmitted.
-        assert_eq!(knowledge_of(&world, listeners[0]).proficiency(node), 350);
+        assert_eq!(knowledge_of(&world, listeners[0]).proficiency(node), 370);
         assert!(knowledge_of(&world, listeners[0]).practises(node));
         assert_eq!(knowledge_of(&world, listeners[1]).proficiency(node), 0);
         assert_eq!(res.colony.tallies.oral_learned, 1);

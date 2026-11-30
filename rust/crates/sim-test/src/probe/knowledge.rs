@@ -220,9 +220,9 @@ impl KnowledgeWatch {
         self.gate_day(engine, (now + 1) / DAY);
     }
 
-    /// Owner decision Q-K1 (step 44), once per day end: gated use and the warning card (alert technique_at_risk:
-    /// practitioners == 1, or 1-2 holders and practitioners 0) per node; a node newly Lost is recorded with whether it
-    /// was used in the 16 days before and how long the card had been shown.
+    /// Owner decision Q-K1 (step 44), once per day end: gated use and the active warning card.
+    /// A newly Lost node is recorded with whether it was used during the prior 16 days
+    /// and how long the player had been warned.
     fn gate_day(&mut self, engine: &SimEngine, day: u64) {
         let d = defs();
         let tech = &engine.resources.colony.tech;
@@ -242,8 +242,7 @@ impl KnowledgeWatch {
             let Some(state) = tech.states.get(i) else {
                 continue;
             };
-            let card = state.practitioners == 1
-                || (state.practitioners == 0 && (1..=2).contains(&state.holders));
+            let card = state.is_rusty();
             if state.status == TechStatus::Lost && self.gate_status[i] != TechStatus::Lost {
                 let used = self.gate_last_use[i].is_some_and(|u| day.saturating_sub(u) <= 16);
                 let lead = self.gate_card_since[i].map(|s| day.saturating_sub(s));

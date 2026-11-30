@@ -457,6 +457,13 @@ pub fn step(
             let level = craft::level_of(world, entity, SkillKind::Hunting);
             let ticks = sim_core::colony::skills::scaled_ticks(rule.hunt_attack_ticks, level);
             let ticks = crate::runtime::story::scale_work(world, res, entity, pos, ticks);
+            let ticks = crate::runtime::knowledge::work_ticks(
+                world,
+                res,
+                entity,
+                gates().designation(Designation::Hunt),
+                ticks,
+            );
             job.amount = ticks.min(u32::from(u16::MAX)) as u16;
             job.stage = JobStage::Working { ticks_left: ticks };
             let _ = world.remove_one::<SeekTarget>(entity);
@@ -525,8 +532,15 @@ fn attack(
     let chance = hit_permille(rule, level, spear);
     let key = world.get::<&Lineage>(entity).map_or(id, |l| l.key);
     res.colony.wildlife.tallies.hunt_attacks += 1;
-    // Every attack, hit or miss, is tracking used (it fades after 6 unused days).
-    crate::runtime::knowledge::used(world, res, entity, gates().designation(Designation::Hunt));
+    // An attack exercises tracking. The completed hunt grants proficiency once.
+    if crate::runtime::knowledge::rule(res).is_some() {
+        if let Ok(mut known) = world.get::<&mut sim_core::colony::knowledge::Knowledge>(entity) {
+            for node in sim_core::colony::knowledge::ids_of(gates().designation(Designation::Hunt))
+            {
+                known.touch(node, res.current_tick);
+            }
+        }
+    }
     let roll = keyed_below(
         res.world_seed,
         STREAM_WILDLIFE,

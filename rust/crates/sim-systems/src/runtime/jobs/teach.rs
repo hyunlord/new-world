@@ -350,17 +350,14 @@ fn session_done(
     let gain = (u32::from(rule.session_gain) * fidelity(rule, &tk, o.knowledge) + 500) / 1000;
     let mut lk = knowledge(world, l);
     let before = lk.proficiency(o.knowledge);
-    lk.set(
-        o.knowledge,
-        before
-            .saturating_add(u16::try_from(gain).unwrap_or(u16::MAX))
-            .min(1000),
-        Source::Apprenticed,
-        tick,
-    );
+    let progress = before
+        .saturating_add(u16::try_from(gain).unwrap_or(u16::MAX))
+        .min(1000);
+    let entry = lk.acquisition_proficiency(o.knowledge, progress, Source::Apprenticed);
+    lk.set(o.knowledge, entry, Source::Apprenticed, tick);
     let learned = lk.practises(o.knowledge);
     crate::runtime::knowledge::store(world, l, lk);
-    let used = bit(o.knowledge) | (tk.practice() & gates().apprenticeship());
+    let used = bit(o.knowledge) | gates().apprenticeship();
     crate::runtime::knowledge::used(world, res, t, used);
     let day = tick / res.ticks_per_day.max(1);
     if let Some(order) = res.colony.teach_orders.iter_mut().find(|x| x.id == o.id) {

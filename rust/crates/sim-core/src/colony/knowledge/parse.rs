@@ -85,6 +85,8 @@ struct NodeRaw {
     status: ContentStatus,
     #[serde(default)]
     debt: Option<String>,
+    #[serde(default)]
+    retention: Retention,
     threshold: u16,
     prereqs: Vec<String>,
     difficulty: u8,
@@ -286,12 +288,14 @@ pub(crate) fn parse_with_catalog(text: &str, catalog: &Catalog) -> Result<Knowle
                         "hearth" => Lore::Hearth,
                         "forage" => Lore::Forage,
                         "water" => Lore::Water,
+                        "barter" => Lore::Barter,
                         _ => return Err(format!("unknown lore {name}")),
                     }),
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
         nodes.push(KnowledgeDef {
+            retention: raw.retention,
             id: u8::try_from(i).map_err(|e| e.to_string())?,
             name: raw.id.clone(),
             lane: Lane(

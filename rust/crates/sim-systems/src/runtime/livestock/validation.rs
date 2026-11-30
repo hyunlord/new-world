@@ -351,7 +351,16 @@ fn policy(
 fn validate_knowledge(witness: &KnowledgeWitness, name: &str) -> Result<(), String> {
     let defs = installed_or_bundled().knowledge_defs();
     if defs.id_of(name) != Some(witness.knowledge)
-        || witness.required != defs.threshold(witness.knowledge)
+        || {
+            let threshold = defs.threshold(witness.knowledge);
+            let minimum = sim_core::rules::KnowledgeRule::retention().rusty_threshold(threshold);
+            witness.required
+                != if witness.proficiency >= threshold {
+                    threshold
+                } else {
+                    minimum
+                }
+        }
         || witness.proficiency < witness.required
         || witness.proficiency > 1000
     {

@@ -50,6 +50,41 @@ pub fn colony_practice(world: &World) -> KnowledgeMask {
         .fold(KnowledgeMask::ZERO, |m, (_, k)| m | k.practice())
 }
 
+/// Trade commands have no actor. Credit the nearest adult resident who holds the lore.
+pub(crate) fn record_barter(world: &World, res: &SimResources, caravan: u32) {
+    use sim_core::colony::knowledge::{gates, Lore};
+    use sim_core::components::{Agent, Child, Position};
+
+    let Some(caravan) = res
+        .colony
+        .neighbours
+        .caravans
+        .iter()
+        .find(|c| c.id == caravan)
+    else {
+        return;
+    };
+    let spot = caravan.spot.unwrap_or(caravan.pos);
+    let lore = gates().lore(Lore::Barter);
+    let actor = world
+        .query::<(&Agent, &Position, &Knowledge, Option<&Child>)>()
+        .iter()
+        .filter(|(_, (_, _, knowledge, child))| {
+            child.is_none()
+                && knowledge
+                    .entries()
+                    .iter()
+                    .any(|entry| lore & bit(entry.id()) != 0)
+        })
+        .min_by_key(|(_, (agent, pos, _, _))| (chebyshev((pos.x, pos.y), spot), agent.id))
+        .map(|(entity, _)| entity);
+    if let Some(actor) = actor {
+        if let Ok(mut knowledge) = world.get::<&mut Knowledge>(actor) {
+            knowledge.reinforce_work(lore, res.current_tick);
+        }
+    }
+}
+
 /// Items of `kind` the colony holds anywhere (created + traded in − consumed − traded out).
 pub fn held(res: &SimResources, kind: ItemKind) -> u64 {
     let l = &res.colony.item_ledger;

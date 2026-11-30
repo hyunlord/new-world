@@ -1,0 +1,11 @@
+(
+    physical_half_life_ticks: 233280,
+    cognitive_half_life_ticks: 139680,
+    observed_half_life_divisor: 2,
+    entry_margin_permille: 100,
+    use_gain_permille_of_gap: 30,
+    rusty_threshold_permille: 600,
+    rusty_speed_permille: 700,
+    rusty_quality_tiers: 1,
+    rusty_gain_multiplier: 3,
+)

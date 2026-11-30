@@ -34,7 +34,7 @@ pub(in crate::runtime::jobs) fn step(
         && mask != 0
         && !world
             .get::<&sim_core::colony::knowledge::Knowledge>(entity)
-            .is_ok_and(|k| k.practice() & mask != 0)
+            .is_ok_and(|k| k.work_mask() & mask != 0)
     {
         cancel(world, res, entity, CancelReason::TargetGone);
         return;
@@ -92,7 +92,9 @@ pub(in crate::runtime::jobs) fn step(
             JobKind::TendField { .. } => def.tend_ticks,
             _ => def.harvest_ticks,
         };
-        job.stage = JobStage::Working { ticks_left: ticks };
+        job.stage = JobStage::Working {
+            ticks_left: crate::runtime::knowledge::work_ticks(world, res, entity, mask, ticks),
+        };
         if let Ok(mut state) = world.get::<&mut AgentState>(entity) {
             *state = AgentState::Consuming {
                 target: TargetKind::Job,

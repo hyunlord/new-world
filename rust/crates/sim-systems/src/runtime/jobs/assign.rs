@@ -1579,7 +1579,7 @@ impl RuntimeSystem for JobAssignSystem {
                         .unwrap_or(WorkPriorities::defaults(elder.is_some()));
                     let skills = skills.copied().unwrap_or_default();
                     let practice = if gating {
-                        knowledge.map_or(KnowledgeMask::ZERO, |k| k.practice())
+                        knowledge.map_or(KnowledgeMask::ZERO, |k| k.work_mask())
                     } else {
                         KnowledgeMask::MAX
                     };

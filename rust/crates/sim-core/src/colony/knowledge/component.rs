@@ -1,11 +1,15 @@
 //! Personal knowledge entries and full-width cached practitioner bits.
-use super::{bit, day_of, defs, KnowledgeDefs, KnowledgeId, KnowledgeMask, Source};
+use super::{
+    bit, day_of, defs, DecayAnchor, KnowledgeDefs, KnowledgeId, KnowledgeMask, Source, DAY_TICKS,
+};
+use crate::rules::KnowledgeRule;
 use serde::{Deserialize, Serialize};
 
 /// One thing a person knows (goal 3.2). Historical fields remain in order; an
 /// appended high-id byte permits the expanded authored map. The last
-/// use is kept as a day index, which is all forgetting and the aggregate read;
-/// the node id and the source share a byte; the part gained by observation is
+/// day is retained for the practice window. The tick and proficiency anchor
+/// is stored in the format 29 save tail. The node id and source share a byte;
+/// the part gained by observation is
 /// kept in 5 ‰ steps, the size of one observation gain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnowledgeEntry {
@@ -20,6 +24,8 @@ pub struct KnowledgeEntry {
     /// High node-id bits, additive to the historical packed tag.
     #[serde(default)]
     high_id: u8,
+    #[serde(skip)]
+    anchor: Option<DecayAnchor>,
 }
 
 impl KnowledgeEntry {
@@ -31,7 +37,43 @@ impl KnowledgeEntry {
             tag: (id & 31) | (source.code() << 5),
             observed5: 0,
             high_id: id >> 5,
+            anchor: Some(DecayAnchor {
+                tick: day as u64 * DAY_TICKS,
+                proficiency,
+            }),
         }
+    }
+
+    /// A newly acquired entry at a simulation tick.
+    pub fn new_at(id: KnowledgeId, source: Source, proficiency: u16, tick: u64) -> Self {
+        let mut entry = Self::new(id, source, proficiency, day_of(tick));
+        entry.stamp(tick);
+        entry
+    }
+
+    /// Last use in ticks, falling back to the old day stamp for a legacy entry.
+    pub fn anchor(&self) -> DecayAnchor {
+        self.anchor.unwrap_or(DecayAnchor {
+            tick: u64::from(self.last_used) * DAY_TICKS,
+            proficiency: self.proficiency,
+        })
+    }
+
+    fn stamp(&mut self, tick: u64) {
+        self.last_used = day_of(tick);
+        self.anchor = Some(DecayAnchor {
+            tick,
+            proficiency: self.proficiency,
+        });
+    }
+
+    /// Evaluate proficiency from the last use or gain.
+    pub fn retained_at(&self, tick: u64, rule: &KnowledgeRule) -> u16 {
+        let retention = defs()
+            .get(self.id())
+            .map_or(super::Retention::Physical, |n| n.retention);
+        self.anchor()
+            .at(tick, rule.floor_of(self.source()), retention, self.source())
     }
 
     /// The node.
@@ -168,15 +210,31 @@ impl Knowledge {
                 let e = &mut self.entries[i];
                 e.proficiency = p;
                 e.set_source(source);
-                e.last_used = day_of(tick);
+                e.stamp(tick);
             }
             Err(i) => {
                 let mut v = std::mem::take(&mut self.entries).into_vec();
-                v.insert(i, KnowledgeEntry::new(id, source, p, day_of(tick)));
+                v.insert(i, KnowledgeEntry::new_at(id, source, p, tick));
                 self.entries = v.into_boxed_slice();
             }
         }
         self.refresh();
+    }
+
+    /// Apply the entry margin the first time a learning grant reaches the full threshold.
+    pub fn acquisition_proficiency(
+        &self,
+        id: KnowledgeId,
+        proficiency: u16,
+        source: Source,
+    ) -> u16 {
+        let threshold = defs().threshold(id);
+        if source == Source::Observed || self.practises(id) || proficiency < threshold {
+            return proficiency;
+        }
+        let gap = u32::from(1000u16.saturating_sub(threshold));
+        let margin = gap * u32::from(KnowledgeRule::retention().entry_margin_permille) / 1000;
+        proficiency.max(threshold.saturating_add(margin as u16))
     }
 
     /// Raise node `id` to at least `proficiency` from `source` (a lower or equal
@@ -208,20 +266,10 @@ impl Knowledge {
         self.set(id, p.saturating_add(delta).min(1000), s, tick);
     }
 
-    /// A completed gated job (goal 3.2): every node of `mask` the person holds
-    /// gains `gain` ‰ and is stamped used at `tick`.
-    pub fn use_mask(&mut self, mask: KnowledgeMask, gain: u16, tick: u64) {
-        for e in self.entries.iter_mut().filter(|e| mask & bit(e.id()) != 0) {
-            e.proficiency = e.proficiency.saturating_add(gain).min(1000);
-            e.last_used = day_of(tick);
-        }
-        self.refresh();
-    }
-
     /// Stamp node `id` used at `tick` without a gain.
     pub fn touch(&mut self, id: KnowledgeId, tick: u64) {
         if let Ok(i) = self.entries.binary_search_by_key(&id, |e| e.id()) {
-            self.entries[i].last_used = day_of(tick);
+            self.entries[i].stamp(tick);
         }
     }
 
@@ -242,37 +290,58 @@ impl Knowledge {
         true
     }
 
-    /// Apply forgetting (goal 3.3): every entry unused for more than
-    /// `unused_days` whole days before `tick`'s day loses `rate(source)` ‰,
-    /// never below `floor(source)`; an entry at 0 is removed. Returns whether
-    /// anything changed.
-    pub fn decay(
-        &mut self,
-        tick: u64,
-        unused_days: u64,
-        rate: impl Fn(Source) -> u16,
-        floor: impl Fn(Source) -> u16,
-    ) -> bool {
+    /// The nodes this person can work, including rusty knowledge.
+    pub fn work_mask(&self) -> KnowledgeMask {
+        let rule = KnowledgeRule::retention();
+        self.entries
+            .iter()
+            .filter(|e| e.proficiency >= rule.rusty_threshold(defs().threshold(e.id())))
+            .fold(KnowledgeMask::ZERO, |mask, e| mask | bit(e.id()))
+    }
+
+    /// Stamp completed work and apply the proportional gain.
+    pub fn reinforce_work(&mut self, mask: KnowledgeMask, tick: u64) {
+        let rule = KnowledgeRule::retention();
+        for entry in self.entries.iter_mut().filter(|e| mask & bit(e.id()) != 0) {
+            let gain = rule.use_gain(entry.proficiency, defs().threshold(entry.id()));
+            entry.proficiency = entry.proficiency.saturating_add(gain).min(1000);
+            entry.stamp(tick);
+        }
+        self.refresh();
+    }
+
+    /// Restore an anchor read from the current format's save tail.
+    pub fn restore_anchor(&mut self, id: KnowledgeId, anchor: DecayAnchor) -> bool {
+        let Ok(index) = self.entries.binary_search_by_key(&id, |e| e.id()) else {
+            return false;
+        };
+        self.entries[index].anchor = Some(anchor);
+        true
+    }
+
+    /// Rebase legacy current proficiency at load time because the old anchor is unavailable.
+    pub fn migrate_anchors(&mut self, tick: u64) {
+        for entry in &mut self.entries {
+            entry.anchor = Some(DecayAnchor {
+                tick,
+                proficiency: entry.proficiency,
+            });
+        }
+    }
+
+    /// Apply exponential retention at the existing decay cadence.
+    pub fn retain_at(&mut self, tick: u64, rule: &KnowledgeRule) -> bool {
         let mut changed = false;
-        for e in &mut self.entries {
-            if u64::from(day_of(tick).saturating_sub(e.last_used)) <= unused_days {
-                continue;
-            }
-            let low = floor(e.source());
-            let next = e
-                .proficiency
-                .saturating_sub(rate(e.source()))
-                .max(low.min(e.proficiency));
-            if next != e.proficiency {
-                e.proficiency = next;
-                changed = true;
-            }
+        for entry in &mut self.entries {
+            let next = entry.retained_at(tick, rule);
+            changed |= next != entry.proficiency;
+            entry.proficiency = next;
         }
         if changed {
             if self.entries.iter().any(|e| e.proficiency == 0) {
-                let mut v = std::mem::take(&mut self.entries).into_vec();
-                v.retain(|e| e.proficiency > 0);
-                self.entries = v.into_boxed_slice();
+                let mut entries = std::mem::take(&mut self.entries).into_vec();
+                entries.retain(|e| e.proficiency > 0);
+                self.entries = entries.into_boxed_slice();
             }
             self.refresh();
         }

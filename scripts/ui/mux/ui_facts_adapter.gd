@@ -125,12 +125,11 @@ static func adapt(raw: Dictionary) -> Dictionary:
 	for i: int in tech["ids"].size():
 		var row: Dictionary = _row(tech["ids"][i], camp.x, camp.y)
 		row["practitioners"] = tech["practitioners"][i]
-		# D-CONTENT1-20: the card also warns when one or two people still hold a technique nobody has used lately.
 		var holders_col: PackedInt64Array = tech.get("holders", PackedInt64Array())
+		var statuses: PackedInt64Array = tech.get("statuses", PackedInt64Array())
 		var held: int = int(holders_col[i]) if i < holders_col.size() else int(tech["practitioners"][i])
-		var practising: int = int(tech["practitioners"][i])
 		row["holders"] = held
-		row["risk_card"] = 1 if practising == 1 or (practising == 0 and held >= 1 and held <= 2) else 0
+		row["risk_card"] = 1 if held == 0 and i < statuses.size() and int(statuses[i]) == 1 else 0
 		out["techniques"].append(row)
 	var animals: Dictionary = raw["animals"]
 	for i: int in animals["ids"].size():

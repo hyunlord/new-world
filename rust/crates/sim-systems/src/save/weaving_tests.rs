@@ -170,8 +170,8 @@ fn processing_save_rejects_unauthored_output_duration_and_overcapacity() {
         }
         // Corrupt the explicit tail independently of the guarded writer.
         let mut envelope: Envelope = decode(&valid_bytes[12..]).unwrap();
-        let mut body: BodyV28 = decode(&envelope.payload).unwrap();
-        body.legacy.legacy.processing = engine.resources.processing.clone();
+        let mut body: BodyV29 = decode(&envelope.payload).unwrap();
+        body.legacy.legacy.legacy.processing = engine.resources.processing.clone();
         envelope.payload = encode(&body).unwrap();
         let mut corrupt = valid_bytes[..12].to_vec();
         corrupt.extend(encode(&envelope).unwrap());

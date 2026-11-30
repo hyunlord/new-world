@@ -259,9 +259,8 @@ fn successful_porridge_credits_only_actual_auxiliary_practitioners() {
             &mut world, &mut res, 7, person, &job
         ));
         let after = crate::runtime::knowledge::knowledge_of(&world, person);
-        let gain = crate::runtime::knowledge::rule(&res)
-            .expect("knowledge")
-            .use_gain;
+        let gain =
+            sim_core::rules::KnowledgeRule::retention().use_gain(600, defs().threshold(cooking));
         assert_eq!(
             after.proficiency(cooking),
             600 + gain,

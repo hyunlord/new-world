@@ -11,7 +11,7 @@ pub enum TechStatus {
     /// No one has ever held it.
     #[default]
     Unknown,
-    /// Exactly one person holds it (the warning "⚠ 문: Fox만 앎").
+    /// Only one full holder remains, or all remaining holders are rusty.
     AtRisk,
     /// Two or more hold it, fewer than three practise it.
     Known,
@@ -58,6 +58,13 @@ pub struct TechState {
     pub last_change_tick: u64,
     /// Up to five practitioners (holders when none practise), by `AgentId`.
     pub names: Vec<AgentId>,
+}
+
+impl TechState {
+    /// The node still has a work-eligible holder but no full holder.
+    pub fn is_rusty(&self) -> bool {
+        self.holders == 0 && self.status == TechStatus::AtRisk
+    }
 }
 
 /// The settlement's technology (goal 3.4; `ColonyState::tech`): one state per

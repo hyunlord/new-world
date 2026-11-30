@@ -59,6 +59,7 @@ fn spine_save_roundtrip_keeps_high_ids_era_vector_and_practice_counts() {
         .expect("bundled catalog");
     let mut engine = sim_engine::SimEngine::new(4, 4, sim_core::MaterialRegistry::new());
     let mut knowledge = Knowledge::default();
+    engine.resources.current_tick = 100;
     knowledge.set(42, 777, Source::Discovered, 100);
     let mut skills = Skills::default();
     skills.complete(JobKind::Build { site: (1, 2) });

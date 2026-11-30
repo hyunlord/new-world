@@ -54,6 +54,7 @@ mod legacy_weaving_v16;
 #[cfg(test)]
 mod mind_tests;
 mod mind_validation;
+mod retention;
 mod weaving_validation;
 pub mod world;
 
@@ -108,7 +109,8 @@ pub const MAGIC: [u8; 8] = *b"WORLDSIM";
 /// 27 = CONTENT1 tail: crafts parked as work in progress (`ProcessingState::wip`) and the camp sleeping
 ///      spots (`ColonyState::sleep_spots`) and what each person made lately (`ColonyState::made_by`).
 /// 28 = individual discovery evidence, processed keys and knowledge generations.
-pub const FORMAT_VERSION: u32 = 28;
+/// 29 = last-use tick and proficiency anchors for exponential retention.
+pub const FORMAT_VERSION: u32 = 29;
 mod cultivation_catalog;
 mod cultivation_validation;
 mod legacy_cultivation_v15;
@@ -332,6 +334,13 @@ struct BodyV28 {
     practice_evidence: sim_core::colony::practice::PracticeEvidence,
 }
 
+#[cfg_attr(test, derive(Serialize))]
+#[derive(Deserialize)]
+struct BodyV29 {
+    legacy: BodyV28,
+    retention: retention::Anchors,
+}
+
 /// Exact format12 body, before independently persisted food state.
 #[derive(Serialize, Deserialize)]
 struct LegacyBodyV12 {
@@ -423,6 +432,7 @@ fn save_as(engine: &mut SimEngine, version: u32) -> Result<Vec<u8>, SaveError> {
     growth::validate(&engine.resources).map_err(SaveError::Encode)?;
     let growth = growth::GrowthState::capture(&engine.resources);
     let neighbour_upper = knowledge_upper::capture(&engine.resources).map_err(SaveError::Encode)?;
+    let anchors = retention::capture(&engine.world);
     let world = world::capture(&engine.world).map_err(SaveError::World)?;
     let systems = engine.system_states().map_err(SaveError::Systems)?;
     let body = BodyRef {
@@ -467,12 +477,18 @@ fn save_as(engine: &mut SimEngine, version: u32) -> Result<Vec<u8>, SaveError> {
         payload
             .extend(encode(&engine.resources.colony.practice_evidence).map_err(SaveError::Encode)?);
     }
+    if version >= 29 {
+        payload.extend(encode(&anchors).map_err(SaveError::Encode)?);
+    }
     let envelope = Envelope {
         revision: catalog.revision().to_owned(),
         payload,
     };
     out.extend_from_slice(&encode(&envelope).map_err(SaveError::Encode)?);
-    engine.world = world::build(&world).map_err(SaveError::World)?;
+    let rebuilt = world::build(&world).map_err(SaveError::World)?;
+    let anchor_boundary = command_boundary.max(engine.resources.current_tick);
+    retention::restore(&rebuilt, anchor_boundary, Some(anchors)).map_err(SaveError::Encode)?;
+    engine.world = rebuilt;
     Ok(out)
 }
 
@@ -526,6 +542,7 @@ pub fn load_with(
             .map_err(|error| SaveError::Decode(error.to_string()))?;
     }
     let mut growth = growth::GrowthState::default();
+    let mut retention_anchors = None;
     let mut workshop_last_used = std::collections::BTreeMap::new();
     let mut reputation = sim_core::colony::reputation::ReputationState::default();
     let mut housing = sim_core::colony::household::HousingState::default();
@@ -640,6 +657,8 @@ pub fn load_with(
                 legacy_knowledge_v19::accepts_catalog(&envelope.revision, catalog)?
             } else {
                 envelope.revision == catalog.revision()
+                    || (source_version < 29
+                        && catalog.legacy_retention_revision() == Some(envelope.revision.as_str()))
                     || (legacy_food && food_catalog::accepts(&envelope.revision, catalog)?)
                     || ((legacy_v13 || legacy_v14 || legacy_v15)
                         && cultivation_catalog::accepts(&envelope.revision, catalog)?)
@@ -761,7 +780,14 @@ pub fn load_with(
                     // Preserve the historical aggregates. They cannot reconstruct individual events.
                     decode(&envelope.payload).map_err(SaveError::Decode)?
                 } else {
-                    let current: BodyV28 = decode(&envelope.payload).map_err(SaveError::Decode)?;
+                    let current: BodyV28 = if source_version == 28 {
+                        decode(&envelope.payload).map_err(SaveError::Decode)?
+                    } else {
+                        let current: BodyV29 =
+                            decode(&envelope.payload).map_err(SaveError::Decode)?;
+                        retention_anchors = Some(current.retention);
+                        current.legacy
+                    };
                     practice_evidence = current.practice_evidence;
                     current.legacy
                 };
@@ -855,6 +881,8 @@ pub fn load_with(
             .map_err(SaveError::World)?;
     }
     let mut world = world::build(&body.world).map_err(SaveError::World)?;
+    let anchor_boundary = body.current_tick.max(resources.current_tick);
+    retention::restore(&world, anchor_boundary, retention_anchors).map_err(SaveError::Decode)?;
     if legacy_food && resources.rules.colony.is_some() {
         crate::runtime::food::migration::migrate_legacy(&mut world, &mut resources)
             .map_err(SaveError::Decode)?;
@@ -1096,6 +1124,7 @@ fn read_header(bytes: &[u8]) -> Result<&[u8], SaveError> {
         && found != 25
         && found != 26
         && found != 27
+        && found != 28
     {
         return Err(SaveError::Version {
             found,
@@ -1276,5 +1305,47 @@ fn format27_keeps_work_totals_without_inventing_discovery_events() {
     assert_eq!(
         save(&mut load_with(&bytes, |_| {}).expect("reload upgraded save")).expect("resave"),
         bytes
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn format28_rebases_current_proficiency_and_format29_preserves_the_tick_anchor() {
+    use sim_core::colony::knowledge::{id, Knowledge, Source};
+    use sim_core::components::Agent;
+
+    sim_core::colony::content::bootstrap(sim_core::colony::content::BootSelection::Bundled)
+        .expect("bundle");
+    let mut engine = SimEngine::new(4, 4, sim_core::MaterialRegistry::new());
+    let node = id("hafting").expect("hafting");
+    let mut knowledge = Knowledge::default();
+    knowledge.set(node, 403, Source::Seeded, 0);
+    engine.world.spawn((Agent { id: 1 }, knowledge));
+    for _ in 0..80 {
+        engine.tick();
+    }
+    let legacy = save_as(&mut engine, 28).expect("format 28");
+    let mut envelope: Envelope = decode(&legacy[12..]).expect("envelope");
+    let catalog = sim_core::colony::content::installed().expect("catalog");
+    envelope.revision = catalog
+        .legacy_retention_revision()
+        .expect("legacy revision")
+        .to_owned();
+    let mut bytes = legacy[..12].to_vec();
+    bytes.extend(encode(&envelope).expect("legacy envelope"));
+
+    let mut restored = load_with(&bytes, |_| {}).expect("format 28 loads");
+    let tick = restored.current_tick();
+    let anchor = |engine: &SimEngine| {
+        let mut query = engine.world.query::<&Knowledge>();
+        let (_, k) = query.iter().next().expect("restored knowledge");
+        k.get(node).expect("restored node").anchor()
+    };
+    assert_eq!(anchor(&restored).tick, tick);
+    assert_eq!(anchor(&restored).proficiency, 403);
+    let current = save(&mut restored).expect("format 29");
+    assert_eq!(
+        anchor(&load_with(&current, |_| {}).expect("format 29 loads")),
+        anchor(&restored)
     );
 }

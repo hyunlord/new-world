@@ -96,33 +96,18 @@ fn entries_stay_sorted_and_the_bitset_follows_the_thresholds() {
     assert!(k.raise_to(knap, 350, Source::Oral, 7));
     assert!(!k.raise_to(knap, 300, Source::Oral, 8), "never lowers");
     assert!(k.practises(knap));
-    // Days: tick 100 is day 0; tick 1,440 × d is day d.
-    let day = |d: u64| d * DAY_TICKS;
-    k.use_mask(bit(knap), 2, day(10));
-    assert_eq!(
-        (k.proficiency(knap), k.get(knap).map(|e| e.last_used)),
-        (352, Some(10))
-    );
-    // Forgetting: unused > 3 days, oral 2 ‰ a step to 0, seeded 1 ‰ to 100.
-    let rate = |s: Source| if s == Source::Oral { 2 } else { 1 };
-    let floor = |s: Source| if s == Source::Seeded { 100 } else { 0 };
-    // On day 13 only the doorway (last used on day 0) fades; knapping was used on day 10.
-    assert!(k.decay(day(13), 3, rate, floor));
-    assert_eq!((k.proficiency(knap), k.proficiency(door)), (352, 199));
-    assert!(!k.practises(door), "199 is below the doorway's 200");
-    assert!(k.decay(day(14), 3, rate, floor));
-    assert_eq!((k.proficiency(knap), k.proficiency(door)), (350, 198));
-    for t in 0..400 {
-        k.decay(day(20) + t, 3, rate, floor);
-    }
+    let rule = crate::rules::KnowledgeRule::M4;
+    k.reinforce_work(bit(knap), 41);
+    assert_eq!(k.proficiency(knap), 370);
+    assert_eq!(k.get(knap).map(|e| e.anchor().tick), Some(41));
+    assert!(k.retain_at(41 + 162 * DAY_TICKS, &rule));
+    assert_eq!((k.proficiency(knap), k.proficiency(door)), (185, 150));
+    assert!(!k.practises(door));
+    assert_ne!(k.work_mask() & bit(door), 0);
+    assert!(k.retain_at(41 + 162 * DAY_TICKS * 11, &rule));
     assert_eq!(k.get(knap), None, "an oral entry at 0 is removed");
-    assert_eq!(
-        k.proficiency(door),
-        100,
-        "a seeded entry stops at its floor"
-    );
-    assert_eq!(k.entries().len(), k.entries().iter().count());
-    assert_eq!(std::mem::size_of::<KnowledgeEntry>(), 8);
+    assert_eq!(k.proficiency(door), 100, "the seeded floor");
+    assert_eq!(k.entries().len(), 1);
     // A boxed-slice fat pointer (16 bytes) plus the C2 256-bit mask (32 bytes).
     assert_eq!(std::mem::size_of::<Knowledge>(), 48);
     // Observation stops at its cap.
@@ -146,7 +131,8 @@ fn a_load_rebuilds_the_bitset_from_the_entries() {
     // A save whose bitset disagrees with its entries (a threshold changed since).
     let tampered = text.replace(&format!("practice:{}", k.practice()), "practice:0");
     assert_ne!(tampered, text, "the bitset is in the saved form");
-    let loaded: Knowledge = ron::from_str(&tampered).expect("load");
+    let mut loaded: Knowledge = ron::from_str(&tampered).expect("load");
+    loaded.migrate_anchors(0);
     assert_eq!(loaded.practice(), bit(knap));
     assert_eq!(loaded, k);
 }
@@ -175,13 +161,15 @@ fn a_load_rebuilds_high_practitioner_bits_without_aliasing_low_nodes() {
         [low, high, highest_authored]
     );
     let text = ron::to_string(&k).expect("save full-width knowledge");
-    let loaded: Knowledge = ron::from_str(&text).expect("load full-width knowledge");
+    let mut loaded: Knowledge = ron::from_str(&text).expect("load full-width knowledge");
+    loaded.migrate_anchors(0);
     assert_eq!(loaded, k);
     // Corrupt both saved words. Entries, not either cached word, determine the result.
     let saved_mask = format!("practice:({},{})", expected.words()[0], expected.words()[1]);
     let tampered = text.replace(&saved_mask, "practice:(0,0)");
     assert_ne!(tampered, text, "both mask words were present in RON");
-    let rebuilt: Knowledge = ron::from_str(&tampered).expect("rebuild full-width knowledge");
+    let mut rebuilt: Knowledge = ron::from_str(&tampered).expect("rebuild full-width knowledge");
+    rebuilt.migrate_anchors(0);
     assert_eq!(rebuilt.practice(), expected);
     assert_eq!(rebuilt, k);
     assert!(

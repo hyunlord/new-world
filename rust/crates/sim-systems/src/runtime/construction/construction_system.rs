@@ -152,7 +152,7 @@ impl RuntimeSystem for ConstructionSystem {
         //     agent never transitions out). No duplicate completion chain
         //     is emitted for the already-complete site.
         let mut absent_resets: Vec<Entity> = Vec::new();
-        let mut progress_ops: Vec<Entity> = Vec::new();
+        let mut progress_ops = Vec::new();
         // The reset below assumes the colony plans no shelters (review round 2, L-b).
         let colony =
             resources.rules.colony.is_some() && resources.rules.society.shelter_planning.is_none();
@@ -195,7 +195,7 @@ impl RuntimeSystem for ConstructionSystem {
                 }
                 match sites_by_pos.get(&key).copied() {
                     None => absent_resets.push(agent_entity),
-                    Some(site_entity) => progress_ops.push(site_entity),
+                    Some(site_entity) => progress_ops.push((site_entity, agent_entity)),
                 }
             }
         }
@@ -216,7 +216,15 @@ impl RuntimeSystem for ConstructionSystem {
         //     is recorded at most once per site — subsequent advances on a
         //     saturated site return `false` and contribute no extra chain.
         let mut completed: HashMap<Entity, (BuildingBlueprint, (u32, u32))> = HashMap::new();
-        for site_entity in progress_ops {
+        for (site_entity, agent_entity) in progress_ops {
+            let mask = world
+                .get::<&ColonySite>(site_entity)
+                .map_or(sim_core::colony::knowledge::KnowledgeMask::ZERO, |site| {
+                    sim_core::colony::knowledge::gates().build(site.kind)
+                });
+            if !crate::runtime::knowledge::work_this_tick(world, resources, agent_entity, mask) {
+                continue;
+            }
             // Scope the mutable borrow tightly so the loop can re-enter
             // hecs queries below.
             let edge: Option<(BuildingBlueprint, (u32, u32))> = {
@@ -235,6 +243,7 @@ impl RuntimeSystem for ConstructionSystem {
                 }
             };
             if let Some((blueprint, position)) = edge {
+                crate::runtime::knowledge::used(world, resources, agent_entity, mask);
                 // First completion edge wins. Later agents observe the
                 // saturated site (advance returns false) and are silently
                 // absorbed into the same tick — no duplicate chain.

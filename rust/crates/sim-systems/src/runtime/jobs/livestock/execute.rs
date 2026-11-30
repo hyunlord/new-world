@@ -92,6 +92,23 @@ pub fn step(
         super::super::execute::walk_job(world, res, owner, entity, &mut job, pos, goal);
         return;
     }
+    let work_gate = match job.kind {
+        JobKind::Capture { animal, .. } => res
+            .colony
+            .wildlife
+            .animals
+            .get(&animal)
+            .and_then(|a| a.kind.definition().tameable.as_ref())
+            .and_then(|policy| knowledge_mask(&policy.capture_knowledge)),
+        JobKind::Milk { animal, .. } => res
+            .livestock
+            .animals
+            .get(&animal)
+            .and_then(|a| a.species.definition().tameable.as_ref())
+            .and_then(|policy| recurring_product(policy, job.item))
+            .and_then(|(product, _)| knowledge_mask(&product.requires_knowledge)),
+        _ => None,
+    };
     match job.stage {
         JobStage::ToSource => {
             let duration = match job.kind {
@@ -120,6 +137,9 @@ pub fn step(
                 super::super::cancel::cancel(world, res, entity, CancelReason::TargetGone);
                 return;
             };
+            let ticks = work_gate.map_or(ticks, |gate| {
+                crate::runtime::knowledge::work_ticks(world, res, entity, gate, ticks)
+            });
             job.stage = JobStage::Working { ticks_left: ticks };
             let _ = world.remove_one::<SeekTarget>(entity);
             if let Ok(mut state) = world.get::<&mut AgentState>(entity) {

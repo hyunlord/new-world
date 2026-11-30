@@ -14,7 +14,7 @@ pub struct Gates {
     designation: Vec<KnowledgeMask>,
     apprenticeship: KnowledgeMask,
     oral: KnowledgeMask,
-    lore: [KnowledgeMask; 3],
+    lore: [KnowledgeMask; 4],
 }
 
 impl fmt::Debug for Gates {

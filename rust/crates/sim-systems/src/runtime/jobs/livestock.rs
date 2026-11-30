@@ -332,7 +332,7 @@ pub fn start(world: &mut World, res: &mut SimResources, entity: Entity, offer: O
     let practice = world
         .get::<&Knowledge>(entity)
         .map_or(sim_core::colony::knowledge::KnowledgeMask::ZERO, |k| {
-            k.practice()
+            k.work_mask()
         });
     let region = res.nav.region_of(pos);
     let current = match offer {

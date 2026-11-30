@@ -1,4 +1,4 @@
-//! KnowledgeDecaySystem: what goes unused for six days fades a little every hour; everyday lore is used by living.
+//! KnowledgeDecaySystem: unused proficiency above its source floor decays exponentially; everyday lore is used by living.
 //!
 //! Priority: 162 (`KNOWLEDGE_DECAY_PRIORITY`). Interval: 60 ticks (fixed; `KnowledgeRule::decay_interval` must match — a test checks). Gate: `ColonyRule::knowledge`.
 //! Reads: `Agent`, `AgentState`, `Knowledge`; `rules` (knowledge, calendar), `current_tick`
@@ -8,8 +8,8 @@
 //! M4 goal 3.3 (ADR 0025). In `AgentId` order: a person seen foraging or
 //! eating (`Seeking`/`Consuming` food) uses the forage lore, one seen
 //! drinking the water lore (sampled at each step: daily life, no job is
-//! gated by them). Then every entry unused for more than `unused_days`
-//! loses `decay[source]` ‰, never below `floor[source]`; an entry at 0 is
+//! gated by them). Then every entry decays from its last-use anchor,
+//! never below its source floor. An entry at 0 is
 //! removed. A practitioner bit lost here is counted in
 //! `ColonyTallies::forgotten` (and `forgotten_seeded` for seeded entries).
 use hecs::World;
@@ -45,7 +45,6 @@ impl RuntimeSystem for KnowledgeDecaySystem {
             return;
         };
         let tick = resources.current_tick;
-        let unused = rule.unused_days;
         let g = gates();
         let (forage, water) = (g.lore(Lore::Forage), g.lore(Lore::Water));
         let mut forgotten = 0u64;
@@ -66,8 +65,8 @@ impl RuntimeSystem for KnowledgeDecaySystem {
                 Some(TargetKind::Water) => water,
                 _ => KnowledgeMask::ZERO,
             };
-            for id in ids_of(lore) {
-                k.touch(id, tick);
+            if lore != 0 {
+                k.reinforce_work(lore, tick);
             }
             let held = k.practice();
             let seeded: KnowledgeMask = k
@@ -75,7 +74,7 @@ impl RuntimeSystem for KnowledgeDecaySystem {
                 .iter()
                 .filter(|e| e.source() == Source::Seeded)
                 .fold(KnowledgeMask::ZERO, |m, e| m | bit(e.id()));
-            if k.decay(tick, unused, |s| rule.decay_of(s), |s| rule.floor_of(s)) {
+            if k.retain_at(tick, &rule) {
                 let lost = held & !k.practice();
                 for node in ids_of(lost) {
                     resources.colony.practice_evidence.forget(person, node);

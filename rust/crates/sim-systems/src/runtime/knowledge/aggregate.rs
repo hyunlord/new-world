@@ -7,13 +7,12 @@
 //!
 //! M4 goal 3.4 (ADR 0026). Per node: **holders** are living people at or
 //! above its threshold; **practitioners** the adult holders who used it (or
-//! gained it) within `practice_days`. State: no holder → `Lost` if it was ever
-//! held, else `Unknown`; one holder → `AtRisk`; else `Stable` with at least
-//! `stable_at` practitioners, `Known` below (M4 DECISIONS D7: the at-risk state
-//! means one holder, so the HUD names one person). Moving into `AtRisk` from
-//! any other state (CONTENT1: also a lone discoverer, from `Unknown` or `Lost`) logs `KnowledgeAtRisk`; moving into `Lost` logs
-//! `KnowledgeLost` with the last named holder. `names` keeps up to five
-//! practitioners (holders when none practise) by `AgentId`.
+//! gained it) within `practice_days`. A technique with only rusty
+//! holders is `AtRisk` with zero full holders. It is `Lost` once the last
+//! rusty holder is gone. A lone full holder is also `AtRisk`. Otherwise
+//! `Stable` needs `stable_at` practitioners and the rest are `Known`.
+//! `names` records up to five practitioners, full holders, or rusty holders
+//! in that order of preference, each ordered by `AgentId`.
 //!
 //! Each era's progress divides living adult coverage by its authored marker weights.
 //! Empty eras stay at zero; unavailable markers do not add a hidden denominator.
@@ -48,6 +47,7 @@ pub fn compute(
     let window = rule(res).map_or(0, |r| r.practice_days);
     let today = sim_core::colony::knowledge::day_of(tick);
     let stable_at = rule(res).map_or(3, |r| r.stable_at);
+    let retention = sim_core::rules::KnowledgeRule::retention();
     let mut rows: Vec<(AgentId, bool, Knowledge)> = world
         .query::<(&Agent, &Knowledge, Option<&Child>)>()
         .iter()
@@ -67,10 +67,15 @@ pub fn compute(
     let mut totals = vec![0u64; d.eras.eras.len()];
     for node in &d.nodes {
         let mut holders = Vec::new();
+        let mut rusty = Vec::new();
+        let rusty_min = retention.rusty_threshold(node.threshold);
         let mut practitioners = Vec::new();
         let mut held = 0u64;
         for (id, adult, k) in &rows {
             if !k.practises(node.id) {
+                if k.proficiency(node.id) >= rusty_min {
+                    rusty.push(*id);
+                }
                 continue;
             }
             holders.push(*id);
@@ -90,27 +95,32 @@ pub fn compute(
             .cloned()
             .unwrap_or_default();
         let status = match holders.len() {
+            0 if !rusty.is_empty() => TechStatus::AtRisk,
             0 if before.status != TechStatus::Unknown => TechStatus::Lost,
             0 => TechStatus::Unknown,
             1 => TechStatus::AtRisk,
             _ if practitioners.len() >= usize::from(stable_at) => TechStatus::Stable,
             _ => TechStatus::Known,
         };
-        let names: Vec<AgentId> = if practitioners.is_empty() {
+        let names: Vec<AgentId> = if !practitioners.is_empty() {
+            &practitioners
+        } else if !holders.is_empty() {
             &holders
         } else {
-            &practitioners
+            &rusty
         }
         .iter()
         .take(5)
         .copied()
         .collect();
         let changed = status != before.status;
-        // CONTENT1 (D-CONTENT1-16): a single discoverer (Unknown or Lost -> AtRisk) is warned too, so the
-        // player's teaching card appears for it.
-        // The first measurement (the founders' knowledge) only establishes the states.
-        if changed && status == TechStatus::AtRisk && !prev.states.is_empty() {
-            if let Some(holder) = holders.first() {
+        // Chronicle entries record entry into AtRisk and the transition from
+        // one full holder to rusty. The first measurement establishes state.
+        if (changed || (before.holders > 0 && holders.is_empty()))
+            && status == TechStatus::AtRisk
+            && !prev.states.is_empty()
+        {
+            if let Some(holder) = holders.first().or_else(|| rusty.first()) {
                 events.push(
                     ChronicleEntry::new(tick, ChronicleKind::KnowledgeAtRisk)
                         .subject(*holder)
@@ -271,17 +281,26 @@ mod warning_boundary_tests {
             (TechStatus::Known, 2, 0)
         );
         assert!(!events.contains(&ChronicleKind::KnowledgeAtRisk));
-        // D-CONTENT1-20: the card's alert now also fires for 1-2 holders with practitioners 0 (assets/ui/alerts.json
-        // risk_card); at its first show (day 27, decay starts) the stronger holder has (500 - threshold) steps of
-        // one decay interval left: at least 3 days.
-        let rule = sim_core::rules::KnowledgeRule::M4;
-        let threshold = sim_core::colony::knowledge::defs().threshold(adze);
-        let left_ticks = u64::from(500 - threshold) / u64::from(rule.decay_of(Source::Discovered))
-            * rule.decay_interval;
-        assert!(
-            left_ticks >= 3 * DAY_TICKS,
-            "{left_ticks} ticks left at the first card"
+        // An existing technique is rusty without a full holder and becomes
+        // lost only when its final work-eligible holder drops below the band.
+        for (_, held) in world.query::<&mut Knowledge>().iter() {
+            let threshold = sim_core::colony::knowledge::defs().threshold(adze);
+            let rusty = sim_core::rules::KnowledgeRule::retention().rusty_threshold(threshold);
+            held.set(adze, rusty, Source::Discovered, 27 * DAY_TICKS);
+        }
+        let (rusty, events) = state(&world, 27, &two);
+        let s = &rusty.states[usize::from(adze)];
+        assert_eq!(
+            (s.status, s.holders, s.practitioners),
+            (TechStatus::AtRisk, 0, 0)
         );
+        assert!(events.contains(&ChronicleKind::KnowledgeAtRisk));
+        for (_, held) in world.query::<&mut Knowledge>().iter() {
+            held.set(adze, 1, Source::Discovered, 27 * DAY_TICKS);
+        }
+        let (lost, events) = state(&world, 27, &rusty);
+        assert_eq!(lost.states[usize::from(adze)].status, TechStatus::Lost);
+        assert!(events.contains(&ChronicleKind::KnowledgeLost));
         let _ = lone;
     }
 }

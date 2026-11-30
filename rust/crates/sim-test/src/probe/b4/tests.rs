@@ -193,8 +193,7 @@ fn actual_paid_crafts_cross_xp_continue_and_survive_post_finish_decay_and_death(
     while engine.current_tick() < 1440 {
         engine.tick();
     }
-    let mut rule = ColonyRule::m5_5();
-    rule.knowledge.as_mut().expect("knowledge rule").unused_days = 0;
+    let rule = ColonyRule::m5_5();
     engine.resources.rules.colony = Some(rule);
     let gate = knowledge::gates().recipe(RecipeKind::KnapBlade);
     let other = knowledge::defs()

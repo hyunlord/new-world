@@ -137,8 +137,8 @@ fn invalid_saved_policy_is_rejected_before_registration() {
     let mut engine = engine_with_history();
     let bytes = save(&mut engine).expect("valid save");
     let mut envelope: Envelope = decode(read_header(&bytes).expect("header")).expect("envelope");
-    let mut current: BodyV28 = decode(&envelope.payload).expect("body");
-    let body = &mut current.legacy.legacy;
+    let mut current: BodyV29 = decode(&envelope.payload).expect("body");
+    let body = &mut current.legacy.legacy.legacy;
     body.mind.policy_source = Some(SOURCE.replace("hunger", "unknown_fact"));
     envelope.payload = encode(&current).expect("malformed fixture");
     let mut corrupt = MAGIC.to_vec();
@@ -667,8 +667,8 @@ fn accepted_order_can_save_at_next_tick_boundary_without_advancing_clock() {
     let bytes = save(&mut engine).expect("accepted next-boundary order must save immediately");
     assert_eq!(engine.resources.current_tick, last_tick);
     let mut corrupt: Envelope = decode(&bytes[12..]).unwrap();
-    let mut current: BodyV28 = decode(&corrupt.payload).unwrap();
-    let body = &mut current.legacy.legacy;
+    let mut current: BodyV29 = decode(&corrupt.payload).unwrap();
+    let body = &mut current.legacy.legacy.legacy;
     body.resources.colony.command_log.last_mut().unwrap().tick = boundary + 1;
     corrupt.payload = encode(&current).unwrap();
     let mut malformed = bytes[..12].to_vec();

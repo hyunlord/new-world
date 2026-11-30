@@ -198,6 +198,8 @@ pub enum Lore {
     Forage,
     /// Finding water (used while drinking).
     Water,
+    /// Negotiating a completed exchange with a caravan.
+    Barter,
 }
 
 /// What only a node's practitioners may do (goal 3.1 `gates`).
@@ -228,9 +230,21 @@ pub enum Seeding {
     Count(u8),
 }
 
+/// The retention class of an authored technique.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub enum Retention {
+    /// A primarily procedural or manual technique.
+    #[default]
+    Physical,
+    /// A primarily conceptual or observational technique.
+    Cognitive,
+}
+
 /// One node of the knowledge map.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnowledgeDef {
+    /// The retention class used by forgetting.
+    pub retention: Retention,
     /// Its id (index in the file).
     pub id: KnowledgeId,
     /// Stable name (`knowledge.ron` id).

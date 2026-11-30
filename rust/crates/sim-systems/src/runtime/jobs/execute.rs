@@ -355,27 +355,45 @@ fn step(
                 walk(world, res, id, entity, &mut job, pos, source);
                 return;
             }
+            use sim_core::colony::{knowledge::gates, Designation};
+            let work_gate = match job.kind {
+                JobKind::Harvest { plant } => super::harvest::knowledge_mask(res, plant),
+                JobKind::Quarry { .. } => gates().designation(Designation::Quarry),
+                JobKind::Mine { .. } => gates().designation(Designation::Mine),
+                JobKind::DigClay { .. } => gates().designation(Designation::ClayPit),
+                JobKind::Dig { .. } => gates().designation(Designation::Dig),
+                JobKind::Deconstruct { .. } => gates().designation(Designation::Deconstruct),
+                JobKind::Chop { .. } => gates().designation(Designation::Chop),
+                _ => KnowledgeMask::ZERO,
+            };
+            let rusty_ticks = |world: &World, res: &SimResources, ticks| {
+                crate::runtime::knowledge::work_ticks(world, res, entity, work_gate, ticks)
+            };
             match job.kind {
                 JobKind::Chop { .. } => {
                     let ticks = work_ticks(world, rule, entity, rule.chop_ticks, SkillKind::Chop);
                     let ticks =
                         crate::runtime::story::scale_work(world, res, entity, source, ticks);
                     job.amount = ticks.min(u32::from(u16::MAX)) as u16;
-                    job.stage = JobStage::Working { ticks_left: ticks };
+                    job.stage = JobStage::Working {
+                        ticks_left: rusty_ticks(world, res, ticks),
+                    };
                     set_state(world, entity, WORK_JOB);
                 }
                 JobKind::Harvest { plant } => {
                     let practice = if rule.knowledge.is_some() {
                         world
                             .get::<&sim_core::colony::knowledge::Knowledge>(entity)
-                            .map_or(KnowledgeMask::ZERO, |k| k.practice())
+                            .map_or(KnowledgeMask::ZERO, |k| k.work_mask())
                     } else {
                         KnowledgeMask::MAX
                     };
                     let ticks = super::harvest::work_ticks(res, plant, practice);
                     let ticks =
                         crate::runtime::story::scale_work(world, res, entity, source, ticks);
-                    job.stage = JobStage::Working { ticks_left: ticks };
+                    job.stage = JobStage::Working {
+                        ticks_left: rusty_ticks(world, res, ticks),
+                    };
                     set_state(world, entity, WORK_JOB);
                 }
                 JobKind::Quarry { .. } => {
@@ -384,18 +402,14 @@ fn step(
                     let ticks =
                         crate::runtime::story::scale_work(world, res, entity, source, ticks);
                     job.amount = ticks.min(u32::from(u16::MAX)) as u16;
-                    job.stage = JobStage::Working { ticks_left: ticks };
+                    job.stage = JobStage::Working {
+                        ticks_left: rusty_ticks(world, res, ticks),
+                    };
                     set_state(world, entity, WORK_JOB);
                 }
-                JobKind::Build { site } => {
+                JobKind::Build { .. } => {
                     job.stage = JobStage::Working { ticks_left: 0 };
                     set_state(world, entity, if space { WORK_JOB } else { BUILD });
-                    // M4: building a gated blueprint uses its knowledge (stamped as work starts).
-                    let kind = colony_sites(world).get(&site).map(|v| v.site.kind);
-                    if let Some(kind) = kind {
-                        let mask = sim_core::colony::knowledge::gates().build(kind);
-                        crate::runtime::knowledge::used(world, res, entity, mask);
-                    }
                 }
                 JobKind::Mine { .. } => {
                     // C2-b: one ore batch reuses the quarry rule's work time (no new tunable).
@@ -404,7 +418,9 @@ fn step(
                     let ticks =
                         crate::runtime::story::scale_work(world, res, entity, source, ticks);
                     job.amount = ticks.min(u32::from(u16::MAX)) as u16;
-                    job.stage = JobStage::Working { ticks_left: ticks };
+                    job.stage = JobStage::Working {
+                        ticks_left: rusty_ticks(world, res, ticks),
+                    };
                     set_state(world, entity, WORK_JOB);
                 }
                 JobKind::DigClay { .. } => {
@@ -412,7 +428,9 @@ fn step(
                     let ticks =
                         crate::runtime::story::scale_work(world, res, entity, source, ticks);
                     job.amount = ticks.min(u32::from(u16::MAX)) as u16;
-                    job.stage = JobStage::Working { ticks_left: ticks };
+                    job.stage = JobStage::Working {
+                        ticks_left: rusty_ticks(world, res, ticks),
+                    };
                     set_state(world, entity, WORK_JOB);
                 }
                 JobKind::Dig { .. } => {
@@ -421,13 +439,17 @@ fn step(
                     let ticks =
                         crate::runtime::story::scale_work(world, res, entity, source, ticks);
                     job.amount = ticks.min(u32::from(u16::MAX)) as u16;
-                    job.stage = JobStage::Working { ticks_left: ticks };
+                    job.stage = JobStage::Working {
+                        ticks_left: rusty_ticks(world, res, ticks),
+                    };
                     set_state(world, entity, WORK_JOB);
                 }
                 JobKind::Deconstruct { tile } => {
                     let ticks = super::space::built_at(res, tile)
                         .map_or(1, |b| (b.plan(rule).2 / 2).max(1));
-                    job.stage = JobStage::Working { ticks_left: ticks };
+                    job.stage = JobStage::Working {
+                        ticks_left: rusty_ticks(world, res, ticks),
+                    };
                     set_state(world, entity, WORK_JOB);
                 }
                 JobKind::Gather { .. } => {
@@ -507,6 +529,12 @@ fn step(
             if !craft::can_continue(world, res, entity, &job) {
                 return;
             }
+            if let JobKind::Craft { workshop, bill, .. } = job.kind {
+                let mask = craft::work_gate(world, res, entity, workshop, bill);
+                if !crate::runtime::knowledge::work_this_tick(world, res, entity, mask) {
+                    return;
+                }
+            }
             if let JobKind::Build { site } = job.kind {
                 // A builder: ConstructionSystem does the work; it trains Build (M2).
                 if rule.economy.is_some() {
@@ -530,7 +558,9 @@ fn step(
                     let mask = super::harvest::knowledge_mask(res, plant);
                     let practiced = world
                         .get::<&sim_core::colony::knowledge::Knowledge>(entity)
-                        .map_or(KnowledgeMask::ZERO, |knowledge| knowledge.practice() & mask);
+                        .map_or(KnowledgeMask::ZERO, |knowledge| {
+                            knowledge.work_mask() & mask
+                        });
                     let Some(placements) =
                         super::harvest::complete_observed_placements(res, plant, id, job.taken_at)
                     else {
@@ -634,11 +664,20 @@ fn build_space(world: &mut World, res: &mut SimResources, entity: Entity, site: 
     let Some((site_entity, _)) = site_needs(world, site) else {
         return;
     };
+    let mask = world
+        .get::<&sim_core::colony::ColonySite>(site_entity)
+        .map_or(KnowledgeMask::ZERO, |s| {
+            sim_core::colony::knowledge::gates().build(s.kind)
+        });
+    if !crate::runtime::knowledge::work_this_tick(world, res, entity, mask) {
+        return;
+    }
     let done = world
         .get::<&mut sim_core::components::ConstructionSite>(site_entity)
         .map(|mut c| c.advance())
         .unwrap_or(false);
     if done {
+        crate::runtime::knowledge::used(world, res, entity, mask);
         super::space::complete_site(world, res, site_entity);
         finish(world, res, entity);
     }

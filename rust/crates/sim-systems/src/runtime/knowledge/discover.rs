@@ -302,7 +302,11 @@ pub fn practice_draws(
             odds,
         );
         if draw == 0 {
-            k.raise_to(node.id, rule.discovery_gain, Source::Discovered, tick);
+            let source = k
+                .get(node.id)
+                .map_or(Source::Discovered, |entry| entry.source());
+            let entry = k.acquisition_proficiency(node.id, rule.discovery_gain, source);
+            k.raise_to(node.id, entry, Source::Discovered, tick);
             found.push(node.id);
         }
     }
@@ -372,7 +376,11 @@ fn catch_up_draws(world: &mut World, res: &mut SimResources, adults: &[super::Pe
                 draw == 0
             });
             if won {
-                k.raise_to(node.id, rule.discovery_gain, Source::Discovered, tick);
+                let source = k
+                    .get(node.id)
+                    .map_or(Source::Discovered, |entry| entry.source());
+                let entry = k.acquisition_proficiency(node.id, rule.discovery_gain, source);
+                k.raise_to(node.id, entry, Source::Discovered, tick);
                 found.push(node.id);
             }
         }
@@ -573,7 +581,11 @@ impl RuntimeSystem for DiscoverySystem {
                     u64::from(odds),
                 );
                 if draw * 1000 < wins {
-                    k.raise_to(node.id, rule.discovery_gain, Source::Discovered, tick);
+                    let source = k
+                        .get(node.id)
+                        .map_or(Source::Discovered, |entry| entry.source());
+                    let entry = k.acquisition_proficiency(node.id, rule.discovery_gain, source);
+                    k.raise_to(node.id, entry, Source::Discovered, tick);
                     // Without the clue it would have needed both its conditions and the plain draw (review F5).
                     let decided = clue && (draw > 0 || plain & bit(node.id) == 0);
                     found.push((node.id, decided));

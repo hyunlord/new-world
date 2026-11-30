@@ -246,13 +246,13 @@ fn a_non_practitioner_is_never_given_a_gated_job() {
         .find(|b| b.recipe == RecipeKind::HaftAxe)
         .map(|b| b.done);
     assert_eq!(done, Some(3));
-    // Each craft stamped hafting used and added +2 ‰ (600 + 3 × 2).
+    // The three crafts gain 12, 12 and 11 ‰ from the remaining gaps.
     let k = engine
         .world
         .get::<&Knowledge>(b)
         .map(|k| k.proficiency(id("hafting")))
         .ok();
-    assert_eq!(k, Some(606));
+    assert_eq!(k, Some(635));
 }
 
 /// Goal 3.2 and F10 (M4 DECISIONS D22): a gated site is built by its
@@ -369,15 +369,16 @@ fn the_quality_cap_follows_proficiency() {
                 Command::AddBill {
                     workshop: shop,
                     recipe: RecipeKind::KnapBlade,
-                    mode: BillMode::Make(5)
+                    mode: BillMode::Make(1)
                 }
             )
             .accepted
         );
+        // The first blade uses the starting proficiency, before use raises it.
         let used = run_until(&mut engine, 6_000, |e| {
-            e.resources.colony.tallies.crafts_done >= 5
+            e.resources.colony.tallies.crafts_done >= 1
         });
-        assert!(used < 6_000, "5 blades at {p} ‰");
+        assert!(used < 6_000, "first blade at {p} ‰");
         let qualities: Vec<u8> = engine
             .resources
             .colony
@@ -437,7 +438,7 @@ fn agent_id(engine: &SimEngine, e: hecs::Entity) -> u64 {
 /// evening the telling takes when the keyed draw (`STREAM_KNOWLEDGE`, subject =
 /// the listener, tick of the telling, slot 0x1_0100 + the node id) is below 500. The first
 /// evening it takes is computed here from the draws alone; the listener then
-/// holds knapping at 350 ‰ from talk. Seeds 0–7: the outcome matches the draws
+/// holds knapping at 370 ‰ from talk (oral gain 350 raised by the V3 entry margin to threshold + gap/10). Seeds 0–7: the outcome matches the draws
 /// on every seed, and at least 5 of 8 learned by evening 8.
 #[test]
 fn talk_at_the_fire_teaches_knapping_at_350_with_the_keyed_chance() {
@@ -480,7 +481,7 @@ fn talk_at_the_fire_teaches_knapping_at_350_with_the_keyed_chance() {
                 .map(|k| (*k).clone())
                 .unwrap_or_default();
             if k.practises(id("flint_knapping")) {
-                assert_eq!(k.proficiency(id("flint_knapping")), 350, "seed {seed}");
+                assert_eq!(k.proficiency(id("flint_knapping")), 370, "seed {seed}");
                 assert_eq!(
                     k.get(id("flint_knapping")).map(|e| e.source()),
                     Some(Source::Oral)
@@ -620,14 +621,14 @@ fn an_apprenticeship_ends_when_the_teacher_dies() {
     );
 }
 
-/// Goal §7 (forgetting): a seeded 600 ‰ skill unused for 20 days is below
-/// 300 ‰, and its holder is no longer offered the gated work.
+/// After one physical half-life, a seeded skill loses its full threshold
+/// but remains eligible for a gated craft while it is rusty.
 #[test]
-fn an_unused_skill_fades_below_its_threshold_in_20_days_and_gates_again() {
+fn an_unused_skill_fades_below_its_threshold_and_a_rusty_worker_can_craft() {
     let mut engine = knowledge_world(5, &["decay"]);
     let w = worker(&mut engine, 5, 5);
-    know(&mut engine, w, &["hafting", "firewood_splitting"], 600);
-    for _ in 0..20 * 1440 {
+    know(&mut engine, w, &["hafting", "firewood_splitting"], 470);
+    for _ in 0..162 * 1440 + 1 {
         tick_checked(&mut engine);
     }
     let k = engine
@@ -636,14 +637,11 @@ fn an_unused_skill_fades_below_its_threshold_in_20_days_and_gates_again() {
         .map(|k| (*k).clone())
         .unwrap_or_default();
     let p = k.proficiency(id("hafting"));
-    // 6 days of grace, then 1 ‰ an hour (24 a day) from day 7 to 19: 600 − 13 × 24 = 288.
-    assert_eq!(p, 288);
+    assert_eq!(p, 285);
     assert!(!k.practises(id("hafting")));
-    // Firewood splitting fell the same way to 288 ‰ but its threshold is 200: only hafting is forgotten.
-    assert_eq!(k.proficiency(id("firewood_splitting")), 288);
+    assert_eq!(k.proficiency(id("firewood_splitting")), 285);
     assert_eq!(engine.resources.colony.tallies.forgotten_seeded, 1);
-    // A wood bench with a haft bill and materials: the worker is never given the craft.
-    know(&mut engine, w, &["firewood_splitting"], 600);
+    assert_ne!(k.work_mask() & knowledge::bit(id("hafting")), 0);
     let bench = build_workshop(&mut engine, BlueprintKind::WoodBench, (12, 12), (4, 6));
     drop_items(&mut engine, (20, 20), ItemSpec::raw(ItemKind::Log, None), 4);
     drop_items(
@@ -663,14 +661,11 @@ fn an_unused_skill_fades_below_its_threshold_in_20_days_and_gates_again() {
         )
         .accepted
     );
-    for _ in 0..2_000 {
-        tick_checked(&mut engine);
-        assert!(!engine
-            .world
-            .get::<&Job>(w)
-            .is_ok_and(|j| matches!(j.kind, JobKind::Craft { .. })));
-    }
-    assert_eq!(engine.resources.colony.tallies.crafts_done, 0);
+    run_until(&mut engine, 2_000, |engine| {
+        engine.resources.colony.tallies.crafts_done > 0
+    });
+    let after = engine.world.get::<&Knowledge>(w).expect("rusty worker");
+    assert!(after.proficiency(id("hafting")) > p);
 }
 
 /// Goal §7 (discovery): with 12 stone in a stockpile and a curious adult

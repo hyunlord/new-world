@@ -18,6 +18,7 @@ mod gate_masks;
 mod mask;
 pub(crate) mod mask_serde;
 mod parse;
+mod retention;
 mod types;
 
 pub use aggregate::*;
@@ -27,6 +28,7 @@ pub use gate_masks::Gates;
 pub use mask::KnowledgeMask;
 pub(crate) use parse::merge_sources;
 pub(crate) use parse::parse_with_catalog;
+pub use retention::DecayAnchor;
 pub use types::*;
 
 /// A node of the knowledge map: its index in `knowledge.ron` (file order).

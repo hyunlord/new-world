@@ -17,8 +17,13 @@ pub(super) enum Outcome {
 }
 fn knowledge(world: &World, entity: Entity, name: &str) -> Option<KnowledgeWitness> {
     let id = defs().id_of(name)?;
-    let required = defs().threshold(id);
+    let threshold = defs().threshold(id);
     let proficiency = world.get::<&Knowledge>(entity).ok()?.proficiency(id);
+    let required = if proficiency >= threshold {
+        threshold
+    } else {
+        sim_core::rules::KnowledgeRule::retention().rusty_threshold(threshold)
+    };
     (proficiency >= required).then_some(KnowledgeWitness {
         knowledge: id,
         proficiency,

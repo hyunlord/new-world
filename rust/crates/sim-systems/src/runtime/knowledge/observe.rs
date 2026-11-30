@@ -118,7 +118,7 @@ impl RuntimeSystem for ObservationSystem {
             }
             let mut changed = false;
             for id in ids_of(mask) {
-                let cap = d.threshold(id).saturating_sub(50);
+                let cap = d.threshold(id);
                 if k.observe(id, rule.observation_gain, cap, tick) {
                     changed = true;
                     gained += 1;

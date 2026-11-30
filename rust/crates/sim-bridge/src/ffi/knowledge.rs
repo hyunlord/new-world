@@ -117,6 +117,7 @@ fn lore_name(l: Lore) -> &'static str {
         Lore::Hearth => "hearth",
         Lore::Forage => "forage",
         Lore::Water => "water",
+        Lore::Barter => "barter",
     }
 }
 
@@ -402,17 +403,17 @@ pub fn collect_agent_knowledge(
         return AgentKnowledgeView::default();
     };
     let today = u64::from(knowledge::day_of(res.current_tick));
-    let fade = sim_systems::runtime::knowledge::rule(res).map_or(6, |r| r.unused_days);
+    let retention = sim_core::rules::KnowledgeRule::retention();
     let rows = k
         .entries()
         .iter()
         .map(|e| {
             let threshold = defs().threshold(e.id());
             let days_unused = today.saturating_sub(u64::from(e.last_used));
-            let state = if days_unused > fade {
-                2
-            } else if e.proficiency >= threshold {
+            let state = if e.proficiency >= threshold {
                 0
+            } else if e.proficiency >= retention.rusty_threshold(threshold) {
+                2
             } else {
                 1
             };
@@ -421,7 +422,7 @@ pub fn collect_agent_knowledge(
                 proficiency: e.proficiency,
                 threshold,
                 source: e.source().code(),
-                last_used: u64::from(e.last_used) * knowledge::DAY_TICKS,
+                last_used: e.anchor().tick,
                 days_unused,
                 state,
             }

@@ -19,15 +19,18 @@ pub struct KnowledgeRule {
     pub storytelling_bonus_permille: u32,
     /// Youngest listener or learner, in years (goal 3.3: 10).
     pub learner_min_years: u64,
-    /// Days an entry may lie unused before it fades (goal 3.3: 6).
+    // Legacy wire slot in the nested WorldRules payload.
+    #[doc(hidden)]
     pub unused_days: u64,
     /// Ticks between forgetting steps (goal 3.3: 60).
     pub decay_interval: u64,
-    /// ‰ lost per step by source (`Source::code` order: seeded, discovered, oral, observed, apprenticed).
+    // Legacy wire slot.
+    #[doc(hidden)]
     pub decay: [u16; 5],
     /// Floor ‰ by source (goal 3.3: seeded and discovered 100, others 0).
     pub floor: [u16; 5],
-    /// ‰ a completed gated job adds (goal 3.2: 2).
+    // Legacy wire slot.
+    #[doc(hidden)]
     pub use_gain: u16,
     /// Ticks between discovery checks (goal 3.3: 240).
     pub discovery_interval: u64,
@@ -102,13 +105,64 @@ impl KnowledgeRule {
         stable_at: 3,
     };
 
-    /// The forgetting step ‰ of an entry from `source`.
-    pub const fn decay_of(&self, source: crate::colony::knowledge::Source) -> u16 {
-        self.decay[source.table_index()]
-    }
-
     /// The forgetting floor ‰ of an entry from `source`.
     pub const fn floor_of(&self, source: crate::colony::knowledge::Source) -> u16 {
         self.floor[source.table_index()]
+    }
+}
+
+/// Data driving exponential retention and rusty work.
+#[derive(Debug, Deserialize)]
+pub struct RetentionRule {
+    /// Physical knowledge half-life in simulation ticks.
+    pub physical_half_life_ticks: u64,
+    /// Cognitive knowledge half-life in simulation ticks.
+    pub cognitive_half_life_ticks: u64,
+    /// Divisor for the half-life of observed knowledge.
+    pub observed_half_life_divisor: u64,
+    /// Minimum entry margin as a share of the gap from threshold to full proficiency.
+    pub entry_margin_permille: u16,
+    /// Proportional gain per job, in permille of the gap to 1000.
+    pub use_gain_permille_of_gap: u16,
+    /// Lower boundary of rusty work, in permille of the practitioner threshold.
+    pub rusty_threshold_permille: u16,
+    /// Work done per tick by a rusty holder, in permille of normal.
+    pub rusty_speed_permille: u16,
+    /// Number of craft quality tiers lost by a rusty holder.
+    pub rusty_quality_tiers: u8,
+    /// Multiplier for gains earned while rusty.
+    pub rusty_gain_multiplier: u16,
+}
+
+impl KnowledgeRule {
+    /// The bundled calibration, shared by all knowledge-enabled rules.
+    pub fn retention() -> &'static RetentionRule {
+        static RETENTION: std::sync::OnceLock<RetentionRule> = std::sync::OnceLock::new();
+        RETENTION.get_or_init(|| {
+            ron::from_str(include_str!("../../data/colony/knowledge_retention.ron"))
+                .expect("bundled knowledge retention calibration")
+        })
+    }
+}
+
+impl RetentionRule {
+    /// Minimum proficiency eligible to do the work.
+    pub fn rusty_threshold(&self, threshold: u16) -> u16 {
+        (u32::from(threshold) * u32::from(self.rusty_threshold_permille)).div_ceil(1000) as u16
+    }
+
+    /// Gain from completing the work at the given proficiency.
+    pub fn use_gain(&self, proficiency: u16, threshold: u16) -> u16 {
+        let gain = (u32::from(1000u16.saturating_sub(proficiency))
+            * u32::from(self.use_gain_permille_of_gap)
+            + 500)
+            / 1000;
+        let multiplier =
+            if proficiency < threshold && proficiency >= self.rusty_threshold(threshold) {
+                self.rusty_gain_multiplier
+            } else {
+                1
+            };
+        (gain * u32::from(multiplier)).min(1000) as u16
     }
 }

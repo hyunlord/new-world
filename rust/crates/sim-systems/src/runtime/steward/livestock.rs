@@ -30,11 +30,11 @@ pub(super) fn plan(world: &World, res: &SimResources) -> Vec<Command> {
         .without::<&Child>()
         .iter()
         .filter(|(_, (_, _, known, priorities))| {
-            known.practice() & capture_mask != 0
+            known.work_mask() & capture_mask != 0
                 && priorities.is_none_or(|priorities| priorities.level(WorkType::Hunt) > 0)
         })
         .map(|(_, (agent, position, known, _))| {
-            (agent.id, (position.x, position.y), known.practice())
+            (agent.id, (position.x, position.y), known.work_mask())
         })
         .collect();
     people.sort_by_key(|person| person.0);

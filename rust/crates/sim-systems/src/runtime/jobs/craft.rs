@@ -40,6 +40,30 @@ pub fn train(world: &mut World, entity: Entity, skill: SkillKind, ticks: u32) {
 /// Craft ticks in a roofed workshop room, permille (M3 goal 3.3).
 pub const WORKSHOP_ROOM_PERMILLE: u32 = 900;
 
+/// Knowledge exercised by the recipe and any auxiliary cooking technique.
+pub(super) fn work_gate(
+    world: &World,
+    res: &SimResources,
+    entity: Entity,
+    workshop: WorkshopId,
+    bill: BillId,
+) -> KnowledgeMask {
+    let Some(recipe) = res
+        .colony
+        .workshops
+        .get(&workshop)
+        .and_then(|shop| shop.bill(bill))
+        .and_then(|bill| bill.recipe.recipe())
+    else {
+        return KnowledgeMask::ZERO;
+    };
+    let practice = world
+        .get::<&sim_core::colony::knowledge::Knowledge>(entity)
+        .map_or(KnowledgeMask::ZERO, |k| k.work_mask());
+    sim_core::colony::knowledge::gates().recipe(recipe.id)
+        | super::craft_food::practiced_requirements(recipe, practice)
+}
+
 /// Food preparation cannot progress after its actual heat or vessel disappears.
 pub(super) fn can_continue(world: &World, res: &SimResources, entity: Entity, job: &Job) -> bool {
     let JobKind::Craft { workshop, bill, .. } = job.kind else {
@@ -58,11 +82,12 @@ pub(super) fn can_continue(world: &World, res: &SimResources, entity: Entity, jo
     {
         world
             .get::<&sim_core::colony::knowledge::Knowledge>(entity)
-            .map_or(KnowledgeMask::ZERO, |knowledge| knowledge.practice())
+            .map_or(KnowledgeMask::ZERO, |knowledge| knowledge.work_mask())
     } else {
         KnowledgeMask::MAX
     };
-    super::craft_food::permitted(res, shop, recipe, practice)
+    sim_core::colony::knowledge::gates().recipe(recipe.id) & !practice == 0
+        && super::craft_food::permitted(res, shop, recipe, practice)
         && super::processing::permitted(res, shop, recipe)
 }
 
@@ -99,7 +124,7 @@ pub fn start(
     {
         world
             .get::<&sim_core::colony::knowledge::Knowledge>(entity)
-            .map_or(KnowledgeMask::ZERO, |k| k.practice())
+            .map_or(KnowledgeMask::ZERO, |k| k.work_mask())
     } else {
         KnowledgeMask::MAX
     };
@@ -342,12 +367,23 @@ pub fn finish_craft(
     // (`QUAL_CAP` of the lowest proficiency among the recipe's gating nodes).
     let gate = sim_core::colony::knowledge::gates().recipe(recipe.id);
     let gated = crate::runtime::knowledge::rule(res).is_some() && gate != 0;
-    let quality = if gated {
+    let mut quality = if gated {
         let p = crate::runtime::knowledge::proficiency_of(world, entity, gate);
         quality.min(sim_core::colony::knowledge::quality_cap(p))
     } else {
         quality
     };
+    let work_gate = gate
+        | super::craft_food::practiced_requirements(
+            recipe,
+            world
+                .get::<&sim_core::colony::knowledge::Knowledge>(entity)
+                .map_or(KnowledgeMask::ZERO, |k| k.work_mask()),
+        );
+    if crate::runtime::knowledge::rusty(world, res, entity, work_gate) {
+        let tiers = sim_core::rules::KnowledgeRule::retention().rusty_quality_tiers;
+        quality = quality.min(99).saturating_sub(tiers.saturating_mul(20));
+    }
     // D-CONTENT1-10: a know-how craft can fail for want of skill (keyed draw, replicate 1 of the
     // quality stream): the inputs are spent, nothing is made, the bill is not counted, the
     // crafter still learns from the work.
@@ -540,9 +576,7 @@ pub fn finish_craft(
     let ticks = scaled_ticks(recipe.work_ticks, level);
     train(world, entity, recipe.skill, ticks);
     if crate::runtime::knowledge::rule(res).is_some() {
-        let practice = crate::runtime::knowledge::practice_of(world, entity);
-        let auxiliary = super::craft_food::practiced_requirements(recipe, practice);
-        crate::runtime::knowledge::used(world, res, entity, gate | auxiliary);
+        crate::runtime::knowledge::used(world, res, entity, work_gate);
     }
     true
 }
