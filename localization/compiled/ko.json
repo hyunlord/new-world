@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2195,
+    "active_key_count": 2196,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2195,
+    "key_count": 2196,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -1725,6 +1725,7 @@
     "PLAY0_DOMAIN_DEFENCE": "방어",
     "PLAY0_DOMAIN_FOOD": "식량",
     "PLAY0_DOMAIN_TRADE": "교역",
+    "PLAY0_FC_COVERED": "예정된 수확으로 충분 (비축만으로는 {days}일 뒤 부족)",
     "PLAY0_FC_FIREWOOD": "장작 {days}일분",
     "PLAY0_FC_FIREWOOD_NONE": "장작: 지금은 땔 일이 없음",
     "PLAY0_FC_FOOD_DAYS": "식량 {days}일분 · 먹기 전에 상할 것 {spoil}",

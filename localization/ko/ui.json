@@ -2124,6 +2124,7 @@
   "PLAY0_FC_SICK": "아픈 사람 {count}명",
   "PLAY0_FC_SHORT": "{days}일 뒤 식량이 모자랄 전망",
   "PLAY0_FC_OK": "비축 기간 동안 식량이 버틸 전망",
+  "PLAY0_FC_COVERED": "예정된 수확으로 충분 (비축만으로는 {days}일 뒤 부족)",
   "PLAY0_FC_NONE": "식량 계획 정보 없음",
   "PLAY0_POLICY_LEVERS": "정책 (집사가 이 값을 따릅니다)",
   "PLAY0_RESERVE_LABEL": "겨울 비축 (일)",

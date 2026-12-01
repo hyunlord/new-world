@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2195,
+    "active_key_count": 2196,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2195,
+    "key_count": 2196,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -1725,6 +1725,7 @@
     "PLAY0_DOMAIN_DEFENCE": "Defence",
     "PLAY0_DOMAIN_FOOD": "Food",
     "PLAY0_DOMAIN_TRADE": "Trade",
+    "PLAY0_FC_COVERED": "Planned harvest covers it (stores alone short in {days} days)",
     "PLAY0_FC_FIREWOOD": "Firewood for {days} days",
     "PLAY0_FC_FIREWOOD_NONE": "Firewood: nothing burns now",
     "PLAY0_FC_FOOD_DAYS": "Food for {days} days · {spoil} units spoil before eaten",

@@ -10,7 +10,9 @@
 extends Control
 
 const ArtUI = preload("res://scripts/ui/panels/art_ui.gd")
-const PANEL_RECT: Rect2 = Rect2(480, 140, 720, 0)
+# Review fix Q4: a right-side drawer no wider than 30 % of the screen, below the top bar.
+const DRAWER_WIDTH: float = 0.3
+const DRAWER_TOP: float = 64.0
 const DOMAIN_KEYS: Array[String] = ["PLAY0_DOMAIN_FOOD", "PLAY0_DOMAIN_BUILDING", "PLAY0_DOMAIN_CRAFT", "PLAY0_DOMAIN_TRADE", "PLAY0_DOMAIN_DEFENCE"]
 const MIGRANT_FOOD_DAYS: Array[int] = [3, 5, 10]
 const MUTED: Color = Color("c8b89a")
@@ -50,8 +52,10 @@ func _ready() -> void:
 		_locale.connect("language_changed", func(_l: String) -> void: _relabel())
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	position = PANEL_RECT.position
-	_panel = ArtUI.panel(self, Rect2(Vector2.ZERO, PANEL_RECT.size))
+	_panel = ArtUI.panel(self, Rect2())
+	_panel.clip_contents = true
+	get_viewport().size_changed.connect(_place)
+	_place()
 	_panel.name = "Dialog"
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var column: VBoxContainer = VBoxContainer.new()
@@ -98,6 +102,15 @@ func _ready() -> void:
 	_close.pressed.connect(func() -> void: visible = false)
 	column.add_child(_close)
 	_relabel()
+
+
+func _place() -> void:
+	var view: Vector2 = get_viewport_rect().size
+	var width: float = floorf(view.x * DRAWER_WIDTH)
+	position = Vector2.ZERO
+	_panel.custom_minimum_size = Vector2(width, 0)
+	_panel.size = Vector2(width, 0)
+	_panel.position = Vector2(view.x - width, DRAWER_TOP)
 
 
 func open() -> void:
@@ -175,9 +188,16 @@ func _show_forecast(food: Dictionary) -> void:
 	var wood: int = int(food.get("firewood_days", -1))
 	_lines[3].text = _tr("PLAY0_FC_FIREWOOD_NONE") if wood < 0 else _tr("PLAY0_FC_FIREWOOD").format({"days": wood})
 	_lines[4].text = _tr("PLAY0_FC_SICK").format({"count": int(food["sick"])})
+	# Review fix Q2: warn on the gap left after the steward's expected harvest; the raw stores-only day stays visible.
 	var short_in: int = int(food.get("short_in", -1))
-	_short.text = _tr("PLAY0_FC_SHORT").format({"days": short_in}) if short_in >= 0 else _tr("PLAY0_FC_OK")
-	_short.add_theme_color_override("font_color", WARN if short_in >= 0 else Color("8ee07a"))
+	var warn_in: int = int(food.get("warn_in", -1))
+	if warn_in >= 0:
+		_short.text = _tr("PLAY0_FC_SHORT").format({"days": warn_in})
+	elif short_in >= 0:
+		_short.text = _tr("PLAY0_FC_COVERED").format({"days": short_in})
+	else:
+		_short.text = _tr("PLAY0_FC_OK")
+	_short.add_theme_color_override("font_color", WARN if warn_in >= 0 else Color("8ee07a"))
 
 
 func _show_policy(policy: Dictionary) -> void:

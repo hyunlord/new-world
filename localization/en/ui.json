@@ -2124,6 +2124,7 @@
   "PLAY0_FC_SICK": "Sick: {count}",
   "PLAY0_FC_SHORT": "Food projected short in {days} days",
   "PLAY0_FC_OK": "Stores projected to last the reserve",
+  "PLAY0_FC_COVERED": "Planned harvest covers it (stores alone short in {days} days)",
   "PLAY0_FC_NONE": "No food plan facts",
   "PLAY0_POLICY_LEVERS": "Policy (the steward follows these)",
   "PLAY0_RESERVE_LABEL": "Winter reserve (days)",

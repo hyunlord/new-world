@@ -2,7 +2,9 @@
 //!
 //! A pure read of the same physical food summary the steward plans with: no order, no state change.
 //! The projection eats the reachable lots soonest-gone first at today's consumption (spoilage by
-//! item lifetime and store, as `summary::lean_unmet`), with no future harvest counted.
+//! item lifetime and store, as `summary::lean_unmet`), with no future harvest counted. The warning
+//! (`warn_in`, review fix Q2) counts the harvest the steward expects too, so it fires only on a gap
+//! that the planned work does not close.
 use super::summary::{lean_needs, lean_unmet, reserve_days, summary};
 use hecs::World;
 use sim_core::colony::steward::FoodPlan;
@@ -33,6 +35,11 @@ pub struct Forecast {
     pub short_in: Option<u32>,
     /// Sick people now.
     pub sick: u32,
+    /// Units the steward expects to bring in: issued harvest orders, pending drying/craft output and
+    /// ripe edible plants within the harvest radius, the last capped by the steward's harvest capacity.
+    pub expected_units: u64,
+    /// As `short_in` with the expected harvest counted: the warning fires only when this is Some.
+    pub warn_in: Option<u32>,
 }
 
 /// Forecast from the authored food plan; None without a colony food plan.
@@ -57,17 +64,21 @@ pub fn forecast(world: &World, res: &SimResources, policy: &FoodPlan) -> Forecas
         .saturating_sub(eaten)
         .min(total)
         .saturating_sub(food_left_after(&facts.lean_lots, day, food_days));
+    let needs = lean_needs(res, policy, day, facts.warm_daily_milli);
+    let (extra, expected_units) = expected_lots(world, res, policy, &facts);
+    let warn_in = needs.as_ref().filter(|n| !n.is_empty()).and_then(|needs| {
+        let mut lots = facts.lean_lots.clone();
+        lots.extend(extra);
+        first_short(&lean_unmet(&lots, day, needs))
+    });
     let (need_units, missing_units, short_in) =
-        match lean_needs(res, policy, day, facts.warm_daily_milli) {
+        match needs {
             Some(needs) if !needs.is_empty() => {
                 let unmet = lean_unmet(&facts.lean_lots, day, &needs);
                 (
                     needs.iter().sum::<u64>().div_ceil(1000),
                     unmet.iter().sum::<u64>().div_ceil(1000),
-                    unmet
-                        .iter()
-                        .position(|n| *n > 0)
-                        .map(|i| u32::try_from(i).unwrap_or(u32::MAX)),
+                    first_short(&unmet),
                 )
             }
             _ => (0, 0, None),
@@ -89,7 +100,107 @@ pub fn forecast(world: &World, res: &SimResources, policy: &FoodPlan) -> Forecas
         missing_units,
         short_in,
         sick: u32::try_from(sick).unwrap_or(u32::MAX),
+        expected_units,
+        warn_in,
     }
+}
+
+fn first_short(unmet: &[u64]) -> Option<u32> {
+    unmet
+        .iter()
+        .position(|n| *n > 0)
+        .map(|i| u32::try_from(i).unwrap_or(u32::MAX))
+}
+
+/// Expected harvest as (gone day, units) lots, from the same facts the steward's harvest plan uses
+/// (`harvest::plan`): issued orders count fully, unordered ripe plants within the harvest radius
+/// longest keepers first up to the harvest capacity, pending drying/craft output by its window.
+fn expected_lots(
+    world: &World,
+    res: &SimResources,
+    policy: &FoodPlan,
+    facts: &super::FoodSummary,
+) -> (Vec<(u32, u64)>, u64) {
+    use sim_core::colony::content::{installed_or_bundled, FoodStorageClass};
+    use sim_core::colony::Designation;
+    let day = crate::runtime::food::day(res);
+    let mut lots = Vec::new();
+    let (pending_immediate, pending_winter) =
+        super::harvest::pending_output(world, res, policy, facts);
+    let winter_end = day
+        .saturating_add(facts.winter_in)
+        .saturating_add(reserve_days(res))
+        .saturating_add(1);
+    lots.push((winter_end, pending_winter));
+    lots.push((
+        day.saturating_add(policy.reserve_days).saturating_add(1),
+        pending_immediate.saturating_sub(pending_winter),
+    ));
+    let Some(hearth) = crate::runtime::jobs::hearth::hearth_tiles(res).first().copied() else {
+        let total = lots.iter().map(|(_, u)| *u).sum();
+        return (lots, total);
+    };
+    let mut ordered: std::collections::BTreeSet<_> = res
+        .colony
+        .designations
+        .iter()
+        .filter_map(|(&tile, mark)| (*mark == Designation::Harvest).then_some(tile))
+        .collect();
+    for (_, job) in world.query::<&sim_core::colony::Job>().iter() {
+        if let sim_core::colony::JobKind::Harvest { plant } = job.kind {
+            ordered.insert(plant);
+        }
+    }
+    let convertible = super::cooking::convertible_immediate(world, res, policy, facts);
+    let mut capacity = super::harvest_capacity(world, res, policy, facts, convertible);
+    let catalog = installed_or_bundled();
+    let mut ripe = Vec::new();
+    for (&tile, plant) in &res.food.plants {
+        if plant.units_left == 0
+            || !crate::runtime::food::plants::harvestable(res, tile)
+            || !crate::commands::camp_reaches(res, tile)
+        {
+            continue;
+        }
+        let Some(food) = catalog
+            .plant(plant.species)
+            .and_then(|def| def.yield_item.definition().food.as_ref())
+            .filter(|food| food.raw_edible)
+        else {
+            continue;
+        };
+        let units = u64::from(plant.units_left) * u64::from(food.units);
+        let gone = day.saturating_add(food.lifetime_days(FoodStorageClass::Stockpile));
+        if ordered.contains(&tile) {
+            capacity = capacity.saturating_sub(units);
+            lots.push((gone, units));
+        } else if tile.0.abs_diff(hearth.0).max(tile.1.abs_diff(hearth.1))
+            <= policy.harvest_radius(facts.lean_missing)
+            && !res.colony.designations.contains_key(&tile)
+        {
+            ripe.push((gone, units, tile));
+        }
+    }
+    // The steward takes the longest keepers first while short (D-CONTENT1-6); nearer breaks ties.
+    ripe.sort_by_key(|(gone, _, tile)| {
+        (
+            std::cmp::Reverse(*gone),
+            tile.0.abs_diff(hearth.0).max(tile.1.abs_diff(hearth.1)),
+            tile.1,
+            tile.0,
+        )
+    });
+    for (gone, units, _) in ripe {
+        if capacity == 0 {
+            break;
+        }
+        let take = units.min(capacity);
+        capacity -= take;
+        lots.push((gone, take));
+    }
+    lots.retain(|(_, u)| *u > 0);
+    let total = lots.iter().map(|(_, u)| *u).sum();
+    (lots, total)
 }
 
 /// Units still unspoiled on day `day + days` if nobody ate (upper bound of what is left).

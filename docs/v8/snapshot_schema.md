@@ -2063,7 +2063,9 @@ winter-shortage and expiry-fraction predicates remain in `assets/ui/alerts.json`
 | `reserve_need_units` | int | projected units needed from today to the end of the reserve horizon (0 outside the window) |
 | `reserve_missing_units` | int | projected units missing by then |
 | `short_in` | int | days until the first projected day without enough food; -1 none |
-| `short` | bool | `short_in` ≥ 0 (food_forecast alert) |
+| `warn_in` | int | as `short_in` with the steward's expected harvest counted (issued orders, pending output, ripe plants in the harvest radius up to harvest capacity); -1 none |
+| `expected_units` | int | units of that expected harvest |
+| `short` | bool | `warn_in` ≥ 0 (food_forecast alert) |
 | `sick` | int | sick people now |
 | `firewood_days` | int | whole days of firewood at today's season burn; -1 when nothing burns |
 | `reserve_order_day` | int | 1-based day the player set the reserve lever; -1 auto |

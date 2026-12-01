@@ -1951,7 +1951,7 @@ fn probe_world(seed: u64, story: &str, neighbours: &str) -> SimEngine {
     engine
 }
 
-const PLAY0_HEADER: &str = "day,alive,accepted,declined,stored_units,usable_units,daily_milli,food_days,short_in,reserve_days,reserve_need,reserve_missing,sick";
+const PLAY0_HEADER: &str = "day,alive,accepted,declined,stored_units,usable_units,daily_milli,food_days,short_in,reserve_days,reserve_need,reserve_missing,sick,warn_in,expected_units,hunger_x10";
 
 /// PLAY0a: one day's forecast row (the same forecast the player sees), for the seed-5 branch comparison.
 fn play0_row(engine: &SimEngine, day: u64) -> String {
@@ -1966,14 +1966,22 @@ fn play0_row(engine: &SimEngine, day: u64) -> String {
     });
     let Some(plan) = plan else {
         return format!(
-            "{day},{alive},{},{},,,,,,,,,\n",
+            "{day},{alive},{},{},,,,,,,,,,,,\n",
             tallies.accepted, tallies.declined
         );
     };
     let facts = sim_systems::runtime::steward::food::summary(&engine.world, res, &plan);
+    // Review fix Q1: mean hunger (tenths) so the scan can tell a real shortfall (hunger rising with
+    // no food in reach) from a projected one.
+    let (sum, n) = engine
+        .world
+        .query::<(&Agent, &sim_core::components::Hunger)>()
+        .iter()
+        .fold((0f64, 0u32), |(s, n), (_, (_, h))| (s + f64::from(h.value), n + 1));
+    let hunger_x10 = if n == 0 { 0 } else { (sum * 10.0 / f64::from(n)).round() as i64 };
     let f = sim_systems::runtime::steward::food::forecast::forecast(&engine.world, res, &plan);
     format!(
-        "{day},{alive},{},{},{},{},{},{},{},{},{},{},{}\n",
+        "{day},{alive},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
         tallies.accepted,
         tallies.declined,
         facts.stored_units,
@@ -1984,7 +1992,10 @@ fn play0_row(engine: &SimEngine, day: u64) -> String {
         f.reserve_days,
         f.need_units,
         f.missing_units,
-        f.sick
+        f.sick,
+        f.warn_in.map_or(-1, i64::from),
+        f.expected_units,
+        hunger_x10
     )
 }
 
