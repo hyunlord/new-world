@@ -72,7 +72,7 @@ pub(in crate::ffi) fn summary_to_dict(row: Option<&FoodSummaryView>) -> VarDicti
     // Review fix Q2: the alert fires on the gap left after the steward's expected harvest.
     out.set("warn_in", f.warn_in.map_or(-1, i64::from));
     out.set("expected_units", integer(f.expected_units));
-    out.set("short", f.warn_in.is_some());
+    out.set("short", f.warn);
     out.set("sick", i64::from(f.sick));
     out.set("firewood_days", row.firewood_days);
     out.set("reserve_order_day", row.reserve_order_day);

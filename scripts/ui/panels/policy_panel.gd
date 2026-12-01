@@ -191,13 +191,14 @@ func _show_forecast(food: Dictionary) -> void:
 	# Review fix Q2: warn on the gap left after the steward's expected harvest; the raw stores-only day stays visible.
 	var short_in: int = int(food.get("short_in", -1))
 	var warn_in: int = int(food.get("warn_in", -1))
-	if warn_in >= 0:
+	var warn: bool = bool(food.get("short", false))
+	if warn:
 		_short.text = _tr("PLAY0_FC_SHORT").format({"days": warn_in})
-	elif short_in >= 0:
-		_short.text = _tr("PLAY0_FC_COVERED").format({"days": short_in})
+	elif warn_in >= 0 or short_in >= 0:
+		_short.text = _tr("PLAY0_FC_COVERED").format({"days": short_in if short_in >= 0 else warn_in})
 	else:
 		_short.text = _tr("PLAY0_FC_OK")
-	_short.add_theme_color_override("font_color", WARN if warn_in >= 0 else Color("8ee07a"))
+	_short.add_theme_color_override("font_color", WARN if warn else Color("8ee07a"))
 
 
 func _show_policy(policy: Dictionary) -> void:

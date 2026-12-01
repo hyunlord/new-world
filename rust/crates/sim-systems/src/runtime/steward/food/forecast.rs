@@ -12,6 +12,10 @@ use sim_engine::SimResources;
 
 /// Longest food-days projection.
 pub const MAX_DAYS: u32 = 99;
+/// Review fix Q1/Q2: the warning projection always looks this many days ahead at today's
+/// consumption (also past the reserve horizon, e.g. the first days after winter before regrowth),
+/// and the alert fires only for a gap at most this many days away.
+pub const WARN_DAYS: u32 = 7;
 
 /// One forecast snapshot.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -38,8 +42,10 @@ pub struct Forecast {
     /// Units the steward expects to bring in: issued harvest orders, pending drying/craft output and
     /// ripe edible plants within the harvest radius, the last capped by the steward's harvest capacity.
     pub expected_units: u64,
-    /// As `short_in` with the expected harvest counted: the warning fires only when this is Some.
+    /// As `short_in` with the expected harvest counted, over at least `WARN_DAYS` days.
     pub warn_in: Option<u32>,
+    /// The food_forecast alert: `warn_in` is at most `WARN_DAYS` away.
+    pub warn: bool,
 }
 
 /// Forecast from the authored food plan; None without a colony food plan.
@@ -66,11 +72,15 @@ pub fn forecast(world: &World, res: &SimResources, policy: &FoodPlan) -> Forecas
         .saturating_sub(food_left_after(&facts.lean_lots, day, food_days));
     let needs = lean_needs(res, policy, day, facts.warm_daily_milli);
     let (extra, expected_units) = expected_lots(world, res, policy, &facts);
-    let warn_in = needs.as_ref().filter(|n| !n.is_empty()).and_then(|needs| {
+    let warn_in = {
+        let mut ahead = needs.clone().unwrap_or_default();
+        if ahead.len() < WARN_DAYS as usize {
+            ahead.resize(WARN_DAYS as usize, daily);
+        }
         let mut lots = facts.lean_lots.clone();
         lots.extend(extra);
-        first_short(&lean_unmet(&lots, day, needs))
-    });
+        first_short(&lean_unmet(&lots, day, &ahead))
+    };
     let (need_units, missing_units, short_in) =
         match needs {
             Some(needs) if !needs.is_empty() => {
@@ -102,6 +112,7 @@ pub fn forecast(world: &World, res: &SimResources, policy: &FoodPlan) -> Forecas
         sick: u32::try_from(sick).unwrap_or(u32::MAX),
         expected_units,
         warn_in,
+        warn: warn_in.is_some_and(|d| d <= WARN_DAYS),
     }
 }
 

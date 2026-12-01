@@ -1951,7 +1951,7 @@ fn probe_world(seed: u64, story: &str, neighbours: &str) -> SimEngine {
     engine
 }
 
-const PLAY0_HEADER: &str = "day,alive,accepted,declined,stored_units,usable_units,daily_milli,food_days,short_in,reserve_days,reserve_need,reserve_missing,sick,warn_in,expected_units,hunger_x10";
+const PLAY0_HEADER: &str = "day,alive,accepted,declined,stored_units,usable_units,daily_milli,food_days,short_in,reserve_days,reserve_need,reserve_missing,sick,warn_in,expected_units,hunger_x10,warn";
 
 /// PLAY0a: one day's forecast row (the same forecast the player sees), for the seed-5 branch comparison.
 fn play0_row(engine: &SimEngine, day: u64) -> String {
@@ -1966,7 +1966,7 @@ fn play0_row(engine: &SimEngine, day: u64) -> String {
     });
     let Some(plan) = plan else {
         return format!(
-            "{day},{alive},{},{},,,,,,,,,,,,\n",
+            "{day},{alive},{},{},,,,,,,,,,,,,\n",
             tallies.accepted, tallies.declined
         );
     };
@@ -1981,7 +1981,7 @@ fn play0_row(engine: &SimEngine, day: u64) -> String {
     let hunger_x10 = if n == 0 { 0 } else { (sum * 10.0 / f64::from(n)).round() as i64 };
     let f = sim_systems::runtime::steward::food::forecast::forecast(&engine.world, res, &plan);
     format!(
-        "{day},{alive},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+        "{day},{alive},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
         tallies.accepted,
         tallies.declined,
         facts.stored_units,
@@ -1995,7 +1995,8 @@ fn play0_row(engine: &SimEngine, day: u64) -> String {
         f.sick,
         f.warn_in.map_or(-1, i64::from),
         f.expected_units,
-        hunger_x10
+        hunger_x10,
+        u8::from(f.warn)
     )
 }
 
