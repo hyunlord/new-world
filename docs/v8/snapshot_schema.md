@@ -2056,8 +2056,37 @@ winter-shortage and expiry-fraction predicates remain in `assets/ui/alerts.json`
 | `winter_in` | int | display days until winter; zero in winter |
 | `preparing` | bool | authored preparation window is active |
 | `expiring_units` | int | stored edible units with at most two days remaining |
+| `food_days` | int | PLAY0a forecast: whole days the reachable food lasts at today's consumption, spoilage included (≤ 99) |
+| `spoil_units` | int | PLAY0a forecast: units that spoil before they can be eaten within `food_days` |
+| `reserve_days` | int | winter reserve horizon past winter's start (player policy, else one season) |
+| `reserve_set` | bool | the player set the reserve lever |
+| `reserve_need_units` | int | projected units needed from today to the end of the reserve horizon (0 outside the window) |
+| `reserve_missing_units` | int | projected units missing by then |
+| `short_in` | int | days until the first projected day without enough food; -1 none |
+| `short` | bool | `short_in` ≥ 0 (food_forecast alert) |
+| `sick` | int | sick people now |
+| `firewood_days` | int | whole days of firewood at today's season burn; -1 when nothing burns |
+| `reserve_order_day` | int | 1-based day the player set the reserve lever; -1 auto |
+| `migrant_order_day` | int | 1-based day the player set the migrant lever; -1 auto |
+| `migrant_policy` | int | 0 auto, 1 always, 2 never, 3 only while food lasts `migrant_policy_days` |
+| `migrant_policy_days` | int | days for migrant policy 3 |
 | `x` | int | real settlement formation tile x for alert navigation |
 | `y` | int | real settlement formation tile y for alert navigation |
+
+
+### `get_policy`
+`policy_to_dict(&SimEngine)` (`ffi/steward.rs`). PLAY0a player policy, set only by the logged commands
+`cmd_set_reserve_policy`, `cmd_set_migrant_policy`, `cmd_set_domain_priority` (saved in the format-30 tail).
+
+| key | type | meaning |
+|---|---|---|
+| `reserve_days` | int | winter reserve days 0–30; -1 auto |
+| `reserve_auto_days` | int | the steward's own value (one season) |
+| `migrant_mode` | int | 0 auto, 1 always, 2 never, 3 food days |
+| `migrant_days` | int | days for mode 3 |
+| `domains` | PackedInt32Array | levels 1 (first) – 5 (last) for food, building, craft, trade, defence |
+| `reserve_set_tick` | int | tick the reserve lever was set; -1 auto |
+| `migrants_set_tick` | int | tick the migrant lever was set; -1 auto |
 
 
 ### `get_steward`
