@@ -81,18 +81,17 @@ pub fn forecast(world: &World, res: &SimResources, policy: &FoodPlan) -> Forecas
         lots.extend(extra);
         first_short(&lean_unmet(&lots, day, &ahead))
     });
-    let (need_units, missing_units, short_in) =
-        match needs {
-            Some(needs) if !needs.is_empty() => {
-                let unmet = lean_unmet(&facts.lean_lots, day, &needs);
-                (
-                    needs.iter().sum::<u64>().div_ceil(1000),
-                    unmet.iter().sum::<u64>().div_ceil(1000),
-                    first_short(&unmet),
-                )
-            }
-            _ => (0, 0, None),
-        };
+    let (need_units, missing_units, short_in) = match needs {
+        Some(needs) if !needs.is_empty() => {
+            let unmet = lean_unmet(&facts.lean_lots, day, &needs);
+            (
+                needs.iter().sum::<u64>().div_ceil(1000),
+                unmet.iter().sum::<u64>().div_ceil(1000),
+                first_short(&unmet),
+            )
+        }
+        _ => (0, 0, None),
+    };
     let sick = world
         .query::<(
             &sim_core::components::Agent,
@@ -147,7 +146,10 @@ fn expected_lots(
         day.saturating_add(policy.reserve_days).saturating_add(1),
         pending_immediate.saturating_sub(pending_winter),
     ));
-    let Some(hearth) = crate::runtime::jobs::hearth::hearth_tiles(res).first().copied() else {
+    let Some(hearth) = crate::runtime::jobs::hearth::hearth_tiles(res)
+        .first()
+        .copied()
+    else {
         let total = lots.iter().map(|(_, u)| *u).sum();
         return (lots, total);
     };

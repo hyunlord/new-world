@@ -1977,8 +1977,14 @@ fn play0_row(engine: &SimEngine, day: u64) -> String {
         .world
         .query::<(&Agent, &sim_core::components::Hunger)>()
         .iter()
-        .fold((0f64, 0u32), |(s, n), (_, (_, h))| (s + f64::from(h.value), n + 1));
-    let hunger_x10 = if n == 0 { 0 } else { (sum * 10.0 / f64::from(n)).round() as i64 };
+        .fold((0f64, 0u32), |(s, n), (_, (_, h))| {
+            (s + f64::from(h.value), n + 1)
+        });
+    let hunger_x10 = if n == 0 {
+        0
+    } else {
+        (sum * 10.0 / f64::from(n)).round() as i64
+    };
     let f = sim_systems::runtime::steward::food::forecast::forecast(&engine.world, res, &plan);
     format!(
         "{day},{alive},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
