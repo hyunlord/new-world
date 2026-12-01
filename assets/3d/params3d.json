@@ -102,6 +102,8 @@
     "pick_radius_px": 18,
     "contact_shadow": {"radius": 0.42, "alpha": 0.45},
     "chunk_tiles": 16,
+    "near_cap": 300,
+    "near_shadow_cap": 128,
     "lod_distance": 55.0,
     "simple_above": 2000,
     "simple_lod_distance": 8.0,
