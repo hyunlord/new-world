@@ -12,10 +12,12 @@ use sim_engine::SimResources;
 
 /// Longest food-days projection.
 pub const MAX_DAYS: u32 = 99;
-/// Review fix Q1/Q2: the warning projection always looks this many days ahead at today's
-/// consumption (also past the reserve horizon, e.g. the first days after winter before regrowth),
-/// and the alert fires only for a gap at most this many days away.
+/// Review fix Q1/Q2: the alert fires only for a gap at most this many days away.
 pub const WARN_DAYS: u32 = 7;
+/// Review fix Q1: inside the preparation window and winter the warning projection runs this many
+/// days past the reserve horizon at today's rate (the first days after winter, before regrowth).
+/// Outside that window there is no warning: daily foraging feeds people and stores alone say nothing.
+pub const AFTER_DAYS: usize = 3;
 
 /// One forecast snapshot.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -72,15 +74,13 @@ pub fn forecast(world: &World, res: &SimResources, policy: &FoodPlan) -> Forecas
         .saturating_sub(food_left_after(&facts.lean_lots, day, food_days));
     let needs = lean_needs(res, policy, day, facts.warm_daily_milli);
     let (extra, expected_units) = expected_lots(world, res, policy, &facts);
-    let warn_in = {
-        let mut ahead = needs.clone().unwrap_or_default();
-        if ahead.len() < WARN_DAYS as usize {
-            ahead.resize(WARN_DAYS as usize, daily);
-        }
+    let warn_in = needs.as_ref().filter(|n| !n.is_empty()).and_then(|needs| {
+        let mut ahead = needs.clone();
+        ahead.resize(needs.len() + AFTER_DAYS, daily);
         let mut lots = facts.lean_lots.clone();
         lots.extend(extra);
         first_short(&lean_unmet(&lots, day, &ahead))
-    };
+    });
     let (need_units, missing_units, short_in) =
         match needs {
             Some(needs) if !needs.is_empty() => {

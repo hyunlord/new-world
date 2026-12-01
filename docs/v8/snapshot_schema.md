@@ -2063,7 +2063,7 @@ winter-shortage and expiry-fraction predicates remain in `assets/ui/alerts.json`
 | `reserve_need_units` | int | projected units needed from today to the end of the reserve horizon (0 outside the window) |
 | `reserve_missing_units` | int | projected units missing by then |
 | `short_in` | int | days until the first projected day without enough food; -1 none |
-| `warn_in` | int | as `short_in` with the steward's expected harvest counted, over at least 7 days at today's consumption (issued orders, pending output, ripe plants in the harvest radius up to harvest capacity); -1 none |
+| `warn_in` | int | as `short_in` with the steward's expected harvest counted, over the reserve window plus 3 days at today's rate; none outside the window (issued orders, pending output, ripe plants in the harvest radius up to harvest capacity); -1 none |
 | `expected_units` | int | units of that expected harvest |
 | `short` | bool | 0 ≤ `warn_in` ≤ 7 (food_forecast alert) |
 | `sick` | int | sick people now |
