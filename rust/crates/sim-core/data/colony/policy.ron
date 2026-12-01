@@ -1,0 +1,10 @@
+// PLAY0a domain priorities (brief PLAY0 §2.2, PLANNER-ANSWER-1 §1). Level 1 = first, 5 = last, 3 = default.
+// A domain's level reorders the job-assignment rounds inside one priority pass (assign.rs); weights only break
+// ties between domains at the same level (all 0 = the authored round order). The edible-haul round is Food.
+// level_permille scales counted automatic actions: defence = steward rule 7 max_defenders, trade = rule 20 max_trades.
+(
+    schema_version: 1,
+    works: [(Hunt, Food), (Build, Building), (Craft, Craft), (Split, Craft)],
+    weights: [(Food, 0), (Building, 0), (Craft, 0), (Trade, 0), (Defence, 0)],
+    level_permille: (2000, 1500, 1000, 500, 0),
+)

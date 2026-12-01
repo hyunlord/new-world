@@ -379,6 +379,9 @@ pub struct SimResources {
     /// Saved separately in the v7 body so the v6 resource layout stays readable.
     #[serde(skip)]
     pub steward: sim_core::colony::steward::StewardState,
+    /// PLAY0a player policy, persisted in the format-30 tail.
+    #[serde(skip)]
+    pub policy: sim_core::colony::policy::PlayerPolicy,
 
     /// Persisted separately in the v8 body; empty for historical bundled worlds.
     #[serde(skip)]
@@ -898,6 +901,7 @@ impl SimResources {
             material_blocking_cache: blocking_cache,
             current_tick: 0,
             steward: Default::default(),
+            policy: Default::default(),
             content_state: Default::default(),
             mind: Default::default(),
             food: Default::default(),

@@ -110,7 +110,8 @@ pub const MAGIC: [u8; 8] = *b"WORLDSIM";
 ///      spots (`ColonyState::sleep_spots`) and what each person made lately (`ColonyState::made_by`).
 /// 28 = individual discovery evidence, processed keys and knowledge generations.
 /// 29 = last-use tick and proficiency anchors for exponential retention.
-pub const FORMAT_VERSION: u32 = 29;
+/// 30 = PLAY0a player policy tail (`SimResources::policy`: reserve days, migrants, domain levels).
+pub const FORMAT_VERSION: u32 = 30;
 mod cultivation_catalog;
 mod cultivation_validation;
 mod legacy_cultivation_v15;
@@ -341,6 +342,13 @@ struct BodyV29 {
     retention: retention::Anchors,
 }
 
+#[cfg_attr(test, derive(Serialize))]
+#[derive(Deserialize)]
+struct BodyV30 {
+    legacy: BodyV29,
+    policy: sim_core::colony::policy::PlayerPolicy,
+}
+
 /// Exact format12 body, before independently persisted food state.
 #[derive(Serialize, Deserialize)]
 struct LegacyBodyV12 {
@@ -390,6 +398,13 @@ pub fn save(engine: &mut SimEngine) -> Result<Vec<u8>, SaveError> {
 #[doc(hidden)]
 pub fn save_format25(engine: &mut SimEngine) -> Result<Vec<u8>, SaveError> {
     save_as(engine, 25)
+}
+
+/// Write the exact format29 layout (no player-policy tail) of `engine`; used by the PLAY0a
+/// legacy-migration test.
+#[doc(hidden)]
+pub fn save_format29(engine: &mut SimEngine) -> Result<Vec<u8>, SaveError> {
+    save_as(engine, 29)
 }
 
 /// Write the exact format26 layout (no parked-craft tail) of `engine`; used by the CONTENT1
@@ -480,6 +495,14 @@ fn save_as(engine: &mut SimEngine, version: u32) -> Result<Vec<u8>, SaveError> {
     if version >= 29 {
         payload.extend(encode(&anchors).map_err(SaveError::Encode)?);
     }
+    if version >= 30 {
+        engine
+            .resources
+            .policy
+            .validate()
+            .map_err(SaveError::Encode)?;
+        payload.extend(encode(&engine.resources.policy).map_err(SaveError::Encode)?);
+    }
     let envelope = Envelope {
         revision: catalog.revision().to_owned(),
         payload,
@@ -550,6 +573,7 @@ pub fn load_with(
     let mut sleep_spots = std::collections::BTreeMap::new();
     let mut made_by = std::collections::BTreeMap::new();
     let mut practice_evidence = sim_core::colony::practice::PracticeEvidence::default();
+    let mut policy = sim_core::colony::policy::PlayerPolicy::default();
     let mut body: Body = if legacy {
         let old: LegacyBody = decode(encoded).map_err(SaveError::Decode)?;
         Body {
@@ -783,8 +807,14 @@ pub fn load_with(
                     let current: BodyV28 = if source_version == 28 {
                         decode(&envelope.payload).map_err(SaveError::Decode)?
                     } else {
-                        let current: BodyV29 =
-                            decode(&envelope.payload).map_err(SaveError::Decode)?;
+                        let current: BodyV29 = if source_version == 29 {
+                            decode(&envelope.payload).map_err(SaveError::Decode)?
+                        } else {
+                            let current: BodyV30 =
+                                decode(&envelope.payload).map_err(SaveError::Decode)?;
+                            policy = current.policy;
+                            current.legacy
+                        };
                         retention_anchors = Some(current.retention);
                         current.legacy
                     };
@@ -813,6 +843,8 @@ pub fn load_with(
     resources.colony.sleep_spots = sleep_spots;
     resources.colony.made_by = made_by;
     resources.colony.practice_evidence = practice_evidence;
+    policy.validate().map_err(SaveError::Decode)?;
+    resources.policy = policy;
     resources.colony.buildings = body.buildings;
     growth.restore(&mut resources);
     growth::validate(&resources).map_err(SaveError::Decode)?;
@@ -1125,6 +1157,7 @@ fn read_header(bytes: &[u8]) -> Result<&[u8], SaveError> {
         && found != 26
         && found != 27
         && found != 28
+        && found != 29
     {
         return Err(SaveError::Version {
             found,

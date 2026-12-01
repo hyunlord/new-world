@@ -1520,6 +1520,38 @@ pub fn resolve(
         ("set_steward_defence", None) => vec![Command::SetStewardDefence {
             on: spec["on"].as_bool().ok_or("set_steward_defence needs on")?,
         }],
+        ("set_reserve_policy", None) => vec![Command::SetReservePolicy {
+            days: spec["days"]
+                .as_u64()
+                .map(|d| u8::try_from(d).map_err(|_| "set_reserve_policy days"))
+                .transpose()?,
+        }],
+        ("set_migrant_policy", None) => {
+            let name = spec["policy"]
+                .as_str()
+                .ok_or("set_migrant_policy needs policy")?;
+            let days = u8::try_from(spec["days"].as_u64().unwrap_or(0))
+                .map_err(|_| "set_migrant_policy days")?;
+            vec![Command::SetMigrantPolicy {
+                policy: sim_core::colony::policy::MigrantPolicy::from_parts(name, days)
+                    .ok_or_else(|| format!("unknown migrant policy {name}"))?,
+            }]
+        }
+        ("set_domain_priority", None) => {
+            let name = spec["domain"]
+                .as_str()
+                .ok_or("set_domain_priority needs domain")?;
+            vec![Command::SetDomainPriority {
+                domain: sim_core::colony::policy::Domain::from_name(name)
+                    .ok_or_else(|| format!("unknown domain {name}"))?,
+                level: u8::try_from(
+                    spec["level"]
+                        .as_u64()
+                        .ok_or("set_domain_priority needs level")?,
+                )
+                .map_err(|_| "set_domain_priority level")?,
+            }]
+        }
         ("set_steward_extended", None) => vec![Command::SetStewardExtended {
             on: spec["on"]
                 .as_bool()
@@ -1638,6 +1670,14 @@ pub fn command_json(tick: u64, cmd: &Command) -> Value {
         Command::Steward { .. } => return Value::Null,
         Command::SetStewardDefence { on } => json!({"on":on}),
         Command::SetStewardExtended { on } => json!({"on":on}),
+        Command::SetReservePolicy { days } => json!({ "days": days }),
+        Command::SetMigrantPolicy { policy } => {
+            let (name, days) = policy.parts();
+            json!({"policy": name, "days": days})
+        }
+        Command::SetDomainPriority { domain, level } => {
+            json!({"domain": domain.name(), "level": level})
+        }
         Command::ZoneField { min, max, crop } => {
             json!({"x0":min.0,"y0":min.1,"x1":max.0,"y1":max.1,"crop":sim_core::colony::content::installed_or_bundled().crop(*crop).map(|def|def.identity.id.as_str())})
         }
@@ -1911,6 +1951,43 @@ fn probe_world(seed: u64, story: &str, neighbours: &str) -> SimEngine {
     engine
 }
 
+const PLAY0_HEADER: &str = "day,alive,accepted,declined,stored_units,usable_units,daily_milli,food_days,short_in,reserve_days,reserve_need,reserve_missing,sick";
+
+/// PLAY0a: one day's forecast row (the same forecast the player sees), for the seed-5 branch comparison.
+fn play0_row(engine: &SimEngine, day: u64) -> String {
+    let res = &engine.resources;
+    let alive = engine.world.query::<&Agent>().iter().count();
+    let tallies = &res.colony.neighbours.tallies;
+    let plan = sim_core::colony::steward::rules().ok().and_then(|data| {
+        data.rules.iter().find_map(|rule| match &rule.action {
+            sim_core::colony::steward::Action::FoodPlan(plan) => Some(plan.clone()),
+            _ => None,
+        })
+    });
+    let Some(plan) = plan else {
+        return format!(
+            "{day},{alive},{},{},,,,,,,,,\n",
+            tallies.accepted, tallies.declined
+        );
+    };
+    let facts = sim_systems::runtime::steward::food::summary(&engine.world, res, &plan);
+    let f = sim_systems::runtime::steward::food::forecast::forecast(&engine.world, res, &plan);
+    format!(
+        "{day},{alive},{},{},{},{},{},{},{},{},{},{},{}\n",
+        tallies.accepted,
+        tallies.declined,
+        facts.stored_units,
+        facts.usable_units,
+        facts.daily_milli,
+        f.food_days,
+        f.short_in.map_or(-1, i64::from),
+        f.reserve_days,
+        f.need_units,
+        f.missing_units,
+        f.sick
+    )
+}
+
 fn run_seed(args: &ColonyArgs, script: &[ScriptEntry], seed: u64) -> Result<SeedRun, String> {
     let mut engine = probe_world(seed, &args.story, &args.neighbours);
     let mut mind_coverage = crate::mind_coverage::MindCoverage::default();
@@ -1966,6 +2043,7 @@ fn run_seed(args: &ColonyArgs, script: &[ScriptEntry], seed: u64) -> Result<Seed
     let mut cap_target_by_day: Vec<Value> = Vec::with_capacity(args.days as usize);
     let (mut ledger_bad, mut reserve_bad, mut first_bad) = (0u64, 0u64, Value::Null);
     let mut fingerprints = BTreeMap::new();
+    let mut play0_rows: Vec<String> = Vec::new();
     let mut tick_ns: Vec<u64> = Vec::with_capacity(total as usize);
     let mut demography = super::demography::Demography::new(&engine);
     let mut economy = super::economy::Economy::new();
@@ -2133,6 +2211,7 @@ fn run_seed(args: &ColonyArgs, script: &[ScriptEntry], seed: u64) -> Result<Seed
             }
             if after % DAY == 0 {
                 fingerprints.insert(after / DAY, print);
+                play0_rows.push(play0_row(&engine, after / DAY));
                 // LOOP-CAL-9: per-day log count (ground + in zones) and cap target.
                 let c = &engine.resources.colony;
                 let day_logs: u64 = c
@@ -2155,6 +2234,11 @@ fn run_seed(args: &ColonyArgs, script: &[ScriptEntry], seed: u64) -> Result<Seed
             }
         }
     }
+    std::fs::write(
+        args.out.join(format!("colony_s{seed}_play0.csv")),
+        format!("{PLAY0_HEADER}\n{}", play0_rows.join("")),
+    )
+    .map_err(|e| e.to_string())?;
     if let Some(dir) = &args.commands_out {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         std::fs::write(
@@ -2455,6 +2539,70 @@ mod tests {
         assert_eq!(
             std::fs::read(base.join("log/colony_s5_commands.json")).expect("log"),
             std::fs::read(base.join("log2/colony_s5_commands.json")).expect("log2"),
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_play0_policy_log_replays_to_a_byte_identical_summary_and_play0_csv() {
+        let base = std::env::temp_dir().join(format!("play0_replay_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let script = base.join("script.json");
+        std::fs::create_dir_all(&base).expect("tmp");
+        std::fs::write(
+            &script,
+            r#"[{"tick": 60, "cmd": "set_reserve_policy", "days": 20},
+                {"tick": 60, "cmd": "set_migrant_policy", "policy": "always"},
+                {"tick": 1500, "cmd": "set_domain_priority", "domain": "food", "level": 1}]"#,
+        )
+        .expect("script");
+        let first = ColonyArgs {
+            seeds: 5..6,
+            days: 2,
+            workers: 1,
+            out: base.join("first"),
+            commands: Some(script),
+            commands_out: Some(base.join("log")),
+            check_determinism: false,
+            chronicle_out: None,
+            save_at: None,
+            save_out: None,
+            story: "on".into(),
+            neighbours: "on".into(),
+            steward: true,
+            defence: None,
+            mux2_policy: None,
+            b4: None,
+        };
+        run(&first).expect("scripted run");
+        let replay = ColonyArgs {
+            out: base.join("replay"),
+            commands: Some(base.join("log").join("colony_s5_commands.json")),
+            commands_out: Some(base.join("log2")),
+            ..first.clone()
+        };
+        run(&replay).expect("replay");
+        for name in ["summary.json", "colony_s5_play0.csv"] {
+            assert_eq!(
+                std::fs::read(base.join("first").join(name)).expect("a"),
+                std::fs::read(base.join("replay").join(name)).expect("b"),
+                "{name} differs"
+            );
+        }
+        let log = std::fs::read_to_string(base.join("log/colony_s5_commands.json")).expect("log");
+        for name in [
+            "set_reserve_policy",
+            "set_migrant_policy",
+            "set_domain_priority",
+        ] {
+            assert!(log.contains(name), "{name} logged");
+        }
+        let csv = std::fs::read_to_string(base.join("first/colony_s5_play0.csv")).expect("csv");
+        assert!(
+            csv.lines()
+                .nth(1)
+                .is_some_and(|row| row.split(',').nth(9) == Some("20")),
+            "{csv}"
         );
         let _ = std::fs::remove_dir_all(&base);
     }

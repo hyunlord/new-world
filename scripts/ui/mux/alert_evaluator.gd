@@ -6,7 +6,7 @@ const Content = preload("res://scripts/ui/content_context.gd")
 
 const INTERVAL: float = 0.5
 const OPERATORS: Array[String] = ["eq", "ne", "lt", "lte", "gt", "gte"]
-const TARGETS: Array[String] = ["tile", "person", "room", "technique", "animal", "migrant", "trader"]
+const TARGETS: Array[String] = ["tile", "person", "room", "technique", "animal", "migrant", "trader", "forecast"]
 
 var last_error: String = ""
 var data_error: String = ""

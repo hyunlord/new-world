@@ -60,6 +60,22 @@ pub(in crate::ffi) fn summary_to_dict(row: Option<&FoodSummaryView>) -> VarDicti
     out.set("winter_in", i64::from(row.winter_in));
     out.set("preparing", row.preparing);
     out.set("expiring_units", integer(row.expiring));
+    // PLAY0a forecast panel and the food_forecast alert.
+    let f = &row.forecast;
+    out.set("food_days", i64::from(f.food_days));
+    out.set("spoil_units", integer(f.spoil_units));
+    out.set("reserve_days", i64::from(f.reserve_days));
+    out.set("reserve_set", f.reserve_set);
+    out.set("reserve_need_units", integer(f.need_units));
+    out.set("reserve_missing_units", integer(f.missing_units));
+    out.set("short_in", f.short_in.map_or(-1, i64::from));
+    out.set("short", f.short_in.is_some());
+    out.set("sick", i64::from(f.sick));
+    out.set("firewood_days", row.firewood_days);
+    out.set("reserve_order_day", row.reserve_order_day);
+    out.set("migrant_order_day", row.migrant_order_day);
+    out.set("migrant_policy", row.migrant_policy.0);
+    out.set("migrant_policy_days", row.migrant_policy.1);
     out.set("x", i64::from(row.tile.0));
     out.set("y", i64::from(row.tile.1));
     out

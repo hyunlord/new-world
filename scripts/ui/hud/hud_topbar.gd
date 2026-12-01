@@ -29,6 +29,7 @@ const TeachPanel = preload("res://scripts/ui/panels/teach_panel.gd")
 const StoryBanner = preload("res://scripts/ui/hud/story_banner.gd")
 const NeighboursPanel = preload("res://scripts/ui/panels/neighbours_panel.gd")
 const MigrantPanel = preload("res://scripts/ui/panels/migrant_panel.gd")
+const PolicyPanel = preload("res://scripts/ui/panels/policy_panel.gd")
 const TradePanel = preload("res://scripts/ui/panels/trade_panel.gd")
 const RISK_COLOR: Color = Color("e05a48")
 const QUIET_COLOR: Color = Color("c8b89a")
@@ -192,7 +193,7 @@ func _ready() -> void:
 
 
 	for entry: Array in [["TechPanel", TechPanel], ["TeachPanel", TeachPanel], ["StoryBanner", StoryBanner], ["NeighboursPanel", NeighboursPanel],
-			["MigrantPanel", MigrantPanel], ["TradePanel", TradePanel]]:
+			["MigrantPanel", MigrantPanel], ["TradePanel", TradePanel], ["PolicyPanel", PolicyPanel]]:
 		if get_parent() != null and get_parent().get_node_or_null(str(entry[0])) == null:
 			var panel_node: Control = (entry[1] as GDScript).new()
 			panel_node.name = str(entry[0])

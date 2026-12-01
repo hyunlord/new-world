@@ -348,6 +348,7 @@ where
             material_blocking_cache: old.material_blocking_cache,
             current_tick: old.current_tick,
             steward: old.steward,
+            policy: Default::default(),
             building_event_queue: old.building_event_queue,
             causal_log: old.causal_log.into(),
             next_event_id: old.next_event_id,

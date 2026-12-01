@@ -37,6 +37,7 @@ mod orders;
 pub mod ore;
 pub mod paths;
 pub mod people;
+pub mod policy;
 pub mod practice;
 pub mod processing;
 pub mod reputation;

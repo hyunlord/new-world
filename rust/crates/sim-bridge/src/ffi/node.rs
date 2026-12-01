@@ -1166,6 +1166,41 @@ impl WorldSimNode {
         ))
     }
 
+    /// PLAY0a: winter reserve policy in days (0..=30); negative = auto (the steward's own).
+    #[func]
+    fn cmd_set_reserve_policy(&mut self, days: i64) -> VarDictionary {
+        result_to_dict(super::steward::submit_set_reserve_policy(
+            &mut self.engine,
+            days,
+        ))
+    }
+
+    /// PLAY0a: migrant policy (0 auto, 1 always, 2 never, 3 only while food lasts `days`).
+    #[func]
+    fn cmd_set_migrant_policy(&mut self, mode: i64, days: i64) -> VarDictionary {
+        result_to_dict(super::steward::submit_set_migrant_policy(
+            &mut self.engine,
+            mode,
+            days,
+        ))
+    }
+
+    /// PLAY0a: one work domain's level (domain 0 food, 1 building, 2 craft, 3 trade, 4 defence; level 1..=5).
+    #[func]
+    fn cmd_set_domain_priority(&mut self, domain: i64, level: i64) -> VarDictionary {
+        result_to_dict(super::steward::submit_set_domain_priority(
+            &mut self.engine,
+            domain,
+            level,
+        ))
+    }
+
+    /// PLAY0a: the player policy (reserve days, migrant policy, domain levels).
+    #[func]
+    fn get_policy(&self) -> VarDictionary {
+        super::steward::policy_to_dict(&self.engine)
+    }
+
     /// M4: one node's detail — holders with proficiency, who could learn it,
     /// discovery conditions (met or not) and what it gates.
     #[func]

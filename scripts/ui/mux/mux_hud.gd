@@ -52,6 +52,7 @@ var _why_button: Button
 var _help_button: Button
 var _goals_button: Button
 var _settings_button: Button
+var _policy_button: Button
 var _legacy: LegacyLayout
 var _mux2_profile: bool = OS.get_environment("WORLDSIM_MUX2_PROFILE") == "1"
 var _mux2_frame: int = -1
@@ -155,6 +156,7 @@ func _ready() -> void:
 	for entry: Array in [["PrioritiesButton", "priorities", "PriorityPanel", "toggle_visible", "priorities"], ["TechButton", "book", "TechPanel", "open", "tech"], ["NeighboursButton", "people", "NeighboursPanel", "open", "neighbours"]]:
 		var button: Button = _button(str(entry[0]), str(entry[1]), _open_panel.bind(str(entry[2]), str(entry[3])))
 		button.set_meta("mux_control", str(entry[4]))
+	_policy_button = _button("PolicyButton", "", _open_panel.bind("PolicyPanel", "toggle_visible"))
 	_settings_button = _button("SettingsButton", "settings", settings.toggle_panel)
 	_help_button = _button("HelpButton", "", help.toggle_panel)
 	minimap.map_used.connect(func() -> void: helper.observe("minimap_used"))
@@ -217,6 +219,8 @@ func _locale_changed(_language: String) -> void:
 	_goals_button.text = _loc("MUX_GOALS_TITLE")
 	_goals_button.tooltip_text = catalog.tooltip("goals")
 	_settings_button.text = _loc("MUX_SETTINGS_TITLE")
+	_policy_button.text = _loc("PLAY0_POLICY_BUTTON")
+	_policy_button.tooltip_text = _loc("PLAY0_POLICY_TITLE")
 	_settings_button.tooltip_text = _loc("MUX_SETTINGS_TITLE")
 	for child: Node in _actions.get_children():
 		if child is Button and child.has_meta("mux_control"):
@@ -581,6 +585,11 @@ func jump_to(target: Dictionary) -> void:
 		var panel: Node = get_parent().get_node_or_null("RoomPanel")
 		if panel != null:
 			panel.call("display_room", int(target.get("id", -1)))
+	elif kind == "forecast":
+		# PLAY0a: the forecast alert opens the forecast with its levers (reserve, migrants).
+		var policy_panel: Node = get_parent().get_node_or_null("PolicyPanel")
+		if policy_panel != null:
+			policy_panel.call("open")
 	elif kind in ["migrant", "trader"]:
 		var panel: Node = get_parent().get_node_or_null("MigrantPanel" if kind == "migrant" else "TradePanel")
 		if panel != null:

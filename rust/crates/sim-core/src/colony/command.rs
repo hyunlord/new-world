@@ -440,6 +440,23 @@ pub enum Command {
         /// What the colony takes: `(goods index, count)`.
         take: Vec<(u16, u16)>,
     },
+    /// PLAY0a: winter reserve target in days (0..=30) past winter's start; None = the steward's own.
+    SetReservePolicy {
+        /// Days, or None for auto.
+        days: Option<u8>,
+    },
+    /// PLAY0a: migrant acceptance policy.
+    SetMigrantPolicy {
+        /// The policy.
+        policy: super::policy::MigrantPolicy,
+    },
+    /// PLAY0a: one work domain's level, 1 (first) ..= 5 (last).
+    SetDomainPriority {
+        /// The domain.
+        domain: super::policy::Domain,
+        /// Its level.
+        level: u8,
+    },
 }
 
 impl Command {
@@ -496,6 +513,9 @@ impl Command {
             Self::DesignateSlaughter { .. } => "designate_slaughter",
             Self::DesignateMine { .. } => "designate_mine",
             Self::TradeFromCard { .. } => "trade_from_card",
+            Self::SetReservePolicy { .. } => "set_reserve_policy",
+            Self::SetMigrantPolicy { .. } => "set_migrant_policy",
+            Self::SetDomainPriority { .. } => "set_domain_priority",
         }
     }
 }

@@ -287,6 +287,16 @@
           "multiplier": 0.2
         }
       ]
+    },
+    "food_forecast": {
+      "collection": "food_supply",
+      "predicates": [
+        {
+          "field": "short",
+          "op": "eq",
+          "value": true
+        }
+      ]
     }
   },
   "alerts": [
@@ -451,6 +461,15 @@
       "explanation_key": "M6A_ALERT_WINTER_WHY",
       "fix_key": "M6A_ALERT_WINTER_FIX",
       "jump_target": "tile"
+    },
+    {
+      "id": "food_forecast",
+      "condition_id": "food_forecast",
+      "severity": "warning",
+      "text_key": "PLAY0_ALERT_FORECAST",
+      "explanation_key": "PLAY0_ALERT_FORECAST_WHY",
+      "fix_key": "PLAY0_ALERT_FORECAST_FIX",
+      "jump_target": "forecast"
     },
     {
       "id": "food_spoil",

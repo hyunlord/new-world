@@ -1,6 +1,7 @@
 //! Demand-limited food orders and observable physical winter stores.
 mod cooking;
 mod dependencies;
+pub mod forecast;
 mod harvest;
 mod observe;
 mod preservation;

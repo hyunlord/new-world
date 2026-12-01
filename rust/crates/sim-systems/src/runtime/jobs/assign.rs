@@ -212,6 +212,31 @@ enum Admission {
     Edible,
 }
 
+/// PLAY0a (brief §2.2): inside one priority pass, rounds run by their work domain's player level
+/// (1 first), then the domain's policy.ron weight; ties keep the authored order (stable sort), so
+/// every domain at the default level reproduces it exactly. Rounds outside every domain sit at the
+/// default level. The edible-haul round is Food.
+fn domain_order(
+    rounds: &mut [(u8, Option<WorkType>, Admission)],
+    policy: &sim_core::colony::policy::PlayerPolicy,
+) {
+    use sim_core::colony::policy::{data, Domain, DEFAULT_LEVEL};
+    if policy.domains == [DEFAULT_LEVEL; 5] {
+        return;
+    }
+    let data = data();
+    rounds.sort_by_key(|&(pass, work, admission)| {
+        let domain = match admission {
+            Admission::Edible => Some(Domain::Food),
+            Admission::LooseFuel => None,
+            Admission::Normal | Admission::UrgentFuel => work.and_then(|w| data.domain_of(w)),
+        };
+        let (level, weight) =
+            domain.map_or((DEFAULT_LEVEL, 0), |d| (policy.level(d), data.weight(d)));
+        (pass, level, weight)
+    });
+}
+
 fn urgent_fuel_bill(resources: &SimResources) -> bool {
     let Some(tonight) = prospective_fuel_need(resources) else {
         return false;
@@ -1665,6 +1690,8 @@ impl RuntimeSystem for JobAssignSystem {
         } else {
             vec![(0, None, Admission::Normal)]
         };
+        let mut rounds = rounds;
+        domain_order(&mut rounds, &resources.policy);
         let mut assigned: std::collections::BTreeSet<AgentId> = std::collections::BTreeSet::new();
         // M4: today's apprenticeship sessions first (both partners must be free).
         if let Some(k) = knowledge_rule {
@@ -2189,3 +2216,69 @@ mod age_haul_tests;
 #[cfg(test)]
 #[path = "age_arrival_tests.rs"]
 mod age_arrival_tests;
+
+#[cfg(test)]
+mod play0_domain_tests {
+    use super::{domain_order, Admission, WorkType};
+    use sim_core::colony::policy::{Domain, PlayerPolicy};
+
+    fn rounds() -> Vec<(u8, Option<WorkType>, Admission)> {
+        let mut out = Vec::new();
+        for pass in 1..=2 {
+            out.push((pass, Some(WorkType::Haul), Admission::LooseFuel));
+            for work in WorkType::ALL {
+                if work == WorkType::Craft {
+                    out.push((pass, Some(WorkType::Haul), Admission::Edible));
+                }
+                out.push((pass, Some(work), Admission::Normal));
+                if work == WorkType::Craft {
+                    out.push((pass, Some(WorkType::Split), Admission::UrgentFuel));
+                }
+            }
+        }
+        out
+    }
+
+    fn key(r: &(u8, Option<WorkType>, Admission)) -> (u8, Option<WorkType>, u8) {
+        let a = match r.2 {
+            Admission::Normal => 0,
+            Admission::LooseFuel => 1,
+            Admission::UrgentFuel => 2,
+            Admission::Edible => 3,
+        };
+        (r.0, r.1, a)
+    }
+
+    #[test]
+    fn default_levels_keep_the_authored_round_order() {
+        let mut r = rounds();
+        domain_order(&mut r, &PlayerPolicy::default());
+        assert_eq!(
+            r.iter().map(key).collect::<Vec<_>>(),
+            rounds().iter().map(key).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn food_first_and_craft_last_reorder_inside_each_pass_only() {
+        let mut policy = PlayerPolicy::default();
+        policy.domains[usize::from(Domain::Food.code())] = 1;
+        policy.domains[usize::from(Domain::Craft.code())] = 5;
+        let mut r = rounds();
+        domain_order(&mut r, &policy);
+        for pass in 1..=2u8 {
+            let in_pass: Vec<_> = r.iter().filter(|x| x.0 == pass).map(key).collect();
+            // Food (edible haul, hunt) leads the pass; the craft domain (craft, both split rounds) closes it.
+            assert_eq!(in_pass[0], (pass, Some(WorkType::Haul), 3));
+            assert_eq!(in_pass[1], (pass, Some(WorkType::Hunt), 0));
+            let craft = |k: &(u8, Option<WorkType>, u8)| {
+                matches!(k.1, Some(WorkType::Craft | WorkType::Split))
+            };
+            let first = in_pass.iter().position(craft).expect("craft rounds");
+            assert!(in_pass[first..].iter().all(craft), "{in_pass:?}");
+            assert_eq!(in_pass[first], (pass, Some(WorkType::Craft), 0));
+        }
+        // Passes never mix: every pass-1 round precedes every pass-2 round.
+        assert!(r.windows(2).all(|w| w[0].0 <= w[1].0));
+    }
+}

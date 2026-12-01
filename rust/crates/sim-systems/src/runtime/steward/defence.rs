@@ -77,6 +77,15 @@ impl RuntimeSystem for StewardDefenceSystem {
         else {
             return;
         };
+        // PLAY0a: the defence domain level scales the authored defender count (policy.ron).
+        let max_defenders = res
+            .policy
+            .scaled(
+                sim_core::colony::policy::Domain::Defence,
+                u32::from(max_defenders),
+            )
+            .try_into()
+            .unwrap_or(max_defenders);
         let Some(hearth) = crate::worldgen::colony::hearth(res) else {
             return;
         };

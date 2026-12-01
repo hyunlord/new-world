@@ -121,6 +121,83 @@ pub fn submit_set_steward_defence(engine: &mut SimEngine, on: bool) -> CommandRe
     sim_systems::commands::submit(engine, Command::SetStewardDefence { on })
 }
 
+/// PLAY0a: winter reserve policy, days 0..=30 or a negative value for auto.
+pub fn submit_set_reserve_policy(engine: &mut SimEngine, days: i64) -> CommandResult {
+    let days = if days < 0 {
+        None
+    } else {
+        match u8::try_from(days) {
+            Ok(days) => Some(days),
+            Err(_) => {
+                return CommandResult::rejected(sim_core::colony::RejectReason::Unknown);
+            }
+        }
+    };
+    sim_systems::commands::submit(engine, Command::SetReservePolicy { days })
+}
+
+/// PLAY0a: migrant policy by bridge code (0 auto, 1 always, 2 never, 3 food ≥ `days`).
+pub fn submit_set_migrant_policy(engine: &mut SimEngine, mode: i64, days: i64) -> CommandResult {
+    use sim_core::colony::policy::MigrantPolicy;
+    let policy = match (mode, u8::try_from(days)) {
+        (0, _) => MigrantPolicy::Auto,
+        (1, _) => MigrantPolicy::Always,
+        (2, _) => MigrantPolicy::Never,
+        (3, Ok(days)) => MigrantPolicy::FoodDays(days),
+        _ => return CommandResult::rejected(sim_core::colony::RejectReason::Unknown),
+    };
+    sim_systems::commands::submit(engine, Command::SetMigrantPolicy { policy })
+}
+
+/// PLAY0a: one domain's level by bridge code (domain 0..=4, level 1..=5).
+pub fn submit_set_domain_priority(
+    engine: &mut SimEngine,
+    domain: i64,
+    level: i64,
+) -> CommandResult {
+    let (Some(domain), Ok(level)) = (
+        u8::try_from(domain)
+            .ok()
+            .and_then(sim_core::colony::policy::Domain::from_code),
+        u8::try_from(level),
+    ) else {
+        return CommandResult::rejected(sim_core::colony::RejectReason::Unknown);
+    };
+    sim_systems::commands::submit(engine, Command::SetDomainPriority { domain, level })
+}
+
+/// PLAY0a: the player policy as plain values for the policy panel.
+pub fn policy_to_dict(engine: &SimEngine) -> VarDictionary {
+    let p = &engine.resources.policy;
+    let mut d = VarDictionary::new();
+    d.set("reserve_days", p.reserve_days.map_or(-1, i64::from));
+    d.set(
+        "reserve_auto_days",
+        i64::from(engine.resources.rules.calendar.days_per_season),
+    );
+    let (mode, days) = match p.migrants {
+        sim_core::colony::policy::MigrantPolicy::Auto => (0, 0),
+        sim_core::colony::policy::MigrantPolicy::Always => (1, 0),
+        sim_core::colony::policy::MigrantPolicy::Never => (2, 0),
+        sim_core::colony::policy::MigrantPolicy::FoodDays(days) => (3, i64::from(days)),
+    };
+    d.set("migrant_mode", mode);
+    d.set("migrant_days", days);
+    let levels: Vec<i32> = p.domains.iter().map(|l| i32::from(*l)).collect();
+    d.set("domains", PackedInt32Array::from(levels.as_slice()));
+    d.set(
+        "reserve_set_tick",
+        p.reserve_set
+            .map_or(-1, |t| i64::try_from(t).unwrap_or(i64::MAX)),
+    );
+    d.set(
+        "migrants_set_tick",
+        p.migrants_set
+            .map_or(-1, |t| i64::try_from(t).unwrap_or(i64::MAX)),
+    );
+    d
+}
+
 /// Log the extended steward mode change through the ordinary command path.
 pub fn submit_set_steward_extended(engine: &mut SimEngine, on: bool) -> CommandResult {
     sim_systems::commands::submit(engine, Command::SetStewardExtended { on })

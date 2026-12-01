@@ -48,6 +48,8 @@ const GETTERS: Array[String] = [
 	"get_story", "get_animals", "get_livestock", "get_outcrops", "get_drafted",
 	# M5.5: the two neighbours, their migrant waves and caravans, the eureka clues and the tallies.
 	"get_neighbours", "get_ui_facts", "get_steward",
+	# PLAY0a: the player policy (reserve days, migrant policy, domain levels).
+	"get_policy",
 	# M-READ: diagnosis, requests and current task (cached per tick).
 	"get_settlement_diagnosis", "get_requests", "get_current_task",
 	# M-LOOP: the food card's validated harvest rectangle (cached per tick).
@@ -87,6 +89,8 @@ const MUTATORS: Array[String] = [
 	"cmd_designate_mine", "cmd_trade_from_card",
 	# M1.5 save files: save_world(path) -> bool, load_world(path) -> bool (a load replaces the world).
 	"save_world", "load_world", "cmd_set_steward", "cmd_set_steward_defence", "cmd_set_steward_extended",
+	# PLAY0a policy levers.
+	"cmd_set_reserve_policy", "cmd_set_migrant_policy", "cmd_set_domain_priority",
 ]
 var _world: Node
 var _cache: Dictionary = {}

@@ -124,18 +124,30 @@ pub(super) fn migrants(
         let need = fed * u64::from(daily_milli) * u64::from(food_days);
         // CONTENT1 (D-CONTENT1-5, -9): no newcomers while the stores, with what they will bring in,
         // will not last until the next reliable food.
-        let lean = policy.is_some_and(|policy| {
-            let extra = after - population + joined;
-            let mut joiners = crate::runtime::steward::food::Joiners::eaters(extra, policy);
-            if labour {
-                let brought = gathered.saturating_mul(extra);
-                joiners.net_milli = i64::try_from(joiners.demand_milli).unwrap_or(i64::MAX)
-                    - i64::try_from(brought).unwrap_or(i64::MAX);
-                joiners.reserve_only = true;
+        let lean = || {
+            policy.is_some_and(|policy| {
+                let extra = after - population + joined;
+                let mut joiners = crate::runtime::steward::food::Joiners::eaters(extra, policy);
+                if labour {
+                    let brought = gathered.saturating_mul(extra);
+                    joiners.net_milli = i64::try_from(joiners.demand_milli).unwrap_or(i64::MAX)
+                        - i64::try_from(brought).unwrap_or(i64::MAX);
+                    joiners.reserve_only = true;
+                }
+                crate::runtime::steward::food::horizon_short_with(world, res, policy, joiners)
+            })
+        };
+        // PLAY0a: the player's migrant policy replaces the steward's judgement when set.
+        use sim_core::colony::policy::MigrantPolicy;
+        let welcome = match res.policy.migrants {
+            MigrantPolicy::Auto => food >= need && !lean(),
+            MigrantPolicy::Always => true,
+            MigrantPolicy::Never => false,
+            MigrantPolicy::FoodDays(days) => {
+                food >= after * u64::from(daily_milli) * u64::from(days)
             }
-            crate::runtime::steward::food::horizon_short_with(world, res, policy, joiners)
-        });
-        if food >= need && !lean && after <= u64::from(rule.population_cap) {
+        };
+        if welcome && after <= u64::from(rule.population_cap) {
             joined += newcomers;
             population = after;
             out.push(Command::AcceptMigrants { wave: wave.id });
@@ -156,7 +168,14 @@ pub(super) fn barter(world: &World, res: &SimResources, plan: &BarterPlan) -> Ve
         .neighbours
         .caravans
         .iter()
-        .filter(|c| matches!(c.state, VisitState::Waiting { .. }) && c.trades < plan.max_trades)
+        // PLAY0a: the trade domain level scales the authored barter count (policy.ron).
+        .filter(|c| {
+            matches!(c.state, VisitState::Waiting { .. })
+                && c.trades
+                    < res
+                        .policy
+                        .scaled(sim_core::colony::policy::Domain::Trade, plan.max_trades)
+        })
         .collect();
     if caravans.is_empty() {
         return Vec::new();

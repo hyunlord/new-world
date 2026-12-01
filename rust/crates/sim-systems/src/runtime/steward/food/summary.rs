@@ -35,7 +35,8 @@ pub struct FoodSummary {
     pub winter_in: u32,
     /// Whether the authored winter preparation window is active.
     pub preparing: bool,
-    /// Calendar days in winter.
+    /// Winter reserve horizon in days past winter's start: one season, or the PLAY0a player
+    /// policy (`PlayerPolicy::reserve_days`) when set.
     pub winter_days: u32,
     /// CONTENT1: reachable edible lots as (first day they are gone, units), for the lean-season reserve.
     pub lean_lots: Vec<(u32, u64)>,
@@ -44,6 +45,13 @@ pub struct FoodSummary {
     pub lean_unmet: Vec<u64>,
     /// CONTENT1: the units `lean_unmet` adds up to.
     pub lean_missing: u64,
+}
+
+/// PLAY0a: winter reserve days past winter's start: the player's policy, else one season.
+pub fn reserve_days(res: &SimResources) -> u32 {
+    res.policy
+        .reserve_days
+        .map_or(res.rules.calendar.days_per_season, u32::from)
 }
 
 /// Frozen owner bar: warm adults times six days times 12/5 units per day.
@@ -95,7 +103,7 @@ pub fn summary(world: &World, res: &SimResources, policy: &FoodPlan) -> FoodSumm
         .days_per_season
         .saturating_mul(policy.winter_season);
     facts.winter_in = winter_start.saturating_sub(year_day);
-    facts.winter_days = res.rules.calendar.days_per_season;
+    facts.winter_days = reserve_days(res);
     facts.preparing = year_day >= policy.reserve_start_day && year_day < winter_start;
     let positions: BTreeMap<_, _> = world
         .query::<(&Agent, &sim_core::components::Position)>()
@@ -174,8 +182,10 @@ pub(super) fn lean_needs(
         return None;
     }
     let cold = warm_milli.saturating_mul(u64::from(policy.cold_multiplier)) / 1000;
+    // PLAY0a: the reserve reaches `reserve_days` past winter's start (one season unless the player set it).
+    let reserve_end = winter_start.saturating_add(reserve_days(res));
     Some(
-        (year_day..winter_end)
+        (year_day..reserve_end)
             .map(|d| if d < winter_start { warm_milli } else { cold })
             .collect(),
     )
@@ -345,11 +355,13 @@ pub fn horizon_short_with(
     let winter_start = calendar
         .days_per_season
         .saturating_mul(policy.winter_season);
-    let winter_end = winter_start.saturating_add(facts.winter_days);
+    let winter_end = winter_start.saturating_add(calendar.days_per_season);
     let in_winter = year_day >= winter_start && year_day < winter_end;
     let (days, daily_milli, have) = if (in_winter || facts.preparing) && !joiners.reserve_only {
         let days = if in_winter {
-            winter_end - year_day
+            winter_start
+                .saturating_add(facts.winter_days)
+                .saturating_sub(year_day)
         } else {
             facts.winter_days
         };

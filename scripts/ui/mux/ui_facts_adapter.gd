@@ -150,8 +150,26 @@ static func adapt(raw: Dictionary) -> Dictionary:
 		var supply: Dictionary = food.duplicate()
 		supply["id"] = 0
 		supply["stored_days"] = "%.1f" % (float(food.get("stored_units", 0)) * 1000.0 / maxf(1.0, float(food.get("daily_milli", 0))))
+		supply["player_note"] = _player_note(food)
 		out["food_supply"].append(supply)
 	return out
+
+
+## PLAY0a why-chain of the food forecast: the player orders behind it ("플레이어 지시(○일): …"), or that there are none.
+static func _player_note(food: Dictionary) -> String:
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	var locale: Node = tree.root.get_node_or_null("Locale") if tree != null else null
+	if locale == null:
+		return ""
+	var parts: PackedStringArray = []
+	var reserve_day: int = int(food.get("reserve_order_day", -1))
+	if reserve_day >= 0:
+		parts.append(str(locale.call("ltr", "PLAY0_PLAYER_ORDER")).format({"day": reserve_day}) + " " + str(locale.call("ltr", "PLAY0_NOTE_RESERVE")).format({"days": int(food.get("reserve_days", 0))}))
+	var migrant_day: int = int(food.get("migrant_order_day", -1))
+	if migrant_day >= 0:
+		var key: String = ["PLAY0_MIGRANTS_AUTO", "PLAY0_MIGRANTS_ALWAYS", "PLAY0_MIGRANTS_NEVER", "PLAY0_MIGRANTS_FOOD"][clampi(int(food.get("migrant_policy", 0)), 0, 3)]
+		parts.append(str(locale.call("ltr", "PLAY0_PLAYER_ORDER")).format({"day": migrant_day}) + " " + str(locale.call("ltr", "PLAY0_NOTE_MIGRANTS")).format({"policy": str(locale.call("ltr", key)).format({"days": int(food.get("migrant_policy_days", 0))})}))
+	return " · ".join(parts) if not parts.is_empty() else str(locale.call("ltr", "PLAY0_NOTE_NO_ORDER"))
 
 
 static func _spoilage(raw: Dictionary) -> Array[Dictionary]:

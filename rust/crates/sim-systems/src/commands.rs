@@ -178,6 +178,39 @@ fn apply_inner(
             res.steward.extended = on;
             CommandResult::ok(1)
         }
+        // PLAY0a policy levers: player-only (the steward envelope rejects them below).
+        Command::SetReservePolicy { days } => {
+            if days.is_some_and(|d| d > sim_core::colony::policy::MAX_RESERVE_DAYS) {
+                return CommandResult::rejected(RejectReason::Unknown);
+            }
+            if res.policy.reserve_days == days {
+                return CommandResult::rejected(RejectReason::Nothing);
+            }
+            res.policy.reserve_days = days;
+            res.policy.reserve_set = days.map(|_| tick);
+            CommandResult::ok(1)
+        }
+        Command::SetMigrantPolicy { policy } => {
+            if res.policy.migrants == policy {
+                return CommandResult::rejected(RejectReason::Nothing);
+            }
+            res.policy.migrants = policy;
+            res.policy.migrants_set =
+                (policy != sim_core::colony::policy::MigrantPolicy::Auto).then_some(tick);
+            CommandResult::ok(1)
+        }
+        Command::SetDomainPriority { domain, level } => {
+            use sim_core::colony::policy::{HIGHEST_LEVEL, LOWEST_LEVEL};
+            if !(HIGHEST_LEVEL..=LOWEST_LEVEL).contains(&level) {
+                return CommandResult::rejected(RejectReason::Unknown);
+            }
+            let slot = &mut res.policy.domains[usize::from(domain.code())];
+            if *slot == level {
+                return CommandResult::rejected(RejectReason::Nothing);
+            }
+            *slot = level;
+            CommandResult::ok(1)
+        }
         Command::SetSteward { on, scope } => {
             res.steward.enabled = on;
             res.steward.scope = scope;
@@ -190,6 +223,9 @@ fn apply_inner(
                     | Command::SetSteward { .. }
                     | Command::SetStewardDefence { .. }
                     | Command::SetStewardExtended { .. }
+                    | Command::SetReservePolicy { .. }
+                    | Command::SetMigrantPolicy { .. }
+                    | Command::SetDomainPriority { .. }
             ) {
                 return CommandResult::rejected(RejectReason::Unknown);
             }
