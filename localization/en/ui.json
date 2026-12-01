@@ -2146,7 +2146,7 @@
   "PLAY0_NOTE_RESERVE": "winter reserve {days} days",
   "PLAY0_NOTE_MIGRANTS": "migrants: {policy}",
   "PLAY0_NOTE_NO_ORDER": "No player order (steward auto)",
-  "PLAY0_ALERT_FORECAST": "Food short in {short_in} days (forecast)",
+  "PLAY0_ALERT_FORECAST": "Food short in {warn_in} days (forecast)",
   "PLAY0_ALERT_FORECAST_WHY": "Winter reserve {reserve_days} days: need {reserve_need_units} · missing {reserve_missing_units} ← {player_note}",
   "PLAY0_ALERT_FORECAST_FIX": "Raise the winter reserve or turn migrants away (click: Policy)."
 }

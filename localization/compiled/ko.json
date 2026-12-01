@@ -1714,7 +1714,7 @@
     "PLANT_WILD_PEA": "야생 완두",
     "PLANT_WILD_ROOT": "야생 뿌리",
     "PLANT_WILD_RYE": "야생 호밀",
-    "PLAY0_ALERT_FORECAST": "{short_in}일 뒤 식량 부족 전망",
+    "PLAY0_ALERT_FORECAST": "{warn_in}일 뒤 식량 부족 전망",
     "PLAY0_ALERT_FORECAST_FIX": "정책에서 겨울 비축을 늘리거나 이주민을 줄이세요 (누르면 정책 창).",
     "PLAY0_ALERT_FORECAST_WHY": "겨울 비축 {reserve_days}일: 필요 {reserve_need_units} · 모자람 {reserve_missing_units} ← {player_note}",
     "PLAY0_AUTO": "자동",

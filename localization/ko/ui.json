@@ -2146,7 +2146,7 @@
   "PLAY0_NOTE_RESERVE": "겨울 비축 {days}일",
   "PLAY0_NOTE_MIGRANTS": "이주민: {policy}",
   "PLAY0_NOTE_NO_ORDER": "플레이어 지시 없음 (집사 자동)",
-  "PLAY0_ALERT_FORECAST": "{short_in}일 뒤 식량 부족 전망",
+  "PLAY0_ALERT_FORECAST": "{warn_in}일 뒤 식량 부족 전망",
   "PLAY0_ALERT_FORECAST_WHY": "겨울 비축 {reserve_days}일: 필요 {reserve_need_units} · 모자람 {reserve_missing_units} ← {player_note}",
   "PLAY0_ALERT_FORECAST_FIX": "정책에서 겨울 비축을 늘리거나 이주민을 줄이세요 (누르면 정책 창)."
 }

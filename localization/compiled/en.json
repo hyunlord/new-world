@@ -1714,7 +1714,7 @@
     "PLANT_WILD_PEA": "Wild pea",
     "PLANT_WILD_ROOT": "Wild root",
     "PLANT_WILD_RYE": "Wild rye",
-    "PLAY0_ALERT_FORECAST": "Food short in {short_in} days (forecast)",
+    "PLAY0_ALERT_FORECAST": "Food short in {warn_in} days (forecast)",
     "PLAY0_ALERT_FORECAST_FIX": "Raise the winter reserve or turn migrants away (click: Policy).",
     "PLAY0_ALERT_FORECAST_WHY": "Winter reserve {reserve_days} days: need {reserve_need_units} · missing {reserve_missing_units} ← {player_note}",
     "PLAY0_AUTO": "Auto",
