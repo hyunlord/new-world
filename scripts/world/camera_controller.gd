@@ -487,6 +487,8 @@ func _fit_camp(hearth: Vector2) -> void:
 	if houses.is_empty() and people.is_empty():
 		return
 	people.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(hearth) < b.distance_squared_to(hearth))
+	# PLAY0c2: Home starts from the default zoom each time, so it steps back in when the village draws together again.
+	_set_frame_zoom(float(ArtData.param("camera.default_zoom", 1.0)))
 	var reach: Vector3 = _reach()
 	var keep: int = people.size()
 	var least: int = ceili(people.size() * FRAME_PEOPLE_SHARE)
@@ -506,12 +508,7 @@ func _fit_camp(hearth: Vector2) -> void:
 				lower = z
 		if lower <= 0.0:
 			break
-		zoom = Vector2.ONE * lower
-		_zoom_target = lower
-		_zoom_elapsed = ZOOM_SECONDS
-		var rig: Object = ViewProjection.provider.get("rig") if ViewProjection.active() else null
-		if rig != null:
-			rig.call("update_camera")
+		_set_frame_zoom(lower)
 		reach = _reach()
 	# The view holds [target - ahead, target + behind] on screen y: centre the box in that window when it fits.
 	var low: float = box.end.y - reach.z
@@ -519,6 +516,15 @@ func _fit_camp(hearth: Vector2) -> void:
 	var target: Vector2 = Vector2(box.get_center().x, clampf(box.get_center().y, low, high) if low <= high else (low + high) * 0.5)
 	position = target.rotated(screen_rotation)
 	_clamp_position()
+
+
+func _set_frame_zoom(z: float) -> void:
+	zoom = Vector2.ONE * z
+	_zoom_target = z
+	_zoom_elapsed = ZOOM_SECONDS
+	var rig: Object = ViewProjection.provider.get("rig") if ViewProjection.active() else null
+	if rig != null:
+		rig.call("update_camera")
 
 
 ## The screen-aligned box of `points` (tile centres grown to whole tiles), grown by FRAME_MARGIN of its size a side.
