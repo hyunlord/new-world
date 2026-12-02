@@ -188,8 +188,6 @@ func _refresh() -> void:
 	if _collapse_line != null:
 		_collapse_line.visible = _collapsed
 		_collapse_line.tooltip_text = _loc("LOOP_HELP_COLLAPSED")
-	if not show_full:
-		return
 	_title.text = "%s · %s/%s" % [_loc(str(_current["title_key"])), _completed.size() + _skipped.size() + 1, lessons.size()]
 	var by_steward: bool = _steward_observed.has(current_id())
 	_body.text = _loc(str(_current["steward_key"] if by_steward else _current["body_key"]))
@@ -200,7 +198,8 @@ func _refresh() -> void:
 	_status.text = _loc("MUX_LESSON_DONE" if can_advance() else "MUX_LESSON_WAIT")
 	if previous != current_id():
 		lesson_changed.emit(current_id())
-	highlight_requested.emit(str(_current["highlight"]))
+	# Collapsed: texts stay current (hidden), but no lesson outline is drawn.
+	highlight_requested.emit(str(_current["highlight"]) if show_full else "")
 
 func _capture_observed_completion() -> void:
 	# Training history survives world loads; goals still use current world facts.
