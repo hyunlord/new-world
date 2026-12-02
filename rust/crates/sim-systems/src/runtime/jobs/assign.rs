@@ -1925,7 +1925,9 @@ impl RuntimeSystem for JobAssignSystem {
                         target,
                         kind,
                     ) {
-                        if !retried && past_bedtime(world, resources, entity, pos, fetch, target, kind) {
+                        if !retried
+                            && past_bedtime(world, resources, entity, pos, fetch, target, kind)
+                        {
                             retried = true;
                             let probe = Job {
                                 kind,
