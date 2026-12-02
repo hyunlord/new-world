@@ -32,7 +32,7 @@ static func adapt(raw: Dictionary) -> Dictionary:
 	for prefix: String in ["wave", "caravan"]:
 		if not _columns(neighbours, [prefix + "_ids", prefix + "_states", prefix + "_x", prefix + "_y"]):
 			return {}
-	var out: Dictionary = {"schema_version": 1, "tick": raw["tick"]}
+	var out: Dictionary = {"schema_version": 1, "tick": raw["tick"], "clock_offset_ticks": raw["clock_offset_ticks"], "ticks_per_day": raw["ticks_per_day"]}
 	for collection: String in COLLECTIONS:
 		out[collection] = []
 	if not raw["enabled"]:

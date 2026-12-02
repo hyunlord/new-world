@@ -97,11 +97,12 @@ func evaluate(facts: Dictionary) -> bool:
 				return a["id"] < b["id"]
 			return a["x"] < b["x"] if a["x"] != b["x"] else a["y"] < b["y"])
 		next_matches[definition["id"]] = causes
-	# M-LOOP §1.4: suppress idle_adults at night (hours 22–06).
+	# M-LOOP §1.4: suppress idle_adults at night (hours 22–06) on the display clock the HUD shows (PLAY0d: tick + clock offset).
 	if next_matches.has("idle_adults"):
-		var tick: int = int(facts.get("tick", 0))
+		var per_day: int = maxi(1, int(facts.get("ticks_per_day", 1440)))
+		var tick: int = int(facts.get("tick", 0)) + int(facts.get("clock_offset_ticks", 0))
 		@warning_ignore("integer_division")
-		var hour: int = (tick % 1440) / 60
+		var hour: int = (tick % per_day) * 24 / per_day
 		if hour < 6 or hour >= 22:
 			next_matches["idle_adults"] = []
 	for id: String in next_matches:

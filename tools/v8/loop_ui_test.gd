@@ -470,6 +470,13 @@ func _test_idle_adults_night() -> void:
 		if str(alert.get("id", "")) == "idle_adults":
 			has_idle = true
 	_assert(not has_idle, "idle_adults alert suppressed at night (hour 23)")
+	# PLAY0d: the window is on the display clock (tick + clock_offset_ticks), as the HUD shows it.
+	for row: Array in [[1380, false, "raw 23:00 + 480 = displayed 07:00 shows"], [900, true, "raw 15:00 + 480 = displayed 23:00 suppressed"], [1320, true, "raw 22:00 + 480 = displayed 06:00 shows"]]:
+		var f: Dictionary = night_facts.duplicate(true)
+		f["tick"] = row[0]; f["clock_offset_ticks"] = 480; f["ticks_per_day"] = 1440
+		eval_instance.evaluate(f)
+		var shown: bool = eval_instance.active_alerts().any(func(a: Dictionary) -> bool: return str(a.get("id", "")) == "idle_adults")
+		_assert(shown != row[1], "idle_adults display clock: " + row[2])
 
 
 ## Test 19: chapter completion signal wired to toast and chronicle entry.
