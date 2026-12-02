@@ -1714,6 +1714,8 @@ impl RuntimeSystem for JobAssignSystem {
             .collect();
         craft_skills.sort_unstable();
         craft_skills.dedup();
+        // PLAY0d: offers a person turned down at bedtime, held for them until the rounds end.
+        let mut bedtime_held: Vec<(ReserveKey, AgentId)> = Vec::new();
         for (pass, work, admission) in rounds {
             let mut order: Vec<&Row> = available
                 .iter()
@@ -1745,7 +1747,7 @@ impl RuntimeSystem for JobAssignSystem {
                     )
                 });
             }
-            for &&(id, entity, pos, priorities, has_tool, _, practice) in &order {
+            'person: for &&(id, entity, pos, priorities, has_tool, _, practice) in &order {
                 let ctx = Ctx {
                     rule: &rule,
                     sites: &sites,
@@ -1764,162 +1766,190 @@ impl RuntimeSystem for JobAssignSystem {
                     practice,
                     agent: id,
                 };
-                let ex = exhausted.entry(ctx.region).or_default();
-                let found = if matches!(admission, Admission::LooseFuel) {
-                    loose_haul(resources, &ctx, pos, ex, true)
-                } else if matches!(admission, Admission::Edible) {
-                    super::harvest::pick_edible(
-                        resources,
-                        &mut self.harvest,
-                        super::harvest::HarvestQuery {
-                            practice,
-                            region: ctx.region,
-                            pos,
-                            radius: rule.job_scan_radius,
-                        },
-                    )
-                    .map(|job| (job.kind, job.amount, job.item))
-                } else {
-                    match work {
-                        Some(w) => pick_work(
+                // PLAY0d (D-PLAY0-39 2): after a bedtime rejection, one more offer from the same round: the
+                // rejected offer's keys stay held for this person to the end of the tick (candidates only
+                // shrink within a tick, so the exhausted/harvest memos stay valid), then the same picker runs once.
+                let mut retried = false;
+                let (kind, amount, item, fetch, target) = 'offer: loop {
+                    let ex = exhausted.entry(ctx.region).or_default();
+                    let found = if matches!(admission, Admission::LooseFuel) {
+                        loose_haul(resources, &ctx, pos, ex, true)
+                    } else if matches!(admission, Admission::Edible) {
+                        super::harvest::pick_edible(
                             resources,
-                            &ctx,
-                            w,
-                            pos,
-                            ex,
                             &mut self.harvest,
-                            matches!(admission, Admission::UrgentFuel),
-                        ),
-                        None => pick(
+                            super::harvest::HarvestQuery {
+                                practice,
+                                region: ctx.region,
+                                pos,
+                                radius: rule.job_scan_radius,
+                            },
+                        )
+                        .map(|job| (job.kind, job.amount, job.item))
+                    } else {
+                        match work {
+                            Some(w) => pick_work(
+                                resources,
+                                &ctx,
+                                w,
+                                pos,
+                                ex,
+                                &mut self.harvest,
+                                matches!(admission, Admission::UrgentFuel),
+                            ),
+                            None => pick(
+                                resources,
+                                &ctx,
+                                &priorities,
+                                pass,
+                                pos,
+                                ex,
+                                &mut self.harvest,
+                            ),
+                        }
+                    };
+                    let found = if matches!(found, Some((JobKind::Gather { .. }, ..)))
+                        && resources.steward.enabled
+                        && priorities.level(WorkType::Haul) > 0
+                        && priorities.level(WorkType::Haul) <= priorities.level(WorkType::Split)
+                        && *urgent_food.get_or_init(|| reserve_gather_food_urgent(world, resources))
+                    {
+                        // Replace only automatic reserve gathering, preserving explicit
+                        // work priorities and the ordinary reservation/commit path.
+                        super::harvest::pick_edible(
                             resources,
-                            &ctx,
-                            &priorities,
-                            pass,
-                            pos,
-                            ex,
                             &mut self.harvest,
-                        ),
-                    }
-                };
-                let found = if matches!(found, Some((JobKind::Gather { .. }, ..)))
-                    && resources.steward.enabled
-                    && priorities.level(WorkType::Haul) > 0
-                    && priorities.level(WorkType::Haul) <= priorities.level(WorkType::Split)
-                    && *urgent_food.get_or_init(|| reserve_gather_food_urgent(world, resources))
-                {
-                    // Replace only automatic reserve gathering, preserving explicit
-                    // work priorities and the ordinary reservation/commit path.
-                    super::harvest::pick_edible(
-                        resources,
-                        &mut self.harvest,
-                        super::harvest::HarvestQuery {
+                            super::harvest::HarvestQuery {
+                                practice,
+                                region: ctx.region,
+                                pos,
+                                radius: rule.job_scan_radius,
+                            },
+                        )
+                        .map(|job| (job.kind, job.amount, job.item))
+                        .or(found)
+                    } else {
+                        found
+                    };
+                    let Some((kind, amount, item)) = found else {
+                        continue 'person;
+                    };
+                    // Livestock uses the shared revalidating admission used by mind callers.
+                    let livestock_offer = match kind {
+                        JobKind::Capture { .. } => super::livestock::pick_capture(
+                            resources,
                             practice,
-                            region: ctx.region,
+                            resources.nav.region_of(pos),
                             pos,
-                            radius: rule.job_scan_radius,
-                        },
-                    )
-                    .map(|job| (job.kind, job.amount, job.item))
-                    .or(found)
-                } else {
-                    found
-                };
-                let Some((kind, amount, item)) = found else {
-                    continue;
-                };
-                // Livestock uses the shared revalidating admission used by mind callers.
-                let livestock_offer = match kind {
-                    JobKind::Capture { .. } => super::livestock::pick_capture(
-                        resources,
-                        practice,
-                        resources.nav.region_of(pos),
-                        pos,
-                        rule.job_scan_radius,
-                    )
-                    .map(super::livestock::Offer::Capture),
-                    JobKind::Milk { .. } => super::livestock::pick_milk(
-                        resources,
-                        practice,
-                        resources.nav.region_of(pos),
-                        pos,
-                        rule.job_scan_radius,
-                    )
-                    .map(super::livestock::Offer::Milk),
-                    JobKind::Slaughter { .. } => super::livestock::pick_slaughter(
-                        resources,
-                        practice,
-                        resources.nav.region_of(pos),
-                        pos,
-                        rule.job_scan_radius,
-                    )
-                    .map(super::livestock::Offer::Slaughter),
-                    _ => None,
-                };
-                if matches!(
-                    kind,
-                    JobKind::Capture { .. } | JobKind::Milk { .. } | JobKind::Slaughter { .. }
-                ) {
-                    if livestock_offer.is_some_and(|offer| {
-                        super::livestock::start(world, resources, entity, offer)
-                    }) {
-                        assigned.insert(id);
+                            rule.job_scan_radius,
+                        )
+                        .map(super::livestock::Offer::Capture),
+                        JobKind::Milk { .. } => super::livestock::pick_milk(
+                            resources,
+                            practice,
+                            resources.nav.region_of(pos),
+                            pos,
+                            rule.job_scan_radius,
+                        )
+                        .map(super::livestock::Offer::Milk),
+                        JobKind::Slaughter { .. } => super::livestock::pick_slaughter(
+                            resources,
+                            practice,
+                            resources.nav.region_of(pos),
+                            pos,
+                            rule.job_scan_radius,
+                        )
+                        .map(super::livestock::Offer::Slaughter),
+                        _ => None,
+                    };
+                    if matches!(
+                        kind,
+                        JobKind::Capture { .. } | JobKind::Milk { .. } | JobKind::Slaughter { .. }
+                    ) {
+                        if livestock_offer.is_some_and(|offer| {
+                            super::livestock::start(world, resources, entity, offer)
+                        }) {
+                            assigned.insert(id);
+                        }
+                        continue 'person;
                     }
-                    continue;
-                }
-                // M3: a target this person found unreachable lately is skipped.
-                if resources
-                    .colony
-                    .unreachable
-                    .get(&(id, kind.source()))
-                    .is_some_and(|until| *until > tick)
-                {
-                    continue;
-                }
-                // A chopper without a tool stops for the best axe in a stockpile on the way;
-                // M5: a hunter without one for a spear (else a knife).
-                let fetch = match (kind, rule.economy) {
-                    (JobKind::Chop { .. }, Some(e)) if !has_tool => {
-                        best_axe(resources, pos, e.axe_reach, None)
-                    }
-                    // C2-b: a chopper holding an axe stops for a faster cast-metal one.
-                    (JobKind::Chop { .. }, Some(e)) => world
-                        .get::<&Tool>(entity)
-                        .ok()
-                        .and_then(|t| {
-                            sim_core::colony::skills::axe_permille(
-                                t.item.kind,
-                                sim_core::colony::quality_bucket(t.item.quality),
-                            )
-                        })
-                        .and_then(|held| best_axe(resources, pos, e.axe_reach, Some(held))),
-                    (JobKind::Hunt { .. }, Some(e)) => {
-                        let held = world.get::<&Tool>(entity).ok().map(|t| t.item.kind);
-                        super::hunt::hunting_fetch(resources, pos, e.axe_reach, held)
-                    }
-                    _ => None,
-                };
-                // M5: a hunt walks to the deer's tile (its `source` is not a tile).
-                let target = match kind {
-                    JobKind::Hunt { animal } => resources
+                    // M3: a target this person found unreachable lately is skipped.
+                    if resources
                         .colony
-                        .wildlife
-                        .animals
-                        .get(&animal)
-                        .map_or(pos, |a| a.pos),
-                    _ => kind.source(),
+                        .unreachable
+                        .get(&(id, kind.source()))
+                        .is_some_and(|until| *until > tick)
+                    {
+                        continue 'person;
+                    }
+                    // A chopper without a tool stops for the best axe in a stockpile on the way;
+                    // M5: a hunter without one for a spear (else a knife).
+                    let fetch = match (kind, rule.economy) {
+                        (JobKind::Chop { .. }, Some(e)) if !has_tool => {
+                            best_axe(resources, pos, e.axe_reach, None)
+                        }
+                        // C2-b: a chopper holding an axe stops for a faster cast-metal one.
+                        (JobKind::Chop { .. }, Some(e)) => world
+                            .get::<&Tool>(entity)
+                            .ok()
+                            .and_then(|t| {
+                                sim_core::colony::skills::axe_permille(
+                                    t.item.kind,
+                                    sim_core::colony::quality_bucket(t.item.quality),
+                                )
+                            })
+                            .and_then(|held| best_axe(resources, pos, e.axe_reach, Some(held))),
+                        (JobKind::Hunt { .. }, Some(e)) => {
+                            let held = world.get::<&Tool>(entity).ok().map(|t| t.item.kind);
+                            super::hunt::hunting_fetch(resources, pos, e.axe_reach, held)
+                        }
+                        _ => None,
+                    };
+                    // M5: a hunt walks to the deer's tile (its `source` is not a tile).
+                    let target = match kind {
+                        JobKind::Hunt { animal } => resources
+                            .colony
+                            .wildlife
+                            .animals
+                            .get(&animal)
+                            .map_or(pos, |a| a.pos),
+                        _ => kind.source(),
+                    };
+                    // SIMFIX1 (F4) / WORK1: no new job that cannot end before bedtime or would outlast a need.
+                    if !admits(
+                        world,
+                        resources,
+                        &self.food,
+                        (entity, id, pos),
+                        fetch,
+                        target,
+                        kind,
+                    ) {
+                        if !retried && past_bedtime(world, resources, entity, pos, fetch, target, kind) {
+                            retried = true;
+                            let probe = Job {
+                                kind,
+                                stage: JobStage::ToSource,
+                                taken_at: tick,
+                                amount,
+                                item,
+                                material: None,
+                                fetch,
+                                best_distance: 0,
+                                progress_tick: tick,
+                            };
+                            for key in probe.keys() {
+                                if !resources.colony.reservations.contains_key(&key) {
+                                    reserve(resources, key, id);
+                                    bedtime_held.push((key, id));
+                                }
+                            }
+                            continue 'offer;
+                        }
+                        continue 'person;
+                    }
+                    break (kind, amount, item, fetch, target);
                 };
-                // SIMFIX1 (F4) / WORK1: no new job that cannot end before bedtime or would outlast a need.
-                if !admits(
-                    world,
-                    resources,
-                    &self.food,
-                    (entity, id, pos),
-                    fetch,
-                    target,
-                    kind,
-                ) {
-                    continue;
-                }
                 let job = Job {
                     kind,
                     stage: JobStage::ToSource,
@@ -1971,6 +2001,11 @@ impl RuntimeSystem for JobAssignSystem {
                     .or_insert(0) += 1;
                 taken.push((entity, job, fetch.unwrap_or(target)));
                 assigned.insert(id);
+            }
+        }
+        for (key, holder) in bedtime_held {
+            if resources.colony.reservations.get(&key) == Some(&holder) {
+                resources.colony.reservations.remove(&key);
             }
         }
         for (entity, job, goal) in taken {
@@ -2041,6 +2076,39 @@ pub fn horizon_for(
     ))
 }
 
+/// SIMFIX1 (F4): whether a job of `estimate` ticks started now ends, in daytime, after the person's
+/// [`admission_horizon`] (only when there is somewhere to sleep).
+fn ends_past_bedtime(world: &World, res: &SimResources, entity: Entity, estimate: u64) -> bool {
+    // Like `sleep_due`: with nowhere to sleep, bedtime withholds no work.
+    let can_sleep = res.sleep_tiles.values().any(|amount| *amount > 0);
+    let (Some((horizon, night_end)), true) = (
+        admission_horizon(world, res, entity),
+        res.ticks_per_day != 0 && can_sleep,
+    ) else {
+        return false;
+    };
+    let minute = res
+        .current_tick
+        .saturating_add(res.rules.clock_offset_ticks)
+        % res.ticks_per_day;
+    // Daytime only; at night the sleep need already withholds work.
+    minute >= night_end && minute.saturating_add(estimate) > horizon
+}
+
+/// PLAY0d: [`ends_past_bedtime`] for an offer (its [`admission_estimate`]).
+fn past_bedtime(
+    world: &World,
+    res: &SimResources,
+    entity: Entity,
+    pos: (u32, u32),
+    fetch: Option<(u32, u32)>,
+    target: (u32, u32),
+    kind: JobKind,
+) -> bool {
+    admission_estimate(res, pos, fetch, target, kind)
+        .is_some_and(|estimate| ends_past_bedtime(world, res, entity, estimate))
+}
+
 /// SIMFIX1 (F4) and WORK1 (provisioning): whether a new job fits the person's day. Its
 /// [`admission_estimate`] must end, in daytime, by the [`admission_horizon`] (when there is somewhere to
 /// sleep); a job longer than `provision_over_ticks` must also
@@ -2063,20 +2131,8 @@ fn admits(
         return true;
     };
     let a = rule.job_admission;
-    // Like `sleep_due`: with nowhere to sleep, bedtime withholds no work.
-    let can_sleep = res.sleep_tiles.values().any(|amount| *amount > 0);
-    if let (Some((horizon, night_end)), true) = (
-        admission_horizon(world, res, entity),
-        res.ticks_per_day != 0 && can_sleep,
-    ) {
-        let minute = res
-            .current_tick
-            .saturating_add(res.rules.clock_offset_ticks)
-            % res.ticks_per_day;
-        // Daytime only; at night the sleep need already withholds work.
-        if minute >= night_end && minute.saturating_add(estimate) > horizon {
-            return false;
-        }
+    if ends_past_bedtime(world, res, entity, estimate) {
+        return false;
     }
     // Need values in tenths at the estimate's end (the components' growth is per tick). Fatigue keeps
     // MUX2's rule: work is withheld exactly when the sleep decision is due (`needy`), not earlier.
