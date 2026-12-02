@@ -36,8 +36,11 @@ func WorldSimNode.cmd_remove_bill
 func WorldSimNode.cmd_remove_zone_area
 func WorldSimNode.cmd_set_bill_mode
 func WorldSimNode.cmd_set_bill_suspended
+func WorldSimNode.cmd_set_domain_priority
 func WorldSimNode.cmd_set_dress_order
 func WorldSimNode.cmd_set_field_work
+func WorldSimNode.cmd_set_migrant_policy
+func WorldSimNode.cmd_set_reserve_policy
 func WorldSimNode.cmd_set_room_role
 func WorldSimNode.cmd_set_steward
 func WorldSimNode.cmd_set_steward_defence
@@ -94,6 +97,7 @@ func WorldSimNode.get_person_chronicle
 func WorldSimNode.get_person_diagnosis
 func WorldSimNode.get_place_preview
 func WorldSimNode.get_plants
+func WorldSimNode.get_policy
 func WorldSimNode.get_porter_snapshot
 func WorldSimNode.get_recent_deaths
 func WorldSimNode.get_recipes
