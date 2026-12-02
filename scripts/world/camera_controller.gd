@@ -491,9 +491,28 @@ func _fit_camp(hearth: Vector2) -> void:
 	var keep: int = people.size()
 	var least: int = ceili(people.size() * FRAME_PEOPLE_SHARE)
 	var box: Rect2 = _camp_box(houses, people.slice(0, keep))
-	while keep > least and (box.size.x > 2.0 * reach.x or box.size.y > reach.y + reach.z):
-		keep -= 1
+	while true:
+		keep = people.size()
 		box = _camp_box(houses, people.slice(0, keep))
+		while keep > least and (box.size.x > 2.0 * reach.x or box.size.y > reach.y + reach.z):
+			keep -= 1
+			box = _camp_box(houses, people.slice(0, keep))
+		if box.size.x <= 2.0 * reach.x and box.size.y <= reach.y + reach.z:
+			break
+		# PLAY0c2: a grown village no longer fits at this zoom: step out the ladder until every house and the people share fit.
+		var lower: float = -1.0
+		for z: float in zoom_steps():
+			if z < zoom.x - 0.001:
+				lower = z
+		if lower <= 0.0:
+			break
+		zoom = Vector2.ONE * lower
+		_zoom_target = lower
+		_zoom_elapsed = ZOOM_SECONDS
+		var rig: Object = ViewProjection.provider.get("rig") if ViewProjection.active() else null
+		if rig != null:
+			rig.call("update_camera")
+		reach = _reach()
 	# The view holds [target - ahead, target + behind] on screen y: centre the box in that window when it fits.
 	var low: float = box.end.y - reach.z
 	var high: float = box.position.y + reach.y

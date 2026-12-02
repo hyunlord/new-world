@@ -676,7 +676,7 @@
   "M55_MIGRANT_ASK": "받아들이면 우리 마을 사람이 된다. 답하지 않으면 하루 뒤 돌아간다.",
   "M55_MIGRANT_LEFT_FMT": "남은 시간 {hours}시간",
   "M55_MIGRANT_PERSON_FMT": "{name} · {sex} · {age}세",
-  "M55_MIGRANT_KNOW_FMT": "{node} {permille}‰",
+  "M55_MIGRANT_KNOW_FMT": "{node} {score}/100",
   "M55_MIGRANT_SKILLED": "숙련",
   "M55_MIGRANT_KNOWS_NONE": "아는 기술 없음",
   "M55_MIGRANT_APPAREL_FMT": "옷: {top}",

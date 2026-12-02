@@ -995,7 +995,7 @@
     "M55_MIGRANT_DECLINE": "Send them away",
     "M55_MIGRANT_GONE": "The migrants have left or been answered",
     "M55_MIGRANT_KNOWS_NONE": "no knowledge to speak of",
-    "M55_MIGRANT_KNOW_FMT": "{node} {permille}‰",
+    "M55_MIGRANT_KNOW_FMT": "{node} {score}/100",
     "M55_MIGRANT_LATER": "Later",
     "M55_MIGRANT_LEFT_FMT": "{hours} h left",
     "M55_MIGRANT_PERSON_FMT": "{name} · {sex} · age {age}",

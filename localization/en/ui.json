@@ -676,7 +676,7 @@
   "M55_MIGRANT_ASK": "Taken in, they join the colony. Left unanswered, they leave after a day.",
   "M55_MIGRANT_LEFT_FMT": "{hours} h left",
   "M55_MIGRANT_PERSON_FMT": "{name} · {sex} · age {age}",
-  "M55_MIGRANT_KNOW_FMT": "{node} {permille}‰",
+  "M55_MIGRANT_KNOW_FMT": "{node} {score}/100",
   "M55_MIGRANT_SKILLED": "practised",
   "M55_MIGRANT_KNOWS_NONE": "no knowledge to speak of",
   "M55_MIGRANT_APPAREL_FMT": "wears: {top}",

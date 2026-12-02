@@ -235,13 +235,13 @@ static func wave_people(wave: Dictionary) -> Array[Dictionary]:
 	return out
 
 
-## One migrant's knowledge as "문 만들기 693‰ 숙련" pieces joined by " · " ("아는 기술 없음" when none).
+## One migrant's knowledge as "문 만들기 69/100 숙련" pieces (PLAY0c2: ‰ shown as a 0-100 score) joined by " · " ("아는 기술 없음" when none).
 static func know_text(locale: Node, know: Array[Dictionary]) -> String:
 	if know.is_empty():
 		return ltr(locale, "M55_MIGRANT_KNOWS_NONE")
 	var parts: Array[String] = []
 	for k: Dictionary in know:
-		var text: String = trf(locale, "M55_MIGRANT_KNOW_FMT", {"node": KnowledgeText.node_name(locale, int(k["node"])), "permille": int(k["permille"])})
+		var text: String = trf(locale, "M55_MIGRANT_KNOW_FMT", {"node": KnowledgeText.node_name(locale, int(k["node"])), "score": roundi(int(k["permille"]) / 10.0)})
 		if bool(k["practice"]):
 			text += " " + ltr(locale, "M55_MIGRANT_SKILLED")
 		parts.append(text)

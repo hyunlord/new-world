@@ -995,7 +995,7 @@
     "M55_MIGRANT_DECLINE": "돌려보내기",
     "M55_MIGRANT_GONE": "이주민이 이미 떠났거나 답을 받았다",
     "M55_MIGRANT_KNOWS_NONE": "아는 기술 없음",
-    "M55_MIGRANT_KNOW_FMT": "{node} {permille}‰",
+    "M55_MIGRANT_KNOW_FMT": "{node} {score}/100",
     "M55_MIGRANT_LATER": "나중에",
     "M55_MIGRANT_LEFT_FMT": "남은 시간 {hours}시간",
     "M55_MIGRANT_PERSON_FMT": "{name} · {sex} · {age}세",
