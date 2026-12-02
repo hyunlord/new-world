@@ -141,6 +141,8 @@ func _ready() -> void:
 		heading.theme_type_variation = &"UI1Group"
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		heading.text = _loc(str(group["key"]))
+		# PLAY0c (D-PLAY0-34): the group label row is dropped from the HUD; the label stays for locale and tests.
+		heading.visible = false
 		group_column.add_child(heading)
 		_group_labels.append(heading)
 		var commands: HBoxContainer = HBoxContainer.new()

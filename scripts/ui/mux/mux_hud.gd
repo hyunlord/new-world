@@ -103,7 +103,11 @@ func _ready() -> void:
 	minimap.setup(_world, _camera)
 	controls = Controls.new()
 	controls.name = "MapControls"
-	_right.add_child(controls)
+	# PLAY0c (D-PLAY0-34): the map controls sit inside the minimap frame, overlaid at its bottom edge.
+	controls.size_flags_vertical = Control.SIZE_SHRINK_END
+	controls.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	controls.add_theme_font_size_override("font_size", 12)
+	minimap.add_child(controls)
 	controls.setup(_camera, catalog)
 	helper = Lessons.new()
 	helper.name = "LearningHelper"

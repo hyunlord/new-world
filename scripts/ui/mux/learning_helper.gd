@@ -29,9 +29,10 @@ var _overlay_obscured: bool = false
 ## M-LOOP §1.2c: collapse to one line after the first order or 3 minutes; `?` reopens.
 const COLLAPSE_SECONDS: float = 180.0
 const ORDER_EVENTS: Array[String] = ["stockpile_exists", "chop_marked", "house_beds_ready", "workshop_bill_exists", "taught_technique", "drafted"]
-var _collapsed: bool = false
+## PLAY0c (D-PLAY0-34): starts collapsed to a small "?" button; it opens only on click (no first-run auto-open).
+var _collapsed: bool = true
 var _collapse_timer: float = 0.0
-var _collapse_line: Label = null
+var _collapse_line: Button = null
 
 func set_overlay_obscured(obscured: bool) -> void:
 	if _overlay_obscured != obscured:
@@ -41,7 +42,7 @@ func set_overlay_obscured(obscured: bool) -> void:
 func _ready() -> void:
 	theme = THEME
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(440, 0)
+	custom_minimum_size = Vector2(0, 0)
 	var column: VBoxContainer = VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	add_child(column)
@@ -65,10 +66,11 @@ func _ready() -> void:
 	_off = _button(buttons, turn_off)
 	_off.name = "Off"
 	# M-LOOP §1.2c: collapsed one-line view.
-	_collapse_line = Label.new()
-	_collapse_line.text = _loc("LOOP_HELP_COLLAPSED")
-	_collapse_line.mouse_filter = Control.MOUSE_FILTER_STOP
-	_collapse_line.gui_input.connect(_collapse_line_input)
+	_collapse_line = Button.new()
+	_collapse_line.name = "HelperOpen"
+	_collapse_line.text = "?"
+	_collapse_line.tooltip_text = _loc("LOOP_HELP_COLLAPSED")
+	_collapse_line.pressed.connect(expand_helper)
 	_collapse_line.visible = false
 	column.add_child(_collapse_line)
 	var locale: Node = get_node_or_null("/root/Locale")
@@ -147,6 +149,7 @@ func _setting_changed(key: String, _value: Variant) -> void:
 ## M-LOOP §1.2c: expand from the collapsed one-line state.
 func expand_helper() -> void:
 	_collapsed = false
+	_collapse_timer = 0.0
 	_refresh()
 
 
@@ -157,12 +160,6 @@ func _process(delta: float) -> void:
 		if _collapse_timer >= COLLAPSE_SECONDS:
 			_collapsed = true
 			_refresh()
-
-
-func _collapse_line_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		expand_helper()
-		get_viewport().set_input_as_handled()
 
 
 func _refresh() -> void:
@@ -185,9 +182,12 @@ func _refresh() -> void:
 	_body.visible = show_full
 	_status.visible = show_full
 	_next.get_parent().visible = show_full
+	custom_minimum_size.x = 440 if show_full else 0
+	if not show_full:
+		size = Vector2.ZERO
 	if _collapse_line != null:
 		_collapse_line.visible = _collapsed
-		_collapse_line.text = _loc("LOOP_HELP_COLLAPSED")
+		_collapse_line.tooltip_text = _loc("LOOP_HELP_COLLAPSED")
 	if not show_full:
 		return
 	_title.text = "%s · %s/%s" % [_loc(str(_current["title_key"])), _completed.size() + _skipped.size() + 1, lessons.size()]
