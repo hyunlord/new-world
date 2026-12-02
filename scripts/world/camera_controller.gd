@@ -462,6 +462,17 @@ func _center_on_camp() -> void:
 			_frame_camp_pending = true
 			_camp_report = {"status": "pending"}
 			return
+	# PLAY0c2 follow-up (D-PLAY0-41): no hearth yet (day 1): frame the people around their mean with the same people bar.
+	var people: Array[Vector2] = camp_points()["people"]
+	if people.is_empty():
+		return
+	var mean: Vector2 = Vector2.ZERO
+	for point: Vector2 in people:
+		mean += point / people.size()
+	_fit_camp(mean)
+	_center_pending = false
+	_frame_camp_pending = true
+	_camp_report = {"status": "pending"}
 
 
 ## PLAY0c: the camp in world pixels (tile centres): "houses" = every building and every completed house cell,
