@@ -1,7 +1,8 @@
 # card_panel.gd (M-LOOP §2.2): decision cards raised by the simulation.
 #   Cards are data-driven from assets/ui/cards.json (schema 1). Triggers use the alert
-#   evaluator (alerts.json), chronicle entries, or custom bridge checks. At most 3 cards
-#   open; the rest fold with a count. Card state is presentation only — not saved, not hashed.
+#   evaluator (alerts.json), chronicle entries, or custom bridge checks. PLAY0c: the panel starts collapsed to one
+#   header line with the open-card count; pressing the header expands it to at most 3 cards (the rest fold with a
+#   count). Card state is presentation only — not saved, not hashed.
 #   After a load, cards rebuild from the current alert/event state.
 # Bridge methods: via SimReads get_requests, get_chronicle_since, get_settlement_diagnosis,
 #   get_ui_facts, get_time_snapshot, get_world_info, get_card_harvest_target,
@@ -45,7 +46,9 @@ var _last_tick: int = -1
 var _clear_polls_needed: int = DEFAULT_CLEAR_POLLS
 var _column: VBoxContainer = null
 var _scroll: ScrollContainer = null
-var _title: Label = null
+var _title: Button = null
+## PLAY0c: collapsed (header line only) until the player presses the header; back to collapsed on world reset.
+var _expanded: bool = false
 var _card_list: VBoxContainer = null
 var _fold_label: Label = null
 
@@ -92,8 +95,13 @@ func _build_ui() -> void:
 	_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_column.add_theme_constant_override("separation", 8)
 	_scroll.add_child(_column)
-	_title = Label.new()
-	_title.theme_type_variation = &"Heading"
+	_title = Button.new()
+	_title.name = "CardHeader"
+	_title.flat = true
+	_title.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_title.focus_mode = Control.FOCUS_NONE
+	_title.add_theme_color_override("font_color", Color("e8c46e"))
+	_title.pressed.connect(func() -> void: set_expanded(not _expanded))
 	_column.add_child(_title)
 	_card_list = VBoxContainer.new()
 	_card_list.add_theme_constant_override("separation", 12)
@@ -101,6 +109,16 @@ func _build_ui() -> void:
 	_fold_label = Label.new()
 	_fold_label.add_theme_color_override("font_color", Color("a0a0a0"))
 	_column.add_child(_fold_label)
+
+
+## PLAY0c: expand to the open cards (at most MAX_OPEN) or collapse to the header line.
+func set_expanded(on: bool) -> void:
+	_expanded = on
+	_rebuild_ui()
+
+
+func is_expanded() -> bool:
+	return _expanded
 
 
 ## Full card content height, independent of the bounded scroll viewport.
@@ -1074,7 +1092,7 @@ func _rebuild_ui() -> void:
 	for card_id: String in sorted_ids:
 		if bool(_active[card_id].get("answered", false)):
 			continue
-		if shown >= MAX_OPEN:
+		if shown >= MAX_OPEN or not _expanded:
 			break
 		_build_card_widget(card_id, _active[card_id])
 		shown += 1
@@ -1083,8 +1101,9 @@ func _rebuild_ui() -> void:
 		if not bool(_active[card_id].get("answered", false)):
 			total_unanswered += 1
 	var folded: int = total_unanswered - shown
-	_title.text = _tr("LOOP_CARD_PANEL_TITLE")
-	_fold_label.visible = folded > 0
+	_title.text = _tr("PLAY0_CARDS_EXPANDED" if _expanded else "PLAY0_CARDS_COLLAPSED").format({"count": total_unanswered})
+	_title.tooltip_text = _tr("PLAY0_CARDS_HEADER_TIP")
+	_fold_label.visible = folded > 0 and _expanded
 	_fold_label.text = _tr("LOOP_CARD_PANEL_FOLDED").format({"count": folded}) if folded > 0 else ""
 	visible = total_unanswered > 0
 	size = Vector2.ZERO
@@ -1191,6 +1210,7 @@ func _format_card_text(key: String, data: Dictionary) -> String:
 
 
 func _reset() -> void:
+	_expanded = false
 	_active.clear()
 	_cooldown.clear()
 	_command_results.clear()

@@ -1,5 +1,10 @@
 # Rendered card layout regression; no card actions or simulation commands during assertions.
+# PLAY0c: the panel starts collapsed to its header line (no card widgets), the header toggles it, expanded shows at most
+#   3 cards; prints the HUD footprint (union of visible panel/button rects, % of the viewport) in the default state.
+#   Captures (frame_post_draw) and pointer-hover hits run only windowed; headless runs print NOT_TESTED for the hits.
 extends SceneTree
+
+const Layout = preload("res://scripts/world/colony/marker_layout.gd")
 
 var failures: int = 0
 
@@ -23,6 +28,24 @@ func buttons(node: Node) -> Array[Button]:
 		found.append_array(buttons(child))
 	return found
 
+## Share of the viewport covered by visible HUD panels and buttons (8-px cells, union of rects).
+func footprint(ui: Node) -> float:
+	var rects: Array[Rect2] = []
+	Layout.ui_rects(ui, rects)
+	var area: Vector2 = root.get_visible_rect().size
+	var covered: int = 0
+	for y: int in range(4, int(area.y), 8):
+		for x: int in range(4, int(area.x), 8):
+			if rects.any(func(r: Rect2) -> bool: return r.has_point(Vector2(x, y))):
+				covered += 1
+	return 6400.0 * covered / (area.x * area.y)
+
+func capture(path: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	check(path.get_file() + " capture", root.get_texture().get_image().save_png(path) == OK)
+
 func _run() -> void:
 	var directory: String = OS.get_environment("WORLDSIM_TEST_SETTINGS_DIR")
 	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
@@ -39,6 +62,28 @@ func _run() -> void:
 	var cards: Control = hud.get_node("CardPanel")
 	var alerts: Control = hud.get_node("Alerts")
 	var store: RefCounted = hud.get("store")
+	check("cards start collapsed", not bool(cards.call("is_expanded")))
+	if cards.is_visible_in_tree():
+		check("collapsed panel shows only its header", buttons(cards).size() == 1 and (cards.get("_card_list") as Node).get_child_count() == 0)
+	print("CARD_LAYOUT_INFO footprint default %.1f%% (helper %s)" % [footprint(main.get_node("UI")), "shown" if hud.get_node("LearningHelper").is_visible_in_tree() else "hidden"])
+	var four: Dictionary = {}
+	for definition: Dictionary in cards.get("_card_defs"):
+		if four.size() < 4:
+			four[definition["id"]] = {"def": definition, "trigger_data": {"holder": "A", "knowledge": "B", "count": 2}, "answered": false}
+	cards.set("_active", four)
+	cards.call("_rebuild_ui")
+	await frames()
+	var header: Button = cards.find_child("CardHeader", true, false) as Button
+	check("collapsed header counts every open card", header != null and header.is_visible_in_tree() and header.text.contains(str(four.size())) and (cards.get("_card_list") as Node).get_child_count() == 0)
+	print("CARD_LAYOUT_INFO footprint collapsed 4 cards %.1f%%" % footprint(main.get_node("UI")))
+	header.pressed.emit()
+	await frames()
+	check("header press expands", bool(cards.call("is_expanded")))
+	check("expanded shows at most 3 cards", (cards.get("_card_list") as Node).get_child_count() == 3 and (cards.get("_fold_label") as Label).is_visible_in_tree())
+	header.pressed.emit()
+	await frames()
+	check("header press collapses again", not bool(cards.call("is_expanded")) and (cards.get("_card_list") as Node).get_child_count() == 0)
+	cards.call("set_expanded", true)
 	for language: String in ["ko", "en"]:
 		root.get_node("Locale").call("set_language", language)
 		for factor: float in [1.0, 1.25]:
@@ -80,8 +125,7 @@ func _run() -> void:
 			var scroll: ScrollContainer = cards.get_node("CardScroll")
 			scroll.scroll_vertical = 0
 			await frames(2)
-			await RenderingServer.frame_post_draw
-			check(tag + " top capture", root.get_texture().get_image().save_png(directory.path_join(tag + "-top.png")) == OK)
+			await capture(directory.path_join(tag + "-top.png"))
 			for button: Button in buttons(cards):
 				if not button.is_visible_in_tree():
 					continue
@@ -92,7 +136,10 @@ func _run() -> void:
 				event.position = button.get_global_rect().get_center()
 				Input.parse_input_event(event)
 				await frames(2)
-				check(tag + " button hit " + button.text, root.gui_get_hovered_control() == button)
+				if DisplayServer.get_name() == "headless":
+					print("CARD_LAYOUT NOT_TESTED %s button hit %s: synthetic hover needs a window" % [tag, button.text])
+				else:
+					check(tag + " button hit " + button.text, root.gui_get_hovered_control() == button)
 			if float(cards.call("content_height")) > cards.size.y + 1:
 				scroll.scroll_vertical = 0
 				await frames(2)
@@ -108,8 +155,7 @@ func _run() -> void:
 				await frames(2)
 				check(tag + " card wheel scrolls overflow", scroll.scroll_vertical > 0)
 				check(tag + " card wheel does not zoom world", camera.zoom.is_equal_approx(zoom))
-			await RenderingServer.frame_post_draw
-			check(tag + " capture", root.get_texture().get_image().save_png(directory.path_join(tag + ".png")) == OK)
+			await capture(directory.path_join(tag + ".png"))
 			check(tag + " card state unchanged", cards.get("_active") == active)
 	check("tick unchanged", world.call("get_time_snapshot") == tick)
 	check("command log unchanged", world.call("get_command_log", 0) == log)

@@ -274,7 +274,8 @@ func _layout_widgets() -> void:
 	if cards != null and cards.visible:
 		cards.clip_contents = false
 		cards.custom_minimum_size.y = 0
-		cards.size.x = minf(600.0, (area.x - 24) / factor)
+		# PLAY0c: the collapsed header line is as narrow as the alerts below it; expanded cards get 600.
+		cards.size.x = minf(600.0 if cards.is_expanded() else alerts.get_combined_minimum_size().x, (area.x - 24) / factor)
 		var natural: Vector2 = Vector2(cards.size.x, cards.content_height())
 		alerts.set_available_height(120.0)
 		var alert_reserve: float = maxf(160.0, alerts.get_combined_minimum_size().y) * factor

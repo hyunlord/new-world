@@ -1,4 +1,6 @@
-# Dynamic wrapped alert/fold heights at the two-card above-dock threshold.
+# Dynamic wrapped alert/fold heights at the two-card above-dock threshold (cards expanded, PLAY0c); folded alerts show
+# at most three rows and a single "+N" line. The capture and pointer clicks/hover run only windowed (headless presses the
+# fold through its signal and prints NOT_TESTED for hover hits).
 # Bridge methods: set_sim_speed, advance_ticks, get_time_snapshot, get_command_log.
 extends SceneTree
 var failures: int = 0
@@ -40,7 +42,7 @@ func _run() -> void:
 					if definition["id"] in ["trader", "tools_low", "need_food"] and active.size() < count:
 						active[definition["id"]] = {"def": definition, "trigger_data": {}, "answered": false}
 				cards.set("_active", active)
-				cards.call("_rebuild_ui")
+				cards.call("set_expanded", true)
 				for wrapped: bool in [false, true]:
 					var list: VBoxContainer = alerts.get("_list")
 					for child: Node in list.get_children():
@@ -64,19 +66,28 @@ func _run() -> void:
 					await frames()
 					var tag: String = "%s-%.2f-%d-%s" % [language, factor, count, "wrapped" if wrapped else "short"]
 					for expanded: bool in [false, true]:
+						if not expanded:
+							check(tag + " at most three rows folded", list.get_children().filter(func(row: Node) -> bool: return (row as Control).visible).size() <= 3)
+							var folded: Button = alerts.get("_fold_button")
+							if folded.visible:
+								check(tag + " fold is one +N line", folded.text.begins_with("+") and folded.get_combined_minimum_size().y <= 48.0)
 						if expanded:
 							var fold: Button = alerts.get("_fold_button")
 							if not fold.is_visible_in_tree():
 								check(tag + " no fold needed when all rows visible", list.get_children().all(func(row: Node) -> bool: return row.visible))
 								continue
-							for pressed: bool in [true, false]:
-								var event: InputEventMouseButton = InputEventMouseButton.new()
-								event.position = fold.get_global_rect().get_center()
-								event.button_index = MOUSE_BUTTON_LEFT
-								event.pressed = pressed
-								Input.parse_input_event(event)
-								await process_frame
-							await frames()
+							if DisplayServer.get_name() == "headless":
+								fold.pressed.emit() # synthetic clicks need a window; the fold's own signal still expands it
+								await frames()
+							else:
+								for pressed: bool in [true, false]:
+									var event: InputEventMouseButton = InputEventMouseButton.new()
+									event.position = fold.get_global_rect().get_center()
+									event.button_index = MOUSE_BUTTON_LEFT
+									event.pressed = pressed
+									Input.parse_input_event(event)
+									await process_frame
+								await frames()
 							check(tag + " fold input expands rows", bool(alerts.get("_expanded")))
 							var scroll: ScrollContainer = alerts.get("_scroll")
 							for row: Node in list.get_children():
@@ -88,14 +99,17 @@ func _run() -> void:
 								motion.position = button.get_global_rect().get_center()
 								Input.parse_input_event(motion)
 								await process_frame
-								check(tag + " expanded row hit " + button.name, root.gui_get_hovered_control() == button)
+								if DisplayServer.get_name() == "headless":
+									print("ALERT_LAYOUT NOT_TESTED %s expanded row hit %s: synthetic hover needs a window" % [tag, button.name])
+								else:
+									check(tag + " expanded row hit " + button.name, root.gui_get_hovered_control() == button)
 						check(tag + " alerts clear dock", not alerts.get_global_rect().intersects((hud.get_node("MapDock") as Control).get_global_rect()))
 						check(tag + " alerts clear cards", not alerts.get_global_rect().intersects(cards.get_global_rect()))
 						check(tag + " alerts on screen", root.get_visible_rect().encloses(alerts.get_global_rect()))
 						check(tag + " requested scale", alerts.scale.is_equal_approx(Vector2.ONE * factor) and cards.scale.is_equal_approx(Vector2.ONE * factor))
 						check(tag + " all alert rows retained", list.get_child_count() == 3)
 						check(tag + " lifecycle unchanged", cards.get("_active") == active)
-					if count == 2 and wrapped:
+					if count == 2 and wrapped and DisplayServer.get_name() != "headless":
 						await RenderingServer.frame_post_draw
 						root.get_texture().get_image().save_png(OS.get_environment("WORLDSIM_TEST_SETTINGS_DIR").path_join(tag + ".png"))
 	check("ticks unchanged", world.call("get_time_snapshot") == tick)

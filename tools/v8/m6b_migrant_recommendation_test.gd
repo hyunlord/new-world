@@ -208,7 +208,7 @@ func _run_live() -> void:
 	_check(command == "cmd_decline_migrants", "real first-wave shortfall recommends decline")
 	_check(reason in ["M6B_MIGRANT_BEDS", "M6B_MIGRANT_WOOD", "M6B_MIGRANT_FOOD"], "live reason names measured shortage rather than unknown native data")
 	cards.set("_active", {"migrants": {"def": _definition, "trigger_data": data, "opened_tick": tick_before, "expires_tick": tick_before + 1440}})
-	cards.call("_rebuild_ui")
+	cards.call("set_expanded", true)
 	await process_frame
 	var localized: String = str(cards.call("_tr", reason)).replace(char(0x2060), "")
 	var visible_lines: Array[String] = []

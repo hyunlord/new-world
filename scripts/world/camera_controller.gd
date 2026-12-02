@@ -6,13 +6,17 @@
 #   ViewProjection), left map drag and right drag.
 #   Click actions are deferred until release so panning never selects, cancels or submits a draft order.
 #   In debug builds F12 re-reads render_params.json (ArtData.reload_params) and shows the toast
-#   "렌더 설정 다시 읽음" (UI_RENDER_PARAMS_RELOADED) for two seconds; starts centred on the camp hearth, and Home or H centres on it again (C is the chronicle,
+#   "렌더 설정 다시 읽음" (UI_RENDER_PARAMS_RELOADED) for two seconds; at start and after a load it frames the camp, and Home
+#   or H frames it again (C is the chronicle; PLAY0c: the bounding box of every building and house cell and the people
+#   nearest the hearth — all of them, or at least 80 % when they do not fit — grown by 15 % a side, at the current zoom and
+#   its tilt, the look target placed so the tilted view's ground reach holds the box;
 #   order_bar.gd shows the hint); bounds = the map plus a 4-tile margin. Keys 1–4 set
 #   the speed 1×–4× (12/24/36/48 ticks per second, ADR 0004); Space (or Pause) pauses by disabling the WorldSim
 #   node (M2: P opens the work-priority table, priority_panel.gd). M5: while the inspector shows a living person, D
 #   drafts them (order_tool.gd), so D does not pan then (the arrow keys still do). M5.5: set_paused() lets the
 #   migrant dialog pause the clock when a wave arrives (only at 1×, migrant_panel.gd).
-# Bridge methods: set_sim_speed (direct); via SimReads get_world_info, get_building_snapshot, get_agent_snapshot; signal world_reset.
+# Bridge methods: set_sim_speed (direct); via SimReads get_world_info, get_building_snapshot, get_house_snapshot,
+#   get_agent_snapshot; signal world_reset.
 extends Camera2D
 
 const View = preload("res://scripts/world/colony/view.gd")
@@ -35,6 +39,9 @@ const GESTURE_SOURCE_META: StringName = &"_worldsim_gesture_source_id"
 const WINDOW_ASPECT_X: int = 16
 const WINDOW_ASPECT_Y: int = 9
 const EDGE_PAN_MARGIN: int = 16
+## PLAY0c camp framing: margin on each side of the camp box (share of its size) and the least share of people kept.
+const FRAME_MARGIN: float = 0.15
+const FRAME_PEOPLE_SHARE: float = 0.8
 
 signal camera_activity(action: String)
 
@@ -403,11 +410,7 @@ func _clamp_position() -> void:
 	limit_top = int(-margin)
 	limit_right = int(w + margin)
 	limit_bottom = int(h + margin)
-	var half: Vector2 = get_viewport_rect().size / (2.0 * zoom.x)
-	# Reach on screen: x half width, y ahead (screen up), z behind (screen down).
-	var reach: Vector3 = Vector3(half.x, half.y, half.y)
-	if ground_extents_provider.is_valid():
-		reach = ground_extents_provider.call()
+	var reach: Vector3 = _reach()
 	# Clamp in the screen-aligned frame; the 3D view turns in 90° steps, so the map stays an axis-aligned box there.
 	var corners: Array[Vector2] = [Vector2(-margin, -margin), Vector2(w + margin, -margin), Vector2(-margin, h + margin), Vector2(w + margin, h + margin)]
 	var bounds: Rect2 = Rect2(corners[0].rotated(-screen_rotation), Vector2.ZERO)
@@ -420,14 +423,22 @@ func _clamp_position() -> void:
 	position = (position * zoom.x).round() / zoom.x
 
 
-## Centre on the camp hearth now (the Home/H key; also used by tools).
+## Reach on screen in world pixels: x half width, y ahead (screen up), z behind (screen down).
+func _reach() -> Vector3:
+	if ground_extents_provider.is_valid():
+		return ground_extents_provider.call()
+	var half: Vector2 = get_viewport_rect().size / (2.0 * zoom.x)
+	return Vector3(half.x, half.y, half.y)
+
+
+## Frame the camp now (the Home/H key; also used by tools).
 func center_on_camp() -> void:
 	_cancel_camp_framing()
 	_center_pending = true
 	_center_on_camp()
 
 
-## Centre on the camp hearth (the building whose binding gives light); stays pending until it exists.
+## Frame the camp around its hearth (the building whose binding gives light); stays pending until it exists.
 func _center_on_camp() -> void:
 	if _world_sim == null:
 		return
@@ -438,10 +449,67 @@ func _center_on_camp() -> void:
 	for i: int in mini(kinds.size(), mini(xs.size(), ys.size())):
 		if bool(ArtData.binding("buildings", kinds[i]).get("light", false)):
 			center_on_tile(Vector2i(xs[i], ys[i]))
+			_fit_camp(position)
 			_center_pending = false
 			_frame_camp_pending = true
 			_camp_report = {"status": "pending"}
 			return
+
+
+## PLAY0c: the camp in world pixels (tile centres): "houses" = every building and every completed house cell,
+## "people" = every person in the agent snapshot.
+func camp_points() -> Dictionary:
+	var houses: Array[Vector2] = []
+	var people: Array[Vector2] = []
+	if _world_sim != null:
+		var buildings: Dictionary = SimReads.read(_world_sim, "get_building_snapshot")
+		_append_tiles(houses, buildings.get("xs", PackedInt32Array()), buildings.get("ys", PackedInt32Array()))
+		for row: Dictionary in SimReads.read(_world_sim, "get_house_snapshot").get("rows", []):
+			var cells: PackedInt32Array = row.get("completed_cells", PackedInt32Array())
+			for k: int in range(0, cells.size() - 1, 2):
+				houses.append(View.tile_to_world(Vector2i(cells[k], cells[k + 1])) + Vector2(View.TILE, View.TILE) * 0.5)
+		var agents: Dictionary = SimReads.read(_world_sim, "get_agent_snapshot")
+		_append_tiles(people, agents.get("xs", PackedInt32Array()), agents.get("ys", PackedInt32Array()))
+	return {"houses": houses, "people": people}
+
+
+func _append_tiles(out: Array[Vector2], xs: PackedInt32Array, ys: PackedInt32Array) -> void:
+	for i: int in mini(xs.size(), ys.size()):
+		out.append(View.tile_to_world(Vector2i(xs[i], ys[i])) + Vector2(View.TILE, View.TILE) * 0.5)
+
+
+## PLAY0c: put every house and the people nearest `hearth` (all, or down to FRAME_PEOPLE_SHARE when they do not fit)
+## inside the view at the current zoom and tilt, the box grown by FRAME_MARGIN a side.
+func _fit_camp(hearth: Vector2) -> void:
+	var points: Dictionary = camp_points()
+	var houses: Array[Vector2] = points["houses"]
+	var people: Array[Vector2] = points["people"]
+	if houses.is_empty() and people.is_empty():
+		return
+	people.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(hearth) < b.distance_squared_to(hearth))
+	var reach: Vector3 = _reach()
+	var keep: int = people.size()
+	var least: int = ceili(people.size() * FRAME_PEOPLE_SHARE)
+	var box: Rect2 = _camp_box(houses, people.slice(0, keep))
+	while keep > least and (box.size.x > 2.0 * reach.x or box.size.y > reach.y + reach.z):
+		keep -= 1
+		box = _camp_box(houses, people.slice(0, keep))
+	# The view holds [target - ahead, target + behind] on screen y: centre the box in that window when it fits.
+	var low: float = box.end.y - reach.z
+	var high: float = box.position.y + reach.y
+	var target: Vector2 = Vector2(box.get_center().x, clampf(box.get_center().y, low, high) if low <= high else (low + high) * 0.5)
+	position = target.rotated(screen_rotation)
+	_clamp_position()
+
+
+## The screen-aligned box of `points` (tile centres grown to whole tiles), grown by FRAME_MARGIN of its size a side.
+func _camp_box(houses: Array[Vector2], people: Array) -> Rect2:
+	var all: Array = houses + people
+	var box: Rect2 = Rect2((all[0] as Vector2).rotated(-screen_rotation), Vector2.ZERO)
+	for point: Vector2 in all:
+		box = box.expand(point.rotated(-screen_rotation))
+	box = box.grow(View.TILE * 0.5)
+	return box.grow_individual(box.size.x * FRAME_MARGIN, box.size.y * FRAME_MARGIN, box.size.x * FRAME_MARGIN, box.size.y * FRAME_MARGIN)
 
 
 ## Centre the view on tile `t`.
@@ -524,6 +592,11 @@ func _frame_camp() -> void:
 		else:
 			outside.append(bits)
 	_frame_camp_pending = false
+	# PLAY0c: houses on screen stay on screen (and clear of panels) through the shift.
+	for point: Vector2 in camp_points()["houses"]:
+		var house: Rect2 = Rect2(ViewProjection.world_to_screen(point) - Vector2(4, 4), Vector2(8, 8))
+		if viewport.encloses(house):
+			bodies.append(house)
 	var result: Dictionary = MarkerLayout.frame_translation(bodies, obstacles, viewport)
 	_camp_report = {"status": "no_fit", "ids": included, "outside_ids": outside, "bodies": bodies, "obstacles": obstacles, "translation": Vector2.ZERO}
 	if not bool(result["found"]):

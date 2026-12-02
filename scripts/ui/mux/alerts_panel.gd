@@ -27,7 +27,8 @@ var _world: Node
 var _locale: Node
 var _list: VBoxContainer
 var _status: Label
-## The fold row (§1.2e): "알림 N개 더" — pressing it shows every alert, pressing again folds them.
+## The fold row (§1.2e; PLAY0c "+N"): the lower-ranked alerts beyond MAX_VISIBLE_ROWS fold into this one line —
+## pressing it shows every alert, pressing again folds them.
 var _fold_button: Button
 var _expanded: bool = false
 var _title: Label
@@ -53,7 +54,7 @@ func _fit_rows() -> void:
 	if not is_instance_valid(_scroll):
 		return
 	# Include the fold control while budgeting, so revealing it cannot overflow the allocation.
-	_fold_button.text = _tr("LOOP_ALERTS_FOLD_LESS") if _expanded else _tr("LOOP_ALERTS_FOLDED").format({"count": _list.get_child_count()})
+	_fold_button.text = _tr("LOOP_ALERTS_FOLD_LESS") if _expanded else _tr("PLAY0_ALERTS_MORE").format({"count": _list.get_child_count()})
 	var column: VBoxContainer = _scroll.get_parent() as VBoxContainer
 	var overhead: float = get_theme_stylebox("panel").get_minimum_size().y
 	for child: Node in column.get_children():
@@ -74,7 +75,7 @@ func _fit_rows() -> void:
 	var hidden: int = _list.get_child_count() - visible_count
 	if is_instance_valid(_fold_button):
 		_fold_button.visible = hidden > 0 or _expanded
-		_fold_button.text = _tr("LOOP_ALERTS_FOLD_LESS") if _expanded else _tr("LOOP_ALERTS_FOLDED").format({"count": hidden})
+		_fold_button.text = _tr("LOOP_ALERTS_FOLD_LESS") if _expanded else _tr("PLAY0_ALERTS_MORE").format({"count": hidden})
 	_scroll.custom_minimum_size.y = maxf(40, minf(rows_height, available))
 	size = Vector2.ZERO
 

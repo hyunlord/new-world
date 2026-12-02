@@ -805,8 +805,10 @@ func _livestock_card(cards: Control, language: String, stage: String) -> void:
 	var active: Dictionary = cards.get("_active")
 	_check("real first kid produces pinned decision card", active.has("first_kid") and int(active.get("first_kid", {}).get("trigger_data", {}).get("livestock_id", -1)) == first)
 	if not active.has("first_kid"): return
+	await _open_cards(cards)
 	await _capture(language + "_first_kid_card")
 	var before: Dictionary = _world.call("get_command_log", 0)
+	await _open_cards(cards)
 	await _click(_livestock_button(cards, "C1_CARD_FIRST_KID_KEEP"))
 	_check("native Keep is command-free and retains kid", _world.call("get_command_log", 0) == before and SimReads.read(_world, "get_livestock").get("ids", PackedInt64Array()).has(first) and not (cards.get("_active") as Dictionary).has("first_kid"))
 	if not (await _load(stage)): return
@@ -816,11 +818,17 @@ func _livestock_card(cards: Control, language: String, stage: String) -> void:
 	_check("expiry is command-free", _world.call("get_command_log", 0) == before and SimReads.read(_world, "get_livestock").get("ids", PackedInt64Array()).has(first))
 	if not (await _load(stage)): return
 	var start: int = int(_world.call("get_command_log", 9223372036854775807).get("total", -1))
+	await _open_cards(cards)
 	await _click(_livestock_button(cards, "C1_CARD_FIRST_KID_SLAUGHTER"))
 	var delta: Dictionary = _world.call("get_command_log", start)
 	_check("native Slaughter one accepted ordinary command", int(delta.get("total", -1)) == start + 1 and delta.get("kinds") == PackedStringArray(["DesignateSlaughter"]) and delta.get("accepted") == PackedByteArray([1]), delta)
 	_check("job command preserves animal until execution", SimReads.read(_world, "get_livestock").get("ids", PackedInt64Array()).has(first))
 	# The next checkpoint is the independently committed ordinary-job result.
+
+## PLAY0c: decision cards start collapsed; open them through their header, as a player does.
+func _open_cards(cards: Control) -> void:
+	if not bool(cards.call("is_expanded")):
+		await _click(cards.find_child("CardHeader", true, false) as Button)
 
 func _livestock_button(cards: Control, key: String) -> Button:
 	var text: String = str(_locale.call("ltr", key))
@@ -903,7 +911,9 @@ func _metal() -> void:
 				var terms: Dictionary = manifest["trade_terms"]
 				var active: Dictionary = cards.get("_active")
 				_check("real tin shortage card pins the waiting caravan", int(active.get("tin_shortage", {}).get("trigger_data", {}).get("caravan_id", -1)) == int(terms["caravan"]), active.get("tin_shortage", {}))
+				await _open_cards(cards)
 				await _capture(language + "_tin_card")
+				await _open_cards(cards)
 				await _click(_livestock_button(cards, "C2_CARD_TIN_TRADE"))
 				_check("card opens the actual caravan", trade.visible and int(trade.call("shown_caravan")) == int(terms["caravan"]))
 				var rows: Array = trade.call("stock_rows")

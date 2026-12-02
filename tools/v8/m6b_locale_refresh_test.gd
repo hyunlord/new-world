@@ -37,7 +37,7 @@ func _run() -> void:
 			active["need_food"] = {"def": definition, "trigger_data": {}, "opened_tick": 1, "expires_tick": 721, "answered": false, "clear_count": 2}
 	cards.set("_active", active)
 	# Only fixture construction refreshes explicitly; language transitions below use production signals.
-	cards.call("_rebuild_ui")
+	cards.call("set_expanded", true)
 	plaque.call("refresh_cards")
 	await frames()
 	var lifecycle: Dictionary = cards.get("_active").duplicate(true)

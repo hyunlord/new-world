@@ -152,7 +152,7 @@ func _fixture() -> Dictionary:
 		"rooms": {"tile_xs": PackedInt32Array([2]), "tile_ys": PackedInt32Array([2])},
 		"space": {"wall_xs": PackedInt32Array([3]), "wall_ys": PackedInt32Array([3])},
 		"agents": {"agent_ids": PackedInt64Array([10]), "xs": PackedInt32Array([4]), "ys": PackedInt32Array([4])},
-		"animals": {"kinds": PackedInt32Array([0]), "xs": PackedInt32Array([6]), "ys": PackedInt32Array([6])}}
+		"animals": {"kinds": PackedInt64Array([0]), "xs": PackedInt32Array([6]), "ys": PackedInt32Array([6])}}
 
 # Expected pixels must use Image's exact storage conversion, not Color.to_rgba32 rounding.
 func _rgba8(colour: Color) -> Color:

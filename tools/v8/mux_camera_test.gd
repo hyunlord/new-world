@@ -2,6 +2,8 @@
 # Bridge reads: main scene's normal reads only; camera pauses WorldSim during checks.
 # Run after bridge build: godot --path . --script tools/v8/mux_camera_test.gd
 # Windowed run verifies usable-screen fitting; synthetic input does not establish OS gesture acceptance.
+# PLAY0c: camp framing at start and after Home once houses stand (advance_ticks through SimReads, setup only): every
+# building/house cell and >= 80 % of the people project inside the view at zoom 3 (ladder index 2).
 extends SceneTree
 
 const Tool = preload("res://scripts/world/colony/order_tool.gd")
@@ -87,6 +89,21 @@ func _key(code: Key, pressed: bool, fullscreen: bool = false) -> void:
 	Input.parse_input_event(event)
 
 
+## PLAY0c: every house point and at least 80 % of the people project inside the viewport.
+func _check_camp_framing(stage: String) -> void:
+	var points: Dictionary = _camera.call("camp_points")
+	var view: Rect2 = root.get_visible_rect()
+	var inside: Callable = func(point: Vector2) -> bool: return view.has_point(ViewProjection.world_to_screen(point))
+	var houses: Array = points["houses"]
+	var people: Array = points["people"]
+	var houses_in: int = houses.filter(inside).size()
+	var people_in: int = people.filter(inside).size()
+	print("MUX_CAMERA_INFO framing %s houses %d/%d people %d/%d zoom %s report %s" % [stage, houses_in, houses.size(), people_in, people.size(), _camera.zoom.x, str(_camera.call("camp_framing_report").get("status", ""))])
+	_check(stage + " framing at zoom 3", is_equal_approx(_camera.zoom.x, float((_camera.call("zoom_steps") as Array)[2])))
+	_check(stage + " framing keeps every house in view", not houses.is_empty() and houses_in == houses.size())
+	_check(stage + " framing keeps >= 80% of people in view", not people.is_empty() and people_in * 5 >= people.size() * 4)
+
+
 func _drag(button: MouseButton, point: Vector2) -> void:
 	_motion(point)
 	await _frames()
@@ -104,6 +121,7 @@ func _run() -> void:
 	root.add_child(_main)
 	await _frames(15)
 	_camera = _main.get_node("Camera2D") as Camera2D
+	_check_camp_framing("start")
 	root.add_child(InputProbe.new())
 	root.window_input.connect(_window_event)
 	_camera.connect("camera_activity", _activity)
@@ -227,6 +245,24 @@ func _run() -> void:
 	_check("speed does not unpause", bool(_camera.call("is_paused")))
 	_camera.call("center_on_tile", Vector2i(-1000, -1000))
 	_check("camera bounds preserved", _camera.position.x >= float(_camera.limit_left) and _camera.position.y >= float(_camera.limit_top))
+	# PLAY0c: Home re-frames at zoom 3 once completed houses stand (setup ticks only; the clock stays paused).
+	var world: Node = _main.get_node("WorldSim")
+	for _day: int in 40:
+		var built: bool = false
+		for row: Dictionary in SimReads.read(world, "get_house_snapshot").get("rows", []):
+			built = built or not (row.get("completed_cells", PackedInt32Array()) as PackedInt32Array).is_empty()
+		if built:
+			break
+		SimReads.mutate(world, "advance_ticks", [1440])
+	print("MUX_CAMERA_INFO houses after %d ticks: %d" % [int(SimReads.read(world, "get_time_snapshot").get("tick", -1)), (SimReads.read(world, "get_house_snapshot").get("rows", []) as Array).size()])
+	while _camera.call("get_zoom_level") > float((_camera.call("zoom_steps") as Array)[2]) + 0.001:
+		_camera.call("step_zoom", -1)
+		await create_timer(0.2).timeout
+	_camera.call("center_on_tile", Vector2i(10, 10))
+	_key(KEY_HOME, true)
+	_key(KEY_HOME, false)
+	await _frames(15)
+	_check_camp_framing("home")
 	if DisplayServer.get_name() != "headless":
 		var size: Vector2i = root.size
 		var usable: Rect2i = DisplayServer.screen_get_usable_rect(root.current_screen)

@@ -202,6 +202,23 @@ func _test_panel() -> void:
 		_check("panel informs learning helper", _activations == 1)
 	panel.dismiss("person_injured")
 	_check("panel dismiss updates row", panel.find_child("person_injured", true, false) == null)
+	# PLAY0c: five alerts show the three highest-ranked rows; the rest fold into one "+N" line.
+	panel.call("_reset") # clears the dismissal above
+	facts["people"] = [_person({"id": 1, "hp": 49}), _person({"id": 2, "sick": true}), _person({"id": 3, "breakdown": true}), _person({"id": 4, "sleeping": true, "roofed": false})]
+	facts["settlements"] = [_row({"food": 5.9, "daily_food_need": 2.0, "firewood": 20, "daily_firewood_need": 2, "winter_days": 4, "stockpile_cells": 20})]
+	_check("panel accepts five alerts", panel.refresh_from_facts(facts))
+	panel.call("_fit_rows")
+	var rows: Array[Node] = (panel.get("_list") as Node).get_children()
+	var shown: Array[Node] = rows.filter(func(row: Node) -> bool: return (row as Control).visible)
+	var fold: Button = panel.find_child("AlertsFold", true, false) as Button
+	_check("five alerts listed", rows.size() >= 5)
+	_check("at most three alert rows visible", shown.size() == 3 and shown == rows.slice(0, 3))
+	print("MUX_ALERTS_INFO fold text '%s' rows %d" % [fold.text if fold != null else "", rows.size()])
+	_check("rest fold into one +N line", fold != null and fold.visible and fold.text.begins_with("+") and fold.text.contains(str(rows.size() - 3)))
+	fold.pressed.emit()
+	_check("+N line expands every row", rows.all(func(row: Node) -> bool: return (row as Control).visible))
+	fold.pressed.emit()
+	_check("second press folds again", rows.filter(func(row: Node) -> bool: return (row as Control).visible).size() == 3)
 	panel.free()
 
 

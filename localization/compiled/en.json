@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2196,
+    "active_key_count": 2200,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2196,
+    "key_count": 2200,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -1714,11 +1714,15 @@
     "PLANT_WILD_PEA": "Wild pea",
     "PLANT_WILD_ROOT": "Wild root",
     "PLANT_WILD_RYE": "Wild rye",
+    "PLAY0_ALERTS_MORE": "+{count} more",
     "PLAY0_ALERT_FORECAST": "Food short in {warn_in} days (forecast)",
     "PLAY0_ALERT_FORECAST_FIX": "Raise the winter reserve or turn migrants away (click: Policy).",
     "PLAY0_ALERT_FORECAST_WHY": "Winter reserve {reserve_days} days: need {reserve_need_units} · missing {reserve_missing_units} ← {player_note}",
     "PLAY0_AUTO": "Auto",
     "PLAY0_AUTO_FMT": "Auto ({days} days)",
+    "PLAY0_CARDS_COLLAPSED": "Decisions: {count} ▶",
+    "PLAY0_CARDS_EXPANDED": "Decisions: {count} ▼",
+    "PLAY0_CARDS_HEADER_TIP": "Click to expand or collapse the decision cards (up to 3 at once).",
     "PLAY0_CLOSE": "Close",
     "PLAY0_DOMAIN_BUILDING": "Building",
     "PLAY0_DOMAIN_CRAFT": "Craft",
