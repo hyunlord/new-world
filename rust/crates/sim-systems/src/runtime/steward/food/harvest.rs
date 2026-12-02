@@ -278,14 +278,22 @@ pub(super) fn idle_fallback(
     planned: &[Command],
 ) -> Vec<Command> {
     const SHORT_DAYS: u64 = 3;
-    if facts.daily_milli == 0 || facts.stored_units.saturating_mul(1000) >= facts.daily_milli * SHORT_DAYS {
+    if facts.daily_milli == 0
+        || facts.stored_units.saturating_mul(1000) >= facts.daily_milli * SHORT_DAYS
+    {
         return Vec::new();
     }
-    let Some(hearth) = crate::runtime::jobs::hearth::hearth_tiles(res).first().copied() else {
+    let Some(hearth) = crate::runtime::jobs::hearth::hearth_tiles(res)
+        .first()
+        .copied()
+    else {
         return Vec::new();
     };
     let idle = world
-        .query::<(&sim_core::components::Agent, &sim_core::components::AgentState)>()
+        .query::<(
+            &sim_core::components::Agent,
+            &sim_core::components::AgentState,
+        )>()
         .with::<&sim_core::components::Position>()
         .without::<&sim_core::components::Child>()
         .without::<&sim_core::colony::Job>()
@@ -335,7 +343,9 @@ pub(super) fn idle_fallback(
                 && distance(tile, hearth) <= radius
                 && !res.colony.designations.contains_key(&tile)
                 && !planned_tiles.contains(&tile)
-                && !res.steward.vetoed(&Target::Tile(tile.0, tile.1), res.current_tick)
+                && !res
+                    .steward
+                    .vetoed(&Target::Tile(tile.0, tile.1), res.current_tick)
                 && crate::commands::camp_reaches(res, tile)
         })
         .map(|(&tile, _)| (distance(tile, hearth), tile.1, tile.0))
