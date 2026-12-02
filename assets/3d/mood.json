@@ -1,7 +1,7 @@
 {
   "style2": {
     "tree_card_distance": 64.0,
-    "tree_lod_bias": 0.2,
+    "tree_lod_bias": 0.05,
     "tree_shadow_lod_bias": 0.25,
     "tree_shadow_distance": 40.0,
     "fern_distance": 41.0,
