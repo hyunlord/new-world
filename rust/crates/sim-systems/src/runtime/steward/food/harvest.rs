@@ -266,6 +266,93 @@ pub(super) fn plan(
     }
     out
 }
+/// PLAY0d (D-PLAY0-39 3): food-deficit fallback. While stored food lasts under 3 days, every idle
+/// adult (Idle, no job) beyond the open unclaimed harvest orders gets one order on the nearest
+/// executable edible plant (ripe, camp-reachable, inside the harvest radius, not ordered or vetoed);
+/// at most one per idle worker per steward pass, ordered by (hearth distance, y, x).
+pub(super) fn idle_fallback(
+    world: &hecs::World,
+    res: &SimResources,
+    policy: &FoodPlan,
+    facts: &FoodSummary,
+    planned: &[Command],
+) -> Vec<Command> {
+    const SHORT_DAYS: u64 = 3;
+    if facts.daily_milli == 0 || facts.stored_units.saturating_mul(1000) >= facts.daily_milli * SHORT_DAYS {
+        return Vec::new();
+    }
+    let Some(hearth) = crate::runtime::jobs::hearth::hearth_tiles(res).first().copied() else {
+        return Vec::new();
+    };
+    let idle = world
+        .query::<(&sim_core::components::Agent, &sim_core::components::AgentState)>()
+        .with::<&sim_core::components::Position>()
+        .without::<&sim_core::components::Child>()
+        .without::<&sim_core::colony::Job>()
+        .iter()
+        .filter(|(_, (_, state))| matches!(state, sim_core::components::AgentState::Idle))
+        .count();
+    let mut taken: std::collections::BTreeSet<Tile> = std::collections::BTreeSet::new();
+    for (_, job) in world.query::<&sim_core::colony::Job>().iter() {
+        if let sim_core::colony::JobKind::Harvest { plant } = job.kind {
+            taken.insert(plant);
+        }
+    }
+    let open = res
+        .colony
+        .designations
+        .iter()
+        .filter(|(tile, mark)| **mark == Designation::Harvest && !taken.contains(*tile))
+        .count();
+    let mut planned_tiles: std::collections::BTreeSet<Tile> = std::collections::BTreeSet::new();
+    let mut new_orders = 0usize;
+    for command in planned {
+        if let Command::DesignateHarvest { x0, y0, .. } = command {
+            planned_tiles.insert((*x0, *y0));
+            new_orders += 1;
+        }
+    }
+    let want = idle.saturating_sub(open + new_orders);
+    if want == 0 {
+        return Vec::new();
+    }
+    let catalog = installed_or_bundled();
+    let radius = policy.harvest_radius(facts.lean_missing);
+    let mut candidates: Vec<(u32, u32, u32)> = res
+        .food
+        .plants
+        .iter()
+        .filter(|(&tile, plant)| {
+            plant.units_left > 0
+                && crate::runtime::food::plants::harvestable(res, tile)
+                && catalog.plant(plant.species).is_some_and(|def| {
+                    def.yield_item
+                        .definition()
+                        .food
+                        .as_ref()
+                        .is_some_and(|food| food.raw_edible)
+                })
+                && distance(tile, hearth) <= radius
+                && !res.colony.designations.contains_key(&tile)
+                && !planned_tiles.contains(&tile)
+                && !res.steward.vetoed(&Target::Tile(tile.0, tile.1), res.current_tick)
+                && crate::commands::camp_reaches(res, tile)
+        })
+        .map(|(&tile, _)| (distance(tile, hearth), tile.1, tile.0))
+        .collect();
+    candidates.sort_unstable();
+    candidates
+        .into_iter()
+        .take(want)
+        .map(|(_, y, x)| Command::DesignateHarvest {
+            x0: x,
+            y0: y,
+            x1: x,
+            y1: y,
+        })
+        .collect()
+}
+
 pub(super) fn pending_output(
     world: &hecs::World,
     res: &SimResources,

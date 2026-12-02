@@ -62,6 +62,8 @@ pub fn plan(world: &World, res: &SimResources, policy: &FoodPlan) -> Vec<Command
         immediate_facts.preparing = false;
         commands.extend(harvest::plan(world, res, &immediate, &immediate_facts));
     }
+    let fallback = harvest::idle_fallback(world, res, policy, &facts, &commands);
+    commands.extend(fallback);
     mark("harvest");
     commands.extend(cooking::plan(world, res, policy, &facts));
     mark("cooking");
