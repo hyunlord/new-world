@@ -217,7 +217,11 @@ pub(crate) fn settlement_fact(
         "beds_short" => {
             let people = world.query::<&sim_core::components::Agent>().iter().count();
             let beds = crate::runtime::steward::planning::covered_beds(resources);
-            Some(i64::from(people > beds as usize))
+            // FRAME1 F1: also short while a household has no house (the steward's unhoused rule), else the housing zone stops growing.
+            Some(i64::from(
+                people > beds as usize
+                    || crate::runtime::housing::housing_demand(world, resources) > 0,
+            ))
         }
         _ => None,
     }
