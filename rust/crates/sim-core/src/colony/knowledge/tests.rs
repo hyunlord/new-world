@@ -223,10 +223,10 @@ fn quality_caps_and_era_labels_follow_their_tables() {
     assert!(QUAL_CAP.windows(2).all(|w| w[0] < w[1]));
     assert_eq!(
         (
-            era_label(249),
-            era_label(250),
-            era_label(749),
-            era_label(750)
+            era_label(149),
+            era_label(150),
+            era_label(199),
+            era_label(200)
         ),
         (0, 1, 1, 2)
     );
