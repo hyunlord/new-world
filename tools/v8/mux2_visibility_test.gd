@@ -1,4 +1,4 @@
-# Strict M-UX2 GPU visibility: eight actual saved scenes, every on-screen person, no occlusion censoring.
+# Strict M-UX2 GPU visibility: twelve actual saved scenes (zoom 0.5, 0.25, 1.0; STEP39FIX), every on-screen person, no occlusion censoring.
 # M3D-SWITCH E2: measured on the 3D view. The ground control hides every World3D layer but the terrain, the built
 #   walls/roofs, the sky and the camera (and the HUD and map labels); a person's bounds are an independent projection of
 #   a box around their figure (feet ± BODY_HALF_WIDTH tiles × the far-figure enlargement, feet to head; World3D/People `body_of`); a person is removed
@@ -73,8 +73,8 @@ func _run() -> void:
 			continue
 		seen.append(id)
 		await _save_scenes(row)
-	if seen.size() != 4 or _scenes.size() != 8:
-		_failures.append("incomplete eight-scene coverage")
+	if seen.size() != 4 or _scenes.size() != 12:
+		_failures.append("incomplete twelve-scene coverage")
 	var provenance_end: Dictionary = Provenance.capture(manifest_path)
 	_write(_out.path_join("provenance-end.json"), provenance_end)
 	var changed_inputs: Array[String] = Provenance.changes(start_hashes, provenance_end["hashes"])
@@ -124,14 +124,16 @@ func _save_scenes(row: Dictionary) -> void:
 		_main.queue_free()
 		await process_frame
 		return
-	for zoom: float in [0.5, 0.25]:
+	for zoom: float in [0.5, 0.25, 1.0]:
 		_main.process_mode = Node.PROCESS_MODE_INHERIT
-		_camera.zoom = Vector2.ONE * zoom
-		_camera.call("center_on_camp")
+		_camera.call("center_on_camp_at", zoom)
 		# The 3D rig eases its height onto the ground: wait for it as well as the camera.
 		for _i: int in 90:
 			await process_frame
 		_main.process_mode = Node.PROCESS_MODE_DISABLED
+		# STEP39FIX: the scene must be measured at the zoom it is named for.
+		if not is_equal_approx(_camera.zoom.x, zoom):
+			_failures.append("effective zoom %s != requested %s in %s" % [_camera.zoom.x, zoom, row["id"]])
 		await _measure_scene(row, clock, zoom)
 	_main.queue_free()
 	await process_frame
@@ -147,7 +149,7 @@ func _capture(path: String) -> Image:
 
 
 func _measure_scene(input: Dictionary, clock: Dictionary, zoom: float) -> void:
-	var id: String = "%s_%s" % [input["id"], "half" if zoom == 0.5 else "quarter"]
+	var id: String = "%s_%s" % [input["id"], "half" if zoom == 0.5 else ("quarter" if zoom == 0.25 else "one")]
 	var directory: String = _out.path_join(id)
 	DirAccess.make_dir_recursive_absolute(directory)
 	var _full: Image = await _capture(directory.path_join("full.png"))

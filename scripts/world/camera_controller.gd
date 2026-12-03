@@ -65,6 +65,8 @@ var _edge_pan: bool = false
 var _invert_pan: bool = false
 var _center_pending: bool = true
 var _frame_camp_pending: bool = false
+## STEP39FIX: a caller-set zoom for camp framing (0 = Home: default zoom, stepped out to fit).
+var _explicit_zoom: float = 0.0
 var _frame_obstacles: Array[Rect2] = []
 var _frame_stable: int = 0
 var _camp_report: Dictionary = {"status": "idle"}
@@ -433,7 +435,13 @@ func _reach() -> Vector3:
 
 ## Frame the camp now (the Home/H key; also used by tools).
 func center_on_camp() -> void:
+	center_on_camp_at(0.0)
+
+
+## STEP39FIX: frame the camp at zoom `z` exactly (no step-out); `z` <= 0 is Home (see center_on_camp).
+func center_on_camp_at(z: float) -> void:
 	_cancel_camp_framing()
+	_explicit_zoom = z
 	_center_pending = true
 	_center_on_camp()
 
@@ -488,7 +496,7 @@ func _fit_camp(hearth: Vector2) -> void:
 		return
 	people.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(hearth) < b.distance_squared_to(hearth))
 	# PLAY0c2: Home starts from the default zoom each time, so it steps back in when the village draws together again.
-	_set_frame_zoom(float(ArtData.param("camera.default_zoom", 1.0)))
+	_set_frame_zoom(_explicit_zoom if _explicit_zoom > 0.0 else float(ArtData.param("camera.default_zoom", 1.0)))
 	var reach: Vector3 = _reach()
 	var keep: int = people.size()
 	var least: int = ceili(people.size() * FRAME_PEOPLE_SHARE)
@@ -500,6 +508,8 @@ func _fit_camp(hearth: Vector2) -> void:
 			keep -= 1
 			box = _camp_box(houses, people.slice(0, keep))
 		if box.size.x <= 2.0 * reach.x and box.size.y <= reach.y + reach.z:
+			break
+		if _explicit_zoom > 0.0:
 			break
 		# PLAY0c2: a grown village no longer fits at this zoom: step out the ladder until every house and the people share fit.
 		var lower: float = -1.0

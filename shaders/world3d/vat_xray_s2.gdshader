@@ -11,6 +11,8 @@ uniform vec4 day_colour : source_color = vec4(0.06, 0.055, 0.05, 0.9);
 uniform vec4 night_colour : source_color = vec4(0.57, 0.65, 0.66, 0.54);
 
 uniform bool distant_only = false;
+// STEP39FIX: occluded people keep at least this share of the silhouette at close range (no fade-out to 0).
+uniform float close_min_weight : hint_range(0.0, 1.0) = 0.6;
 varying float outline_weight;
 varying float wardrobe_value;
 
@@ -26,5 +28,5 @@ void fragment() {
 	// Lift the Style 2 night silhouette above pale thatch.
 	float night_value = 1.8 * max(wardrobe_value, 0.85);
 	ALBEDO = c.rgb * (distant_only ? mix(1.0, night_value, w3d_night) : 1.0);
-	ALPHA = c.a * (distant_only ? outline_weight : 1.0);
+	ALPHA = c.a * (distant_only ? max(outline_weight, close_min_weight) : 1.0);
 }

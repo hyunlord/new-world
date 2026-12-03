@@ -40,9 +40,9 @@ def validate_visibility(root: Path, out: Path) -> None:
     report.field('manifest_sha256').equals(digest(manifest_path))
     report.field('bridge_sha256').equals(digest(root / BRIDGE))
     scenes = report.field('scenes').array()
-    expected_scenes = {f'{name}_{scale}' for name in expected for scale in ('half', 'quarter')}
-    require(len(scenes) == 8 and {r.field('id').text() for r in scenes} == expected_scenes,
-            'eight unique GPU scenes required')
+    expected_scenes = {f'{name}_{scale}' for name in expected for scale in ('half', 'quarter', 'one')}
+    require(len(scenes) == 12 and {r.field('id').text() for r in scenes} == expected_scenes,
+            'twelve unique GPU scenes required (STEP39FIX: + zoom 1.0)')
     for scene in scenes:
         validate_scene(scene, out / 'run')
 
@@ -50,7 +50,8 @@ def validate_visibility(root: Path, out: Path) -> None:
 def validate_scene(scene: Node, output: Path) -> None:
     name = scene.field('id').text()
     half = name.endswith('_half')
-    require(scene.field('zoom').number() == (0.5 if half else 0.25), 'wrong scene zoom')
+    zoom = 0.5 if half else (1.0 if name.endswith('_one') else 0.25)
+    require(scene.field('zoom').number() == zoom, 'wrong scene zoom')
     # The 3D view draws full figures at every zoom (no LOD markers): the quarter zoom is judged on figures too.
     scene.field('lod').equals(False)
     scene.field('viewport').equals([1920, 1080])
