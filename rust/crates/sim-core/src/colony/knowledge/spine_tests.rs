@@ -100,7 +100,7 @@ fn spine_eras_from_data() {
         bundled.advanced(10, held(&["cultivation", "granary"])),
         Some((1, 2))
     );
-    let town = [
+    let town: &'static [&'static str] = &[
         "cultivation",
         "granary",
         "palisade",
@@ -110,8 +110,8 @@ fn spine_eras_from_data() {
         "fence",
         "sickle",
     ];
-    assert_eq!(bundled.advanced(19, held(&town)), Some((2, 2)));
-    assert_eq!(bundled.advanced(20, held(&town)), Some((3, 2)));
+    assert_eq!(bundled.advanced(19, held(town)), Some((2, 2)));
+    assert_eq!(bundled.advanced(20, held(town)), Some((3, 2)));
     // Then legacy names resolve through data to the canonical lanes.
     assert_eq!(eras.lane_order("craft"), eras.lane_order("tools"));
     assert_eq!(eras.lane_order("mine"), eras.lane_order("tools"));

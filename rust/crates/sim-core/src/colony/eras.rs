@@ -128,7 +128,6 @@ impl EraCatalog {
             .map(|l| l.order)
     }
 
-    /// Classify a progress vector, allowing regression when practitioners disappear.
     /// FRAME1 F2: the highest era whose `advance` rule holds, as (order, 2).
     pub fn advanced(&self, adults: u16, held: impl Fn(&str) -> bool) -> Option<(u8, u8)> {
         self.eras
@@ -142,6 +141,7 @@ impl EraCatalog {
             .map(|era| (era.order, 2))
     }
 
+    /// Classify a progress vector, allowing regression when practitioners disappear.
     pub fn current(&self, progress: &[u16]) -> (u8, u8) {
         let proper = self.eras.iter().rev().find(|era| {
             progress.get(usize::from(era.order)).copied().unwrap_or(0) >= era.era_permille
