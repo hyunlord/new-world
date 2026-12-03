@@ -210,6 +210,9 @@ enum Admission {
     LooseFuel,
     UrgentFuel,
     Edible,
+    /// PLAY0d option A (D-PLAY0-43): the last round of the tick: an idle person (hauling enabled)
+    /// takes an open unclaimed harvest order, with no food-shortfall test.
+    OpenHarvest,
 }
 
 /// PLAY0a (brief §2.2): inside one priority pass, rounds run by their work domain's player level
@@ -227,7 +230,7 @@ fn domain_order(
     let data = data();
     rounds.sort_by_key(|&(pass, work, admission)| {
         let domain = match admission {
-            Admission::Edible => Some(Domain::Food),
+            Admission::Edible | Admission::OpenHarvest => Some(Domain::Food),
             Admission::LooseFuel => None,
             Admission::Normal | Admission::UrgentFuel => work.and_then(|w| data.domain_of(w)),
         };
@@ -1686,6 +1689,7 @@ impl RuntimeSystem for JobAssignSystem {
                         }),
                     )
                 })
+                .chain(std::iter::once((u8::MAX, None, Admission::OpenHarvest)))
                 .collect()
         } else {
             vec![(0, None, Admission::Normal)]
@@ -1720,7 +1724,10 @@ impl RuntimeSystem for JobAssignSystem {
             let mut order: Vec<&Row> = available
                 .iter()
                 .filter(|row| {
-                    !assigned.contains(&row.0) && work.is_none_or(|w| row.3.level(w) == pass)
+                    !assigned.contains(&row.0)
+                        && work.is_none_or(|w| row.3.level(w) == pass)
+                        && (!matches!(admission, Admission::OpenHarvest)
+                            || row.3.level(WorkType::Haul) > 0)
                 })
                 .collect();
             if order.is_empty() {
@@ -1774,7 +1781,7 @@ impl RuntimeSystem for JobAssignSystem {
                     let ex = exhausted.entry(ctx.region).or_default();
                     let found = if matches!(admission, Admission::LooseFuel) {
                         loose_haul(resources, &ctx, pos, ex, true)
-                    } else if matches!(admission, Admission::Edible) {
+                    } else if matches!(admission, Admission::Edible | Admission::OpenHarvest) {
                         super::harvest::pick_edible(
                             resources,
                             &mut self.harvest,
