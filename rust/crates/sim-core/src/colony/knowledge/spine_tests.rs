@@ -59,10 +59,25 @@ fn spine_high_node_identity_does_not_alias_a_seeded_entry() {
 
 #[test]
 fn spine_eras_from_data() {
-    // Given thresholds authored differently from the bundled 250/750 ladder.
+    // Given a 100/600 ladder authored differently from the bundled (FRAME1 F2 tuned) one.
     let text = include_str!("../../../data/colony/eras.ron")
-        .replace("transition_permille: 250", "transition_permille: 100")
-        .replace("era_permille: 750", "era_permille: 600");
+        .replace(
+            "transition_permille: 150, era_permille: 200",
+            "transition_permille: 100, era_permille: 600",
+        )
+        .replace(
+            "transition_permille: 20, era_permille: 50",
+            "transition_permille: 100, era_permille: 600",
+        )
+        .replace(
+            "transition_permille: 10, era_permille: 40",
+            "transition_permille: 100, era_permille: 600",
+        );
+    assert_eq!(
+        text.matches("era_permille: 600").count(),
+        3,
+        "fixture rewrites every post-founder era"
+    );
     let eras = crate::colony::eras::EraCatalog::parse(&text).expect("eras");
     // When practitioners' coverage advances and then disappears, classification regresses.
     assert_eq!(eras.current(&[0, 1000, 0, 0]), (1, 2));
