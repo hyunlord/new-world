@@ -1718,9 +1718,7 @@ impl RuntimeSystem for JobAssignSystem {
             .collect();
         craft_skills.sort_unstable();
         craft_skills.dedup();
-        // PLAY0d: offers a person turned down at bedtime, held for them until the rounds end.
         // (Option B below: people who fall through every round.)
-        let mut bedtime_held: Vec<(ReserveKey, AgentId)> = Vec::new();
         for (pass, work, admission) in rounds {
             let mut order: Vec<&Row> = available
                 .iter()
@@ -1756,11 +1754,6 @@ impl RuntimeSystem for JobAssignSystem {
                 });
             }
             'person: for &&(id, entity, pos, priorities, has_tool, _, practice) in &order {
-                for (key, holder) in bedtime_held.drain(..) {
-                    if resources.colony.reservations.get(&key) == Some(&holder) {
-                        resources.colony.reservations.remove(&key);
-                    }
-                }
                 let ctx = Ctx {
                     rule: &rule,
                     sites: &sites,
@@ -1779,19 +1772,9 @@ impl RuntimeSystem for JobAssignSystem {
                     practice,
                     agent: id,
                 };
-                // PLAY0d (D-PLAY0-39 2): after a bedtime rejection, one more offer from the same round: the
-                // rejected offer's keys are held only for this person's retry (released before the next person),
-                // and the retry searches a copy of the exhausted memo, so a held key never makes work look gone
-                // for anyone else this tick (F0 gate: c2_chain_bronze lost bronze-chain crafts to held keys).
-                let mut retried = false;
-                let (kind, amount, item, fetch, target) = 'offer: loop {
-                    let mut ex_retry;
-                    let ex = if retried {
-                        ex_retry = exhausted.get(&ctx.region).cloned().unwrap_or_default();
-                        &mut ex_retry
-                    } else {
-                        exhausted.entry(ctx.region).or_default()
-                    };
+                // FRAME1 F0: the PLAY0d bedtime re-offer was removed (it broke c2_chain_bronze); one offer per round.
+                let (kind, amount, item, fetch, target) = 'offer: {
+                    let ex = exhausted.entry(ctx.region).or_default();
                     let found = if matches!(admission, Admission::LooseFuel) {
                         loose_haul(resources, &ctx, pos, ex, true)
                     } else if matches!(admission, Admission::Edible | Admission::OpenHarvest) {
@@ -1945,32 +1928,9 @@ impl RuntimeSystem for JobAssignSystem {
                         target,
                         kind,
                     ) {
-                        if !retried
-                            && past_bedtime(world, resources, entity, pos, fetch, target, kind)
-                        {
-                            retried = true;
-                            let probe = Job {
-                                kind,
-                                stage: JobStage::ToSource,
-                                taken_at: tick,
-                                amount,
-                                item,
-                                material: None,
-                                fetch,
-                                best_distance: 0,
-                                progress_tick: tick,
-                            };
-                            for key in probe.keys() {
-                                if !resources.colony.reservations.contains_key(&key) {
-                                    reserve(resources, key, id);
-                                    bedtime_held.push((key, id));
-                                }
-                            }
-                            continue 'offer;
-                        }
                         continue 'person;
                     }
-                    break (kind, amount, item, fetch, target);
+                    break 'offer (kind, amount, item, fetch, target);
                 };
                 let job = Job {
                     kind,
@@ -2047,11 +2007,6 @@ impl RuntimeSystem for JobAssignSystem {
                     .insert(tile, sim_core::colony::Designation::Harvest);
                 resources.colony.touch(false);
                 tile_for_hour = None;
-            }
-        }
-        for (key, holder) in bedtime_held {
-            if resources.colony.reservations.get(&key) == Some(&holder) {
-                resources.colony.reservations.remove(&key);
             }
         }
         for (entity, job, goal) in taken {
@@ -2139,20 +2094,6 @@ fn ends_past_bedtime(world: &World, res: &SimResources, entity: Entity, estimate
         % res.ticks_per_day;
     // Daytime only; at night the sleep need already withholds work.
     minute >= night_end && minute.saturating_add(estimate) > horizon
-}
-
-/// PLAY0d: [`ends_past_bedtime`] for an offer (its [`admission_estimate`]).
-fn past_bedtime(
-    world: &World,
-    res: &SimResources,
-    entity: Entity,
-    pos: (u32, u32),
-    fetch: Option<(u32, u32)>,
-    target: (u32, u32),
-    kind: JobKind,
-) -> bool {
-    admission_estimate(res, pos, fetch, target, kind)
-        .is_some_and(|estimate| ends_past_bedtime(world, res, entity, estimate))
 }
 
 /// SIMFIX1 (F4) and WORK1 (provisioning): whether a new job fits the person's day. Its
