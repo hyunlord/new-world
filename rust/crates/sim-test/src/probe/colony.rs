@@ -1956,7 +1956,7 @@ const PLAY0_HEADER: &str = "day,alive,accepted,declined,stored_units,usable_unit
 /// PLAY0a: one day's forecast row (the same forecast the player sees), for the seed-5 branch comparison.
 /// FRAME1 F1: village growth per day (houses vs people), a separate file so the play0 CSV stays byte-identical.
 const GROWTH_HEADER: &str =
-    "day,alive,children,houses,households,sites_building,sites_complete,house_demand";
+    "day,alive,children,houses,households,sites_building,sites_complete,house_demand,era_order,era_state,era_progress";
 fn growth_row(engine: &SimEngine, day: u64) -> String {
     use sim_core::colony::building_site::BuildingStatus;
     let b = &engine.resources.colony.buildings;
@@ -1968,12 +1968,23 @@ fn growth_row(engine: &SimEngine, day: u64) -> String {
         .count();
     let status = |s: BuildingStatus| b.sites.values().filter(|x| x.status == s).count();
     format!(
-        "{day},{alive},{children},{},{},{},{},{}\n",
+        "{day},{alive},{children},{},{},{},{},{},{},{},{}\n",
         b.housing.houses.len(),
         b.housing.households.len(),
         status(BuildingStatus::Building),
         status(BuildingStatus::Complete),
-        sim_systems::runtime::housing::housing_demand(&engine.world, &engine.resources)
+        sim_systems::runtime::housing::housing_demand(&engine.world, &engine.resources),
+        engine.resources.colony.tech.current_era.0,
+        engine.resources.colony.tech.current_era.1,
+        engine
+            .resources
+            .colony
+            .tech
+            .era_progress
+            .iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join("|")
     )
 }
 
