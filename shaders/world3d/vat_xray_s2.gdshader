@@ -11,8 +11,8 @@ uniform vec4 day_colour : source_color = vec4(0.06, 0.055, 0.05, 0.9);
 uniform vec4 night_colour : source_color = vec4(0.57, 0.65, 0.66, 0.54);
 
 uniform bool distant_only = false;
-// STEP39FIX: occluded people keep at least this share of the silhouette at close range (no fade-out to 0).
-uniform float close_min_weight : hint_range(0.0, 1.0) = 0.6;
+// STEP39FIX: occluded people keep this share of the silhouette at close range (1.0 = no close fade; 0.6 left 2/12 zoom-1.0 scenes under 140 px).
+uniform float close_min_weight : hint_range(0.0, 1.0) = 1.0;
 varying float outline_weight;
 varying float wardrobe_value;
 
