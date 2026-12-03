@@ -189,7 +189,7 @@ func _measure_scene(input: Dictionary, clock: Dictionary, zoom: float) -> void:
 		if not bounds.intersects(Rect2i(0, 0, 1920, 1080)):
 			offscreen.append(bits)
 			continue
-		if not Metrics.judged(bounds, Rect2i(0, 0, 1920, 1080)):
+		if not Metrics.judged(bounds, Rect2i(0, 0, 1920, 1080)) or _under_hud(ui, bounds):
 			partial.append({"entity_bits": bits, "bounds": [bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y]})
 			continue
 		expected.append(bits)
@@ -231,3 +231,12 @@ func _write(path: String, value: Dictionary) -> void:
 		return
 	file.store_string(JSON.stringify(value, "  "))
 	file.close()
+
+
+## STEP39FIX: R2 extended — a person whose body box overlaps a visible HUD panel (minimap, bars) cannot show its full figure; recorded as partial.
+func _under_hud(ui: Node, bounds: Rect2i) -> bool:
+	for node: Node in ui.find_children("*", "Control", true, false):
+		var panel := node as Control
+		if (panel is Panel or panel is PanelContainer) and panel.is_visible_in_tree() and Rect2i(panel.get_global_rect()).intersects(bounds):
+			return true
+	return false
