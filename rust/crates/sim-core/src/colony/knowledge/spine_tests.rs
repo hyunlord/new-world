@@ -89,6 +89,29 @@ fn spine_eras_from_data() {
         (0, 2),
         "transition cannot skip the next era"
     );
+    // FRAME1 F2: the bundled RON advance rules need adults and every key technique.
+    let bundled =
+        crate::colony::eras::EraCatalog::parse(include_str!("../../../data/colony/eras.ron"))
+            .expect("bundled eras");
+    let held = |keys: &'static [&'static str]| move |name: &str| keys.contains(&name);
+    assert_eq!(bundled.advanced(9, held(&["cultivation", "granary"])), None);
+    assert_eq!(bundled.advanced(10, held(&["cultivation"])), None);
+    assert_eq!(
+        bundled.advanced(10, held(&["cultivation", "granary"])),
+        Some((1, 2))
+    );
+    let town = [
+        "cultivation",
+        "granary",
+        "palisade",
+        "food_preservation",
+        "spinning",
+        "timber_wall",
+        "fence",
+        "sickle",
+    ];
+    assert_eq!(bundled.advanced(19, held(&town)), Some((2, 2)));
+    assert_eq!(bundled.advanced(20, held(&town)), Some((3, 2)));
     // Then legacy names resolve through data to the canonical lanes.
     assert_eq!(eras.lane_order("craft"), eras.lane_order("tools"));
     assert_eq!(eras.lane_order("mine"), eras.lane_order("tools"));

@@ -65,6 +65,7 @@ pub fn compute(
     let mut weighted = vec![0u64; d.eras.eras.len()];
     let mut weighted_held = vec![0u64; d.eras.eras.len()];
     let mut totals = vec![0u64; d.eras.eras.len()];
+    let mut held_names = std::collections::BTreeSet::new();
     for node in &d.nodes {
         let mut holders = Vec::new();
         let mut rusty = Vec::new();
@@ -149,6 +150,9 @@ pub fn compute(
                 }
             }
         }
+        if !holders.is_empty() {
+            held_names.insert(node.name.as_str());
+        }
         out.states.push(TechState {
             practitioners: u16::try_from(practitioners.len()).unwrap_or(u16::MAX),
             holders: u16::try_from(holders.len()).unwrap_or(u16::MAX),
@@ -176,6 +180,14 @@ pub fn compute(
         .eras
         .current(&out.era_progress)
         .max(d.eras.current(&held_progress).min(prev.current_era));
+    // FRAME1 F2: an era's RON advance rule (adults + key techniques held) also reaches it.
+    // shortcut: not sticky — losing adults or a key technique drops back; add a hold if eras flicker in the probe.
+    if let Some(reached) = d
+        .eras
+        .advanced(out.adults, |name| held_names.contains(name))
+    {
+        out.current_era = out.current_era.max(reached);
+    }
     // The historical scalar remains the first post-founder era's progress.
     out.progress_permille = out.era_progress.get(1).copied().unwrap_or(0);
     // The first measurement establishes an era; only later measurements can change it.

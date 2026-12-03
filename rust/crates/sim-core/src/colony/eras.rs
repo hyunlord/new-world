@@ -17,6 +17,20 @@ pub struct EraDef {
     pub era_permille: u16,
     /// Narrative chapter metadata.
     pub chapter: String,
+    /// FRAME1 F2: optional data path into this era proper (adults + key techniques held).
+    #[serde(default)]
+    pub advance: Option<EraAdvance>,
+}
+
+/// FRAME1 F2: an era is also reached when the band has enough adults and holds every key technique.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EraAdvance {
+    /// Living adults needed.
+    pub min_adults: u16,
+    /// `knowledge.ron` ids someone must hold.
+    #[serde(default)]
+    pub known: Vec<String>,
 }
 
 /// A technology-map lane. Extensions append lanes by data alone.
@@ -115,6 +129,19 @@ impl EraCatalog {
     }
 
     /// Classify a progress vector, allowing regression when practitioners disappear.
+    /// FRAME1 F2: the highest era whose `advance` rule holds, as (order, 2).
+    pub fn advanced(&self, adults: u16, held: impl Fn(&str) -> bool) -> Option<(u8, u8)> {
+        self.eras
+            .iter()
+            .rev()
+            .find(|era| {
+                era.advance
+                    .as_ref()
+                    .is_some_and(|a| adults >= a.min_adults && a.known.iter().all(|k| held(k)))
+            })
+            .map(|era| (era.order, 2))
+    }
+
     pub fn current(&self, progress: &[u16]) -> (u8, u8) {
         let proper = self.eras.iter().rev().find(|era| {
             progress.get(usize::from(era.order)).copied().unwrap_or(0) >= era.era_permille
