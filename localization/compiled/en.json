@@ -2,16 +2,25 @@
   "meta": {
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
     "active_key_count": 2200,
 =======
     "active_key_count": 2202,
 >>>>>>> f34b93d8f (FRAME1 F3: famine winter pressure (pressures.ron code 4, drought mechanic in winter, forage regrowth 10 %); winter schedule cold 45 % / famine 25 % / beasts 30 %; locale en/ko)
 =======
+=======
+>>>>>>> a40d6c683 (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
     "active_key_count": 2202,
 =======
     "active_key_count": 2203,
 >>>>>>> 95bc035f5 (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)
+<<<<<<< HEAD
 >>>>>>> fd7b87e5e (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)
+=======
+=======
+    "active_key_count": 2205,
+>>>>>>> 9ab64512a (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
+>>>>>>> a40d6c683 (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
     "categories_order": [
       "ui",
       "buildings"
@@ -24,16 +33,25 @@
     "include_sources": false,
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
     "key_count": 2200,
 =======
     "key_count": 2202,
 >>>>>>> f34b93d8f (FRAME1 F3: famine winter pressure (pressures.ron code 4, drought mechanic in winter, forage regrowth 10 %); winter schedule cold 45 % / famine 25 % / beasts 30 %; locale en/ko)
 =======
+=======
+>>>>>>> a40d6c683 (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
     "key_count": 2202,
 =======
     "key_count": 2203,
 >>>>>>> 95bc035f5 (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)
+<<<<<<< HEAD
 >>>>>>> fd7b87e5e (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)
+=======
+=======
+    "key_count": 2205,
+>>>>>>> 9ab64512a (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
+>>>>>>> a40d6c683 (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -361,10 +379,17 @@
     "ERA_PALEOLITHIC": "Paleolithic",
     "ERA_TRANSITION_FMT": "{era} transition",
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> a40d6c683 (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
 <<<<<<< HEAD
     "FRAME1_STEWARD_MOULDS": "Keep casting moulds ready",
 =======
+=======
+    "FRAME1_GOD_OMEN": "Omen (god)",
+    "FRAME1_GOD_OMEN_TIP": "Send an omen: one adult suddenly understands a craft nobody knows yet.",
+>>>>>>> 9ab64512a (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
     "FRAME1_GOD_RAIN": "Rain (god)",
     "FRAME1_GOD_RAIN_TIP": "Send rain: ends a drought or famine winter now.",
 >>>>>>> 95bc035f5 (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)

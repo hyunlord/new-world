@@ -40,6 +40,7 @@ var _domains: Array[OptionButton] = []
 var _domain_labels: Array[Label] = []
 var _close: Button
 var _rain: Button  # FRAME1 F3: the god's Rain
+var _omen: Button  # FRAME1 F3: the god's Omen
 var _poll: float = 0.0
 var _syncing: bool = false
 
@@ -104,6 +105,12 @@ func _ready() -> void:
 		SimReads.mutate(_world_sim, "cmd_divine_rain", [])
 		_refresh())
 	column.add_child(_rain)
+	_omen = Button.new()
+	_omen.name = "DivineOmen"
+	_omen.pressed.connect(func() -> void:
+		SimReads.mutate(_world_sim, "cmd_divine_omen", [])
+		_refresh())
+	column.add_child(_omen)
 	_close = Button.new()
 	_close.name = "Close"
 	_close.pressed.connect(func() -> void: visible = false)
@@ -157,6 +164,8 @@ func _relabel() -> void:
 	_close.text = _tr("PLAY0_CLOSE")
 	_rain.text = _tr("FRAME1_GOD_RAIN")
 	_rain.tooltip_text = _tr("FRAME1_GOD_RAIN_TIP")
+	_omen.text = _tr("FRAME1_GOD_OMEN")
+	_omen.tooltip_text = _tr("FRAME1_GOD_OMEN_TIP")
 	for i: int in DOMAIN_KEYS.size():
 		_domain_labels[i].text = _tr(DOMAIN_KEYS[i])
 	_syncing = true

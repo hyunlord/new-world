@@ -1204,6 +1204,15 @@ impl WorldSimNode {
         ))
     }
 
+    /// FRAME1 F3: the god's "Omen" (one adult learns a technique nobody practises yet).
+    #[func]
+    fn cmd_divine_omen(&mut self) -> VarDictionary {
+        result_to_dict(sim_systems::commands::submit(
+            &mut self.engine,
+            sim_core::colony::Command::DivineOmen,
+        ))
+    }
+
     /// PLAY0a: the player policy (reserve days, migrant policy, domain levels).
     #[func]
     fn get_policy(&self) -> VarDictionary {

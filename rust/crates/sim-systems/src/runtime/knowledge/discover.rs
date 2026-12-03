@@ -722,3 +722,40 @@ mod made_within_tests {
         assert!(run(30).is_empty(), "no discovery 30 days after the making");
     }
 }
+
+/// FRAME1 F3: the god's "Omen" (a revelation): the first adult (by id) who practises every prerequisite of a wired
+/// node that nobody practises yet learns the lowest such node; logged as an ordinary `KnowledgeDiscovered`.
+pub fn revelation(world: &mut World, res: &mut SimResources) -> Option<u8> {
+    let rule = rule(res)?;
+    let d = defs();
+    let tick = res.current_tick;
+    let mut adults: Vec<(sim_core::components::AgentId, hecs::Entity, Knowledge)> = world
+        .query::<&sim_core::components::Agent>()
+        .without::<&sim_core::components::Child>()
+        .iter()
+        .map(|(e, a)| (a.id, e, knowledge_of(world, e)))
+        .collect();
+    adults.sort_by_key(|a| a.0);
+    let anyone = |node: u8| adults.iter().any(|(_, _, k)| k.practises(node));
+    let (id, entity, node) = adults.iter().find_map(|(id, entity, k)| {
+        d.nodes
+            .iter()
+            .find(|n| {
+                n.status == sim_core::colony::knowledge::ContentStatus::Connected
+                    && !anyone(n.id)
+                    && n.prereqs.iter().all(|r| k.practises(*r))
+            })
+            .map(|n| (*id, *entity, n.id))
+    })?;
+    let mut k = knowledge_of(world, entity);
+    let entry = k.acquisition_proficiency(node, rule.discovery_gain, Source::Discovered);
+    k.raise_to(node, entry, Source::Discovered, tick);
+    store(world, entity, k);
+    res.colony.tallies.discoveries += 1;
+    res.chronicle.push(
+        ChronicleEntry::new(tick, ChronicleKind::KnowledgeDiscovered)
+            .subject(id)
+            .value(i64::from(node)),
+    );
+    Some(node)
+}

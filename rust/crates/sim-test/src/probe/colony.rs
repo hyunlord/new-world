@@ -1688,7 +1688,7 @@ pub fn command_json(tick: u64, cmd: &Command) -> Value {
             sim_core::colony::cultivation::FieldWork::Paused => "paused",
         }}),
         Command::DeployFoodPot { tile } => json!({"x": tile.0, "y": tile.1}),
-        Command::DivineRain => json!({}),
+        Command::DivineRain | Command::DivineOmen => json!({}),
         Command::SetSteward { on, scope } => {
             json!({"on": on, "scope": match scope { sim_core::colony::steward::StewardScope::All => "all", sim_core::colony::steward::StewardScope::Housing => "housing", sim_core::colony::steward::StewardScope::Food => "food" }})
         }

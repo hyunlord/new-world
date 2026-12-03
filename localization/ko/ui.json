@@ -2142,6 +2142,8 @@
   "PLAY0_DOMAIN_CRAFT": "공예",
   "PLAY0_DOMAIN_TRADE": "교역",
   "PLAY0_DOMAIN_DEFENCE": "방어",
+  "FRAME1_GOD_OMEN": "계시 (신)",
+  "FRAME1_GOD_OMEN_TIP": "계시를 내린다: 어른 한 명이 아무도 모르던 기술을 깨닫는다.",
   "FRAME1_GOD_RAIN": "비 (신)",
   "FRAME1_GOD_RAIN_TIP": "비를 내린다: 가뭄이나 기근 겨울을 지금 끝낸다.",
   "PLAY0_CLOSE": "닫기",

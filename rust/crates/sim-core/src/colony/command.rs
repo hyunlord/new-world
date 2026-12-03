@@ -459,6 +459,8 @@ pub enum Command {
     },
     /// FRAME1 F3: the god's "Rain": ends an active drought-mechanic pressure (drought, famine winter) now.
     DivineRain,
+    /// FRAME1 F3: the god's "Omen": a revelation; one adult learns a technique nobody practises yet.
+    DivineOmen,
 }
 
 impl Command {
@@ -519,6 +521,7 @@ impl Command {
             Self::SetMigrantPolicy { .. } => "set_migrant_policy",
             Self::SetDomainPriority { .. } => "set_domain_priority",
             Self::DivineRain => "divine_rain",
+            Self::DivineOmen => "divine_omen",
         }
     }
 }

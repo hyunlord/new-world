@@ -92,7 +92,7 @@ const MUTATORS: Array[String] = [
 	# PLAY0a policy levers.
 	"cmd_set_reserve_policy", "cmd_set_migrant_policy", "cmd_set_domain_priority",
 	# FRAME1 F3: god interventions.
-	"cmd_divine_rain",
+	"cmd_divine_rain", "cmd_divine_omen",
 ]
 var _world: Node
 var _cache: Dictionary = {}

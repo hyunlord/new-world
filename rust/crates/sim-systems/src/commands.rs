@@ -231,6 +231,10 @@ fn apply_inner(
             }
             CommandResult::ok(u32::try_from(dry.len()).unwrap_or(u32::MAX))
         }
+        Command::DivineOmen => match crate::runtime::knowledge::discover::revelation(world, res) {
+            Some(_) => CommandResult::ok(1),
+            None => CommandResult::rejected(RejectReason::Nothing),
+        },
         Command::SetSteward { on, scope } => {
             res.steward.enabled = on;
             res.steward.scope = scope;
@@ -247,6 +251,7 @@ fn apply_inner(
                     | Command::SetMigrantPolicy { .. }
                     | Command::SetDomainPriority { .. }
                     | Command::DivineRain
+                    | Command::DivineOmen
             ) {
                 return CommandResult::rejected(RejectReason::Unknown);
             }
