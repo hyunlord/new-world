@@ -39,6 +39,7 @@ var _priority_label: Label
 var _domains: Array[OptionButton] = []
 var _domain_labels: Array[Label] = []
 var _close: Button
+var _rain: Button  # FRAME1 F3: the god's Rain
 var _poll: float = 0.0
 var _syncing: bool = false
 
@@ -97,6 +98,12 @@ func _ready() -> void:
 		option.item_selected.connect(_on_domain.bind(i))
 		cell.add_child(option)
 		_domains.append(option)
+	_rain = Button.new()
+	_rain.name = "DivineRain"
+	_rain.pressed.connect(func() -> void:
+		SimReads.mutate(_world_sim, "cmd_divine_rain", [])
+		_refresh())
+	column.add_child(_rain)
 	_close = Button.new()
 	_close.name = "Close"
 	_close.pressed.connect(func() -> void: visible = false)
@@ -148,6 +155,8 @@ func _relabel() -> void:
 	_migrant_label.text = _tr("PLAY0_MIGRANTS_LABEL")
 	_priority_label.text = _tr("PLAY0_PRIORITY_LABEL")
 	_close.text = _tr("PLAY0_CLOSE")
+	_rain.text = _tr("FRAME1_GOD_RAIN")
+	_rain.tooltip_text = _tr("FRAME1_GOD_RAIN_TIP")
 	for i: int in DOMAIN_KEYS.size():
 		_domain_labels[i].text = _tr(DOMAIN_KEYS[i])
 	_syncing = true

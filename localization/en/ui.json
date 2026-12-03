@@ -2142,6 +2142,8 @@
   "PLAY0_DOMAIN_CRAFT": "Craft",
   "PLAY0_DOMAIN_TRADE": "Trade",
   "PLAY0_DOMAIN_DEFENCE": "Defence",
+  "FRAME1_GOD_RAIN": "Rain (god)",
+  "FRAME1_GOD_RAIN_TIP": "Send rain: ends a drought or famine winter now.",
   "PLAY0_CLOSE": "Close",
   "PLAY0_PLAYER_ORDER": "Player order (day {day})",
   "PLAY0_NOTE_RESERVE": "winter reserve {days} days",
