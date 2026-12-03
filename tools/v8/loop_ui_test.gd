@@ -477,6 +477,14 @@ func _test_idle_adults_night() -> void:
 		eval_instance.evaluate(f)
 		var shown: bool = eval_instance.active_alerts().any(func(a: Dictionary) -> bool: return str(a.get("id", "")) == "idle_adults")
 		_assert(shown != row[1], "idle_adults display clock: " + row[2])
+	# PLAY0d (D-PLAY0-44 item 3): by day, idle adults alert only while work that matters waits.
+	for row: Array in [[false, 50, false, "no work, food 5 d: resting"], [true, 50, true, "open order or site input"], [false, 20, true, "food < 3 d"]]:
+		var f: Dictionary = night_facts.duplicate(true)
+		f["tick"] = 720
+		f["settlements"][0]["work_waiting"] = row[0]; f["settlements"][0]["food"] = row[1]
+		eval_instance.evaluate(f)
+		var shown: bool = eval_instance.active_alerts().any(func(a: Dictionary) -> bool: return str(a.get("id", "")) == "idle_adults")
+		_assert(shown == row[2], "idle_adults work gate: " + row[3])
 
 
 ## Test 19: chapter completion signal wired to toast and chronicle entry.

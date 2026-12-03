@@ -129,6 +129,10 @@ pub(in crate::ffi) fn ui_facts_to_dict(v: &UiFacts) -> VarDictionary {
         "winter_wood_need",
         floats(v.settlements.iter().map(|r| r.winter_wood_need)),
     );
+    settlements.set(
+        "work_waiting",
+        bytes(v.settlements.iter().map(|r| r.work_waiting)),
+    );
     d.set("settlements", settlements);
     let mut storage = VarDictionary::new();
     storage.set(

@@ -105,6 +105,13 @@ func evaluate(facts: Dictionary) -> bool:
 		var hour: int = (tick % per_day) * 24 / per_day
 		if hour < 6 or hour >= 22:
 			next_matches["idle_adults"] = []
+		# PLAY0d (D-PLAY0-44 item 3): idle adults are only a fault while work that matters waits (food < 3 days, an open order, a site with free inputs); otherwise they rest.
+		var work_matters: bool = false
+		for row: Variant in facts.get("settlements", []):
+			if row is Dictionary and (bool(row.get("work_waiting", true)) or float(row.get("food", 0)) < 3.0 * float(row.get("daily_food_need", 0))):
+				work_matters = true
+		if not work_matters:
+			next_matches["idle_adults"] = []
 	for id: String in next_matches:
 		if next_matches[id].is_empty():
 			_dismissed.erase(id)

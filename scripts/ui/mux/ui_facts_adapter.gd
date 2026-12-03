@@ -69,7 +69,7 @@ static func adapt(raw: Dictionary) -> Dictionary:
 		daily_firewood_need += maxf(0.0, requirement)
 	for i: int in settlements["ids"].size():
 		var row: Dictionary = _row(settlements["ids"][i], settlements["xs"][i], settlements["ys"][i])
-		row.merge({"food": settlements["food"][i], "daily_food_need": settlements["food_need"][i], "firewood": raw["story"]["firewood"], "daily_firewood_need": daily_firewood_need, "winter_days": winter_days, "stockpile_cells": cells})
+		row.merge({"food": settlements["food"][i], "daily_food_need": settlements["food_need"][i], "work_waiting": bool(settlements["work_waiting"][i]) if settlements.has("work_waiting") else true, "firewood": raw["story"]["firewood"], "daily_firewood_need": daily_firewood_need, "winter_days": winter_days, "stockpile_cells": cells})
 		out["settlements"].append(row)
 	var people: Dictionary = raw["people"]
 	for i: int in people["ids"].size():
