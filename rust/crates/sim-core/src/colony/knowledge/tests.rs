@@ -225,8 +225,8 @@ fn quality_caps_and_era_labels_follow_their_tables() {
         (
             era_label(149),
             era_label(150),
-            era_label(199),
-            era_label(200)
+            era_label(599),
+            era_label(600)
         ),
         (0, 1, 1, 2)
     );

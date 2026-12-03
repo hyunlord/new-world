@@ -6,7 +6,7 @@
     // seeds discover in the p28 240-day probe (no seed reaches any metallurgy/masonry node, so iron uses town-building techs).
     eras: [
         (id: "paleolithic", name_key: "ERA_PALEOLITHIC", order: 0, transition_permille: 0, era_permille: 0, chapter: "ch1"),
-        (id: "neolithic", name_key: "ERA_NEOLITHIC", order: 1, transition_permille: 150, era_permille: 200, chapter: "ch4",
+        (id: "neolithic", name_key: "ERA_NEOLITHIC", order: 1, transition_permille: 150, era_permille: 600, chapter: "ch4",
             advance: Some((min_adults: 10, known: ["cultivation", "granary"]))),
         (id: "bronze", name_key: "ERA_BRONZE", order: 2, transition_permille: 20, era_permille: 50, chapter: "ch6",
             advance: Some((min_adults: 14, known: ["palisade", "food_preservation", "spinning"]))),

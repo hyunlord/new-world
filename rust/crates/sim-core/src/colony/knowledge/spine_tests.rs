@@ -62,7 +62,7 @@ fn spine_eras_from_data() {
     // Given a 100/600 ladder authored differently from the bundled (FRAME1 F2 tuned) one.
     let text = include_str!("../../../data/colony/eras.ron")
         .replace(
-            "transition_permille: 150, era_permille: 200",
+            "transition_permille: 150, era_permille: 600",
             "transition_permille: 100, era_permille: 600",
         )
         .replace(
