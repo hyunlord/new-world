@@ -14,8 +14,8 @@ uniform bool distant_only = false;
 // STEP39FIX: occluded people keep this share of the silhouette at close range (1.0 = no close fade; 0.6 left 2/12 zoom-1.0 scenes under 140 px).
 uniform float close_min_weight : hint_range(0.0, 1.0) = 1.0;
 // FRAME1 look fix (D-PLAY0-51): at close range a hidden person reads as a soft, dim edge (not a white body on the roof).
-uniform float close_value : hint_range(0.0, 1.0) = 0.7;
-uniform float close_alpha : hint_range(0.0, 1.0) = 0.6;
+uniform float close_value : hint_range(0.0, 1.0) = 0.85;
+uniform float close_alpha : hint_range(0.0, 1.0) = 0.8;
 varying float outline_weight;
 varying float wardrobe_value;
 
@@ -32,7 +32,7 @@ void fragment() {
 	float night_value = 1.8 * max(wardrobe_value, 0.85);
 	float lift = distant_only ? mix(1.0, night_value, w3d_night) : 1.0;
 	// Close: only the figure's rim (normal at a grazing angle to the view), dimmed, at lower alpha; far: unchanged.
-	float edge = smoothstep(0.35, 0.8, 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))));
+	float edge = smoothstep(0.1, 0.55, 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))));
 	float near = distant_only ? 1.0 - outline_weight : 0.0;
 	ALBEDO = c.rgb * mix(lift, close_value, near);
 	ALPHA = c.a * (distant_only ? max(outline_weight, close_min_weight) : 1.0) * mix(1.0, close_alpha * edge, near);
