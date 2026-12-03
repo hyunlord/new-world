@@ -37,6 +37,8 @@ func WorldSimNode.cmd_remove_zone_area
 func WorldSimNode.cmd_set_bill_mode
 func WorldSimNode.cmd_set_bill_suspended
 func WorldSimNode.cmd_set_domain_priority
+func WorldSimNode.cmd_divine_rain
+func WorldSimNode.cmd_divine_omen
 func WorldSimNode.cmd_set_dress_order
 func WorldSimNode.cmd_set_field_work
 func WorldSimNode.cmd_set_migrant_policy
