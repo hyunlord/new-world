@@ -1719,6 +1719,7 @@ impl RuntimeSystem for JobAssignSystem {
         craft_skills.sort_unstable();
         craft_skills.dedup();
         // PLAY0d: offers a person turned down at bedtime, held for them until the rounds end.
+        // (Option B below: people who fall through every round.)
         let mut bedtime_held: Vec<(ReserveKey, AgentId)> = Vec::new();
         for (pass, work, admission) in rounds {
             let mut order: Vec<&Row> = available
@@ -2010,6 +2011,30 @@ impl RuntimeSystem for JobAssignSystem {
                     .or_insert(0) += 1;
                 taken.push((entity, job, fetch.unwrap_or(target)));
                 assigned.insert(id);
+            }
+        }
+        // PLAY0d option B (D-PLAY0-44): a person with hauling on who fell through every round, while
+        // stored food lasts under 3 days, marks the nearest ripe edible plant for harvest. Rate limit
+        // without saved state: each person once per game hour, on the minute equal to their id mod 60.
+        if rule.economy.is_some() && resources.steward.enabled {
+            let mut tile_for_hour: Option<Option<(u32, u32)>> = None;
+            for row in &available {
+                if assigned.contains(&row.0)
+                    || row.3.level(WorkType::Haul) == 0
+                    || tick % 60 != row.0 % 60
+                {
+                    continue;
+                }
+                let tile = *tile_for_hour.get_or_insert_with(|| {
+                    crate::runtime::steward::food::idle_harvest_tile(world, resources)
+                });
+                let Some(tile) = tile else { break };
+                resources
+                    .colony
+                    .designations
+                    .insert(tile, sim_core::colony::Designation::Harvest);
+                resources.colony.touch(false);
+                tile_for_hour = None;
             }
         }
         for (key, holder) in bedtime_held {

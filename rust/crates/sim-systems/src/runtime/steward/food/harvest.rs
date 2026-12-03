@@ -329,6 +329,27 @@ pub(super) fn idle_fallback(
     if want == 0 {
         return Vec::new();
     }
+    fallback_tiles(res, policy, facts, hearth, &planned_tiles)
+        .into_iter()
+        .take(want)
+        .map(|(x, y)| Command::DesignateHarvest {
+            x0: x,
+            y0: y,
+            x1: x,
+            y1: y,
+        })
+        .collect()
+}
+
+/// PLAY0d: ripe raw-edible plants the camp reaches, inside the harvest radius, not ordered,
+/// planned or vetoed, nearest the hearth first (ties y, x).
+pub(super) fn fallback_tiles(
+    res: &SimResources,
+    policy: &FoodPlan,
+    facts: &FoodSummary,
+    hearth: Tile,
+    planned_tiles: &std::collections::BTreeSet<Tile>,
+) -> Vec<Tile> {
     let catalog = installed_or_bundled();
     let radius = policy.harvest_radius(facts.lean_missing);
     let mut candidates: Vec<(u32, u32, u32)> = res
@@ -348,24 +369,13 @@ pub(super) fn idle_fallback(
                 && distance(tile, hearth) <= radius
                 && !res.colony.designations.contains_key(&tile)
                 && !planned_tiles.contains(&tile)
-                && !res
-                    .steward
-                    .vetoed(&Target::Tile(tile.0, tile.1), res.current_tick)
+                && !res.steward.vetoed(&Target::Tile(tile.0, tile.1), res.current_tick)
                 && crate::commands::camp_reaches(res, tile)
         })
         .map(|(&tile, _)| (distance(tile, hearth), tile.1, tile.0))
         .collect();
     candidates.sort_unstable();
-    candidates
-        .into_iter()
-        .take(want)
-        .map(|(_, y, x)| Command::DesignateHarvest {
-            x0: x,
-            y0: y,
-            x1: x,
-            y1: y,
-        })
-        .collect()
+    candidates.into_iter().map(|(_, y, x)| (x, y)).collect()
 }
 
 pub(super) fn pending_output(

@@ -31,6 +31,24 @@ pub fn winter_near(res: &SimResources) -> bool {
     })
 }
 
+/// PLAY0d option B: the nearest fallback harvest tile when stored food lasts under 3 days (the
+/// food plan's facts; `None` without a food plan, a hearth or a candidate).
+pub fn idle_harvest_tile(world: &World, res: &SimResources) -> Option<(u32, u32)> {
+    let data = sim_core::colony::steward::rules().ok()?;
+    let policy = data.rules.iter().find_map(|rule| match &rule.action {
+        sim_core::colony::steward::Action::FoodPlan(policy) => Some(policy),
+        _ => None,
+    })?;
+    let facts = summary(world, res, policy);
+    if facts.daily_milli == 0 || facts.stored_units.saturating_mul(1000) >= facts.daily_milli * 3 {
+        return None;
+    }
+    let hearth = *crate::runtime::jobs::hearth::hearth_tiles(res).first()?;
+    harvest::fallback_tiles(res, policy, &facts, hearth, &std::collections::BTreeSet::new())
+        .into_iter()
+        .next()
+}
+
 /// Plan normal replayable commands from one current food snapshot.
 pub fn plan(world: &World, res: &SimResources, policy: &FoodPlan) -> Vec<Command> {
     // Optional call-local telemetry (WORLDSIM_MUX2_PROFILE=1): stage times, never read by decisions.
