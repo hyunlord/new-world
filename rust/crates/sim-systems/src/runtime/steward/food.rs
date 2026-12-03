@@ -44,9 +44,15 @@ pub fn idle_harvest_tile(world: &World, res: &SimResources) -> Option<(u32, u32)
         return None;
     }
     let hearth = *crate::runtime::jobs::hearth::hearth_tiles(res).first()?;
-    harvest::fallback_tiles(res, policy, &facts, hearth, &std::collections::BTreeSet::new())
-        .into_iter()
-        .next()
+    harvest::fallback_tiles(
+        res,
+        policy,
+        &facts,
+        hearth,
+        &std::collections::BTreeSet::new(),
+    )
+    .into_iter()
+    .next()
 }
 
 /// Plan normal replayable commands from one current food snapshot.

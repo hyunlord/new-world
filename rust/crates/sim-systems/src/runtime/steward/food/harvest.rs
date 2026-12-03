@@ -369,7 +369,9 @@ pub(super) fn fallback_tiles(
                 && distance(tile, hearth) <= radius
                 && !res.colony.designations.contains_key(&tile)
                 && !planned_tiles.contains(&tile)
-                && !res.steward.vetoed(&Target::Tile(tile.0, tile.1), res.current_tick)
+                && !res
+                    .steward
+                    .vetoed(&Target::Tile(tile.0, tile.1), res.current_tick)
                 && crate::commands::camp_reaches(res, tile)
         })
         .map(|(&tile, _)| (distance(tile, hearth), tile.1, tile.0))
