@@ -549,6 +549,7 @@
   "M5_ANIMAL_RETREAT": "물러남",
   "M5_ANIMAL_HOVER_FMT": "{animal} · {state} · {hp}",
   "M5_PRESSURE_COLD_SNAP": "한파",
+  "M5_PRESSURE_FAMINE_WINTER": "기근 겨울",
   "M5_PRESSURE_DROUGHT": "가뭄",
   "M5_PRESSURE_BEASTS": "늑대 무리",
   "M5_PRESSURE_ILLNESS": "병",

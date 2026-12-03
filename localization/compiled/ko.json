@@ -1,6 +1,10 @@
 {
   "meta": {
+<<<<<<< HEAD
     "active_key_count": 2200,
+=======
+    "active_key_count": 2202,
+>>>>>>> f34b93d8f (FRAME1 F3: famine winter pressure (pressures.ron code 4, drought mechanic in winter, forage regrowth 10 %); winter schedule cold 45 % / famine 25 % / beasts 30 %; locale en/ko)
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +15,11 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
+<<<<<<< HEAD
     "key_count": 2200,
+=======
+    "key_count": 2202,
+>>>>>>> f34b93d8f (FRAME1 F3: famine winter pressure (pressures.ron code 4, drought mechanic in winter, forage regrowth 10 %); winter schedule cold 45 % / famine 25 % / beasts 30 %; locale en/ko)
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -1146,6 +1154,7 @@
     "M5_PRESSURE_BEASTS": "늑대 무리",
     "M5_PRESSURE_COLD_SNAP": "한파",
     "M5_PRESSURE_DROUGHT": "가뭄",
+    "M5_PRESSURE_FAMINE_WINTER": "기근 겨울",
     "M5_PRESSURE_ILLNESS": "병",
     "M5_QUARREL_COLD": "추워서",
     "M5_QUARREL_GRIEF": "슬퍼서",

@@ -549,6 +549,7 @@
   "M5_ANIMAL_RETREAT": "retreating",
   "M5_ANIMAL_HOVER_FMT": "{animal} · {state} · {hp}",
   "M5_PRESSURE_COLD_SNAP": "Cold snap",
+  "M5_PRESSURE_FAMINE_WINTER": "Famine winter",
   "M5_PRESSURE_DROUGHT": "Drought",
   "M5_PRESSURE_BEASTS": "Wolf pack",
   "M5_PRESSURE_ILLNESS": "Illness",

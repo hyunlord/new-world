@@ -59,6 +59,7 @@ Word choices: the pressures 한파 / 가뭄 / 늑대 무리 / 병; the mood band
 | `M5_ANIMAL_HOVER_FMT` | ui | {animal} · {state} · {hp} | {animal} · {state} · {hp} | animal hover label |
 | `M5_PRESSURE_COLD_SNAP` | ui | 한파 | Cold snap | chronicle, why? chain |
 | `M5_PRESSURE_DROUGHT` | ui | 가뭄 | Drought | chronicle, why? chain |
+| `M5_PRESSURE_FAMINE_WINTER` | ui | 기근 겨울 | Famine winter | chronicle, why? chain (FRAME1 F3) |
 | `M5_PRESSURE_BEASTS` | ui | 늑대 무리 | Wolf pack | chronicle, why? chain |
 | `M5_PRESSURE_ILLNESS` | ui | 병 | Illness | chronicle, why? chain |
 | `M5_BANNER_WOLVES_FMT` | ui | 늑대 무리가 다가온다 ({count}) | A wolf pack is coming ({count}) | HUD banner (wolves on the map) |
