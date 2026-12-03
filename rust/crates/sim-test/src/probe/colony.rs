@@ -1954,6 +1954,27 @@ fn probe_world(seed: u64, story: &str, neighbours: &str) -> SimEngine {
 const PLAY0_HEADER: &str = "day,alive,accepted,declined,stored_units,usable_units,daily_milli,food_days,short_in,reserve_days,reserve_need,reserve_missing,sick,warn_in,expected_units,hunger_x10,warn";
 
 /// PLAY0a: one day's forecast row (the same forecast the player sees), for the seed-5 branch comparison.
+/// FRAME1 F1: village growth per day (houses vs people), a separate file so the play0 CSV stays byte-identical.
+const GROWTH_HEADER: &str = "day,alive,children,houses,households,sites_building,sites_complete";
+fn growth_row(engine: &SimEngine, day: u64) -> String {
+    use sim_core::colony::building_site::BuildingStatus;
+    let b = &engine.resources.colony.buildings;
+    let alive = engine.world.query::<&Agent>().iter().count();
+    let children = engine
+        .world
+        .query::<(&Agent, &sim_core::components::Child)>()
+        .iter()
+        .count();
+    let status = |s: BuildingStatus| b.sites.values().filter(|x| x.status == s).count();
+    format!(
+        "{day},{alive},{children},{},{},{},{}\n",
+        b.housing.houses.len(),
+        b.housing.households.len(),
+        status(BuildingStatus::Building),
+        status(BuildingStatus::Complete)
+    )
+}
+
 fn play0_row(engine: &SimEngine, day: u64) -> String {
     let res = &engine.resources;
     let alive = engine.world.query::<&Agent>().iter().count();
@@ -2062,6 +2083,7 @@ fn run_seed(args: &ColonyArgs, script: &[ScriptEntry], seed: u64) -> Result<Seed
     let (mut ledger_bad, mut reserve_bad, mut first_bad) = (0u64, 0u64, Value::Null);
     let mut fingerprints = BTreeMap::new();
     let mut play0_rows: Vec<String> = Vec::new();
+    let mut growth_rows: Vec<String> = Vec::new();
     let mut tick_ns: Vec<u64> = Vec::with_capacity(total as usize);
     let mut demography = super::demography::Demography::new(&engine);
     let mut economy = super::economy::Economy::new();
@@ -2230,6 +2252,7 @@ fn run_seed(args: &ColonyArgs, script: &[ScriptEntry], seed: u64) -> Result<Seed
             if after % DAY == 0 {
                 fingerprints.insert(after / DAY, print);
                 play0_rows.push(play0_row(&engine, after / DAY));
+                growth_rows.push(growth_row(&engine, after / DAY));
                 // LOOP-CAL-9: per-day log count (ground + in zones) and cap target.
                 let c = &engine.resources.colony;
                 let day_logs: u64 = c
@@ -2255,6 +2278,11 @@ fn run_seed(args: &ColonyArgs, script: &[ScriptEntry], seed: u64) -> Result<Seed
     std::fs::write(
         args.out.join(format!("colony_s{seed}_play0.csv")),
         format!("{PLAY0_HEADER}\n{}", play0_rows.join("")),
+    )
+    .map_err(|e| e.to_string())?;
+    std::fs::write(
+        args.out.join(format!("colony_s{seed}_growth.csv")),
+        format!("{GROWTH_HEADER}\n{}", growth_rows.join("")),
     )
     .map_err(|e| e.to_string())?;
     if let Some(dir) = &args.commands_out {
