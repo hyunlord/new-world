@@ -310,7 +310,12 @@ pub(super) fn idle_fallback(
         .colony
         .designations
         .iter()
-        .filter(|(tile, mark)| **mark == Designation::Harvest && !taken.contains(*tile))
+        .filter(|(tile, mark)| {
+            // only an order someone can take now (ripe) counts as open
+            **mark == Designation::Harvest
+                && !taken.contains(*tile)
+                && crate::runtime::food::plants::harvestable(res, **tile)
+        })
         .count();
     let mut planned_tiles: std::collections::BTreeSet<Tile> = std::collections::BTreeSet::new();
     let mut new_orders = 0usize;

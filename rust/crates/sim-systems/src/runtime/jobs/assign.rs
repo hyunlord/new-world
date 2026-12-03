@@ -2310,6 +2310,7 @@ mod play0_domain_tests {
             Admission::LooseFuel => 1,
             Admission::UrgentFuel => 2,
             Admission::Edible => 3,
+            Admission::OpenHarvest => 4,
         };
         (r.0, r.1, a)
     }
