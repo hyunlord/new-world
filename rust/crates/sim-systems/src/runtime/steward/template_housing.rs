@@ -387,7 +387,11 @@ pub(super) fn anchor_house(
                     .filter_map(|tile| res.colony.trees.get(tile))
                     .map(|tree| u32::from(tree.logs))
                     .sum();
-                if added > 0 && have.saturating_add(marked).saturating_add(added) > target {
+                // FRAME1 F1: while people lack a home, clearing logs may overflow the wood cap (else growth stalls once only wooded anchors remain).
+                if added > 0
+                    && unhoused(world, res) == 0
+                    && have.saturating_add(marked).saturating_add(added) > target
+                {
                     ns[0] += t_budget.elapsed().as_nanos();
                     continue;
                 }

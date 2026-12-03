@@ -1408,7 +1408,9 @@ fn house_geometry(
                     building.max(cost)
                 };
                 let target = demand.saturating_add(margin).saturating_add(fuel);
-                if committed.saturating_add(added) > target {
+                // FRAME1 F1: while people lack a home, clearing logs may overflow the wood cap (else growth stalls once only wooded anchors remain).
+                let homeless = !store && template_housing::unhoused(world, res) > 0;
+                if !homeless && committed.saturating_add(added) > target {
                     continue;
                 }
             }
