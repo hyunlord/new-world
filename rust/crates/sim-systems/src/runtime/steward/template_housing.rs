@@ -191,6 +191,7 @@ pub(super) fn anchor_house(
     hearth: Tile,
     template: &BuildingTemplate,
     reserve_only: bool,
+    overflow: bool,
 ) -> HousePlan {
     if pending(res)
         || !res.colony.space_sites.is_empty()
@@ -389,7 +390,7 @@ pub(super) fn anchor_house(
                     .sum();
                 // FRAME1 F1: while people lack a home, clearing logs may overflow the wood cap (else growth stalls once only wooded anchors remain).
                 if added > 0
-                    && unhoused(world, res) == 0
+                    && !overflow
                     && have.saturating_add(marked).saturating_add(added) > target
                 {
                     ns[0] += t_budget.elapsed().as_nanos();

@@ -9,7 +9,7 @@ fn legacy_house(
     action: &Action,
     reserve: bool,
 ) -> HousePlan {
-    house_geometry(world, res, hearth, action, reserve, None)
+    house_geometry(world, res, hearth, action, reserve, None, false)
 }
 
 fn reference_house(

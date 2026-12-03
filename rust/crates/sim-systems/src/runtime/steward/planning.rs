@@ -810,7 +810,7 @@ fn house(
         return HousePlan::default();
     };
     if completion_role == Some(sim_core::rooms::RoomRole::Storehouse) {
-        return house_geometry(world, res, hearth, action, reserve_only, None);
+        return house_geometry(world, res, hearth, action, reserve_only, None, false);
     }
     if template_housing::pending(res) {
         return HousePlan::default();
@@ -823,14 +823,29 @@ fn house(
     let ranked_ns = t0.elapsed().as_nanos();
     let mut steps: Vec<String> = Vec::new();
     // Try every legal envelope for a tier before falling back to the next tier.
-    for template in ranked {
+    // FRAME1 F1: if nothing fits under the wood cap while people lack a home, retry letting tree clearing pass the cap
+    // (else growth stalls once only wooded sites remain); a tree-free site still wins on the first pass.
+    let overflow_pass = !reserve_only && template_housing::unhoused(world, res) > 0;
+    for (template, overflow) in ranked
+        .iter()
+        .map(|t| (*t, false))
+        .chain(ranked.iter().map(|t| (*t, true)).filter(|_| overflow_pass))
+    {
         let t = std::time::Instant::now();
         let ring = template_housing::ring_action(template, action);
         let kind = if ring.is_some() { "ring" } else { "anchor" };
         let plan = if let Some(action) = ring {
-            house_geometry(world, res, hearth, &action, reserve_only, Some(template))
+            house_geometry(
+                world,
+                res,
+                hearth,
+                &action,
+                reserve_only,
+                Some(template),
+                overflow,
+            )
         } else {
-            template_housing::anchor_house(world, res, hearth, template, reserve_only)
+            template_housing::anchor_house(world, res, hearth, template, reserve_only, overflow)
         };
         if profile {
             steps.push(format!("[\"{}\",{}]", kind, t.elapsed().as_nanos()));
@@ -855,6 +870,7 @@ fn house_geometry(
     action: &Action,
     reserve_only: bool,
     template: Option<&sim_core::colony::building_template::BuildingTemplate>,
+    overflow: bool,
 ) -> HousePlan {
     let mut profile = super::house_profile::HouseProfile::new(res.current_tick, reserve_only);
     let Action::House {
@@ -1409,8 +1425,7 @@ fn house_geometry(
                 };
                 let target = demand.saturating_add(margin).saturating_add(fuel);
                 // FRAME1 F1: while people lack a home, clearing logs may overflow the wood cap (else growth stalls once only wooded anchors remain).
-                let homeless = !store && template_housing::unhoused(world, res) > 0;
-                if !homeless && committed.saturating_add(added) > target {
+                if !overflow && committed.saturating_add(added) > target {
                     continue;
                 }
             }
@@ -2526,7 +2541,7 @@ mod shared_home_tests {
         action: &Action,
         reserve: bool,
     ) -> HousePlan {
-        house_geometry(world, res, hearth, action, reserve, None)
+        house_geometry(world, res, hearth, action, reserve, None, false)
     }
     fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
         if matches!(rule.action, Action::House { .. }) {
