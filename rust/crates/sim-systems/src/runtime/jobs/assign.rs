@@ -1756,6 +1756,11 @@ impl RuntimeSystem for JobAssignSystem {
                 });
             }
             'person: for &&(id, entity, pos, priorities, has_tool, _, practice) in &order {
+                for (key, holder) in bedtime_held.drain(..) {
+                    if resources.colony.reservations.get(&key) == Some(&holder) {
+                        resources.colony.reservations.remove(&key);
+                    }
+                }
                 let ctx = Ctx {
                     rule: &rule,
                     sites: &sites,
@@ -1775,11 +1780,18 @@ impl RuntimeSystem for JobAssignSystem {
                     agent: id,
                 };
                 // PLAY0d (D-PLAY0-39 2): after a bedtime rejection, one more offer from the same round: the
-                // rejected offer's keys stay held for this person to the end of the tick (candidates only
-                // shrink within a tick, so the exhausted/harvest memos stay valid), then the same picker runs once.
+                // rejected offer's keys are held only for this person's retry (released before the next person),
+                // and the retry searches a copy of the exhausted memo, so a held key never makes work look gone
+                // for anyone else this tick (F0 gate: c2_chain_bronze lost bronze-chain crafts to held keys).
                 let mut retried = false;
                 let (kind, amount, item, fetch, target) = 'offer: loop {
-                    let ex = exhausted.entry(ctx.region).or_default();
+                    let mut ex_retry;
+                    let ex = if retried {
+                        ex_retry = exhausted.get(&ctx.region).cloned().unwrap_or_default();
+                        &mut ex_retry
+                    } else {
+                        exhausted.entry(ctx.region).or_default()
+                    };
                     let found = if matches!(admission, Admission::LooseFuel) {
                         loose_haul(resources, &ctx, pos, ex, true)
                     } else if matches!(admission, Admission::Edible | Admission::OpenHarvest) {
