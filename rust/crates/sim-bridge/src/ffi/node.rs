@@ -1195,6 +1195,15 @@ impl WorldSimNode {
         ))
     }
 
+    /// FRAME1 F3: the god's "Rain" (ends an active drought or famine winter).
+    #[func]
+    fn cmd_divine_rain(&mut self) -> VarDictionary {
+        result_to_dict(sim_systems::commands::submit(
+            &mut self.engine,
+            sim_core::colony::Command::DivineRain,
+        ))
+    }
+
     /// PLAY0a: the player policy (reserve days, migrant policy, domain levels).
     #[func]
     fn get_policy(&self) -> VarDictionary {

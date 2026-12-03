@@ -211,6 +211,26 @@ fn apply_inner(
             *slot = level;
             CommandResult::ok(1)
         }
+        Command::DivineRain => {
+            let dry: Vec<_> = res
+                .colony
+                .story
+                .active
+                .iter()
+                .filter(|p| {
+                    p.kind.definition().mechanic
+                        == sim_core::colony::content::PressureMechanic::Drought
+                })
+                .map(|p| p.kind)
+                .collect();
+            if dry.is_empty() {
+                return CommandResult::rejected(RejectReason::Nothing);
+            }
+            for kind in &dry {
+                crate::runtime::story::end_pressure(res, *kind);
+            }
+            CommandResult::ok(u32::try_from(dry.len()).unwrap_or(u32::MAX))
+        }
         Command::SetSteward { on, scope } => {
             res.steward.enabled = on;
             res.steward.scope = scope;
@@ -226,6 +246,7 @@ fn apply_inner(
                     | Command::SetReservePolicy { .. }
                     | Command::SetMigrantPolicy { .. }
                     | Command::SetDomainPriority { .. }
+                    | Command::DivineRain
             ) {
                 return CommandResult::rejected(RejectReason::Unknown);
             }

@@ -457,6 +457,8 @@ pub enum Command {
         /// Its level.
         level: u8,
     },
+    /// FRAME1 F3: the god's "Rain": ends an active drought-mechanic pressure (drought, famine winter) now.
+    DivineRain,
 }
 
 impl Command {
@@ -516,6 +518,7 @@ impl Command {
             Self::SetReservePolicy { .. } => "set_reserve_policy",
             Self::SetMigrantPolicy { .. } => "set_migrant_policy",
             Self::SetDomainPriority { .. } => "set_domain_priority",
+            Self::DivineRain => "divine_rain",
         }
     }
 }
