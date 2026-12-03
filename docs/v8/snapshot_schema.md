@@ -1864,6 +1864,7 @@ AgentId and entity bits are distinct, transported using their signed 64-bit bit 
 | `wood` | PackedInt64Array | wood in hand |
 | `wood_target` | PackedFloat64Array | seasonal preparation target, 0 when absent |
 | `winter_wood_need` | PackedFloat64Array | daily winter burn before future unknown severity |
+| `work_waiting` | PackedByteArray | PLAY0d: an open unclaimed chop/quarry/mine or ripe harvest mark, or a site input free on the ground (idle-adults alert gate) |
 
 **`stockpile_tiles` columns.** Room ids and role codes are -1 outside a room.
 
