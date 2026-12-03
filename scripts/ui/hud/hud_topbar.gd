@@ -68,6 +68,7 @@ var _pause_icon: Control
 var _death_total: int = 0
 ## M4: the era line, the at-risk badge (opens the tech map) and the at-risk warning line.
 var _era_label: Label
+var _next_era_label: Label  # FRAME1 F4: progress toward the next era
 var _risk_button: Button
 var _warn_label: Label
 ## M-LOOP §1.2b: compact upper-row labels replacing the lower row.
@@ -133,6 +134,9 @@ func _ready() -> void:
 	_era_label = Label.new()
 	_era_label.name = "EraLabel"
 	lower.add_child(_era_label)
+	_next_era_label = Label.new()
+	_next_era_label.name = "NextEraLabel"
+	lower.add_child(_next_era_label)
 	_risk_button = Button.new()
 	_risk_button.name = "RiskBadge"
 	_risk_button.pressed.connect(open_tech_map)
@@ -495,11 +499,17 @@ func _refresh_knowledge() -> void:
 	var tech: Dictionary = _snapshot("get_tech")
 	var known: bool = not (tech.get("ids", PackedInt64Array()) as PackedInt64Array).is_empty()
 	_era_label.visible = false
+	_next_era_label.visible = false
 	_risk_button.visible = false
 	_warn_label.visible = false
 	if not known:
 		return
 	_era_label.text = KnowledgeText.era_line(_locale, tech)
+	# FRAME1 F4: the era and the progress to the next era are always on screen.
+	_lower_row.visible = true
+	_era_label.visible = true
+	_next_era_label.text = KnowledgeText.next_era_line(_locale, tech)
+	_next_era_label.visible = not _next_era_label.text.is_empty()
 	var at_risk: int = int(tech.get("at_risk", 0))
 	_risk_button.text = KnowledgeText.trf(_locale, "M4_HUD_AT_RISK_FMT", {"count": at_risk})
 	var colour: Color = RISK_COLOR if at_risk > 0 else QUIET_COLOR

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2205,
+    "active_key_count": 2206,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2205,
+    "key_count": 2206,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -334,6 +334,7 @@
     "DIAG_STOCKPILE_NOT_ARRIVING": "Items not arriving ({ground_count} on ground)",
     "DIAG_STOCKPILE_NO_FOOD": "No food in stockpile",
     "ERA_BRONZE": "Bronze Age",
+    "ERA_HUD_NEXT_FMT": "→ {era} {percent} %",
     "ERA_IRON": "Iron Age",
     "ERA_NEOLITHIC": "Neolithic",
     "ERA_PALEOLITHIC": "Paleolithic",

@@ -1601,6 +1601,7 @@
   "LANE_RECORD": "기록·셈·역법",
   "LANE_TRADE": "교통·교역·군사",
   "TECH_COND_PRACTICE_FMT": "{skill} 작업 {amount}회 완료",
+  "ERA_HUD_NEXT_FMT": "→ {era} {percent} %",
   "ERA_TRANSITION_FMT": "{era} 전환기",
   "CHRONICLE_ERA_CHANGED_FMT": "시대가 바뀌었다: {era}",
   "BUILD_GROUP_BUILT": "지은 것",

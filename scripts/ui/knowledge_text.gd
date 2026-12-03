@@ -136,6 +136,17 @@ static func era_line(locale: Node, tech: Dictionary) -> String:
 	return trf(locale, "M4_HUD_ERA_FMT", {"era": era_label(locale, int(tech.get("era", 0))), "percent": percent})
 
 
+## FRAME1 F4: "→ 청동기 34 %": the next era and its progress toward its era threshold (99 % at most); "" at the last era.
+static func next_era_line(locale: Node, tech: Dictionary) -> String:
+	var order: int = int(tech.get("current_era_order", 0)) + 1
+	for era: Dictionary in catalogue(tech, "eras"):
+		if int(era.get("order", -1)) == order:
+			@warning_ignore("integer_division")
+			var percent: int = mini(99, int(era.get("progress", 0)) * 100 / maxi(1, int(era.get("era_permille", 1000))))
+			return trf(locale, "ERA_HUD_NEXT_FMT", {"era": ltr(locale, str(era.get("name_key", "UI_UNKNOWN"))), "percent": percent})
+	return ""
+
+
 ## Whether the last Hangul syllable of `text` has a final consonant (받침); false when there is no Hangul.
 static func has_final(text: String) -> bool:
 	for i: int in range(text.length() - 1, -1, -1):
