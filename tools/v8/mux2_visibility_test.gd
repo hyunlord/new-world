@@ -134,7 +134,21 @@ func _save_scenes(row: Dictionary) -> void:
 		# STEP39FIX: the scene must be measured at the zoom it is named for.
 		if not is_equal_approx(_camera.zoom.x, zoom):
 			_failures.append("effective zoom %s != requested %s in %s" % [_camera.zoom.x, zoom, row["id"]])
-		await _measure_scene(row, clock, zoom)
+		# D-PLAY0-62: a fixed camp camera that judges fewer than MIN_JUDGED people is framed on the people's centroid
+		# (same zoom, same 140/60 px and 0.20 contrast); the scene records it ("framed_on_people").
+		var framed: bool = false
+		if _judged_count() < MIN_JUDGED:
+			var centre: Vector2 = _people_centroid()
+			if centre.is_finite():
+				_main.process_mode = Node.PROCESS_MODE_INHERIT
+				_camera.call("center_on_tile", Vector2i(int(floorf(centre.x)), int(floorf(centre.y))))
+				for _i: int in 90:
+					await process_frame
+				_main.process_mode = Node.PROCESS_MODE_DISABLED
+				framed = true
+				if not is_equal_approx(_camera.zoom.x, zoom):
+					_failures.append("effective zoom %s != requested %s in %s after framing" % [_camera.zoom.x, zoom, row["id"]])
+		await _measure_scene(row, clock, zoom, framed)
 	_main.queue_free()
 	await process_frame
 
@@ -148,7 +162,40 @@ func _capture(path: String) -> Image:
 	return image
 
 
-func _measure_scene(input: Dictionary, clock: Dictionary, zoom: float) -> void:
+## D-PLAY0-62: every scene must judge at least this many people (an empty view can neither pass nor fail silently).
+const MIN_JUDGED: int = 5
+
+
+## People fully on screen and not under the HUD from the current camera (the same rule _measure_scene judges by).
+func _judged_count() -> int:
+	var ui: CanvasLayer = _main.get_node("UI") as CanvasLayer
+	var cam: Camera3D = _w3d.call("camera") as Camera3D
+	var n: int = 0
+	for bits: int in (_world.get_agent_snapshot() as Dictionary).get("ids", PackedInt64Array()):
+		var body: Dictionary = _people.call("body_of", bits)
+		if body.is_empty():
+			continue
+		var bounds: Rect2i = Metrics.box_bounds(cam, body["feet"], float(body["h"]), BODY_HALF_WIDTH * float(body.get("far", 1.0)), 1.0)
+		if bounds.intersects(Rect2i(0, 0, 1920, 1080)) and Metrics.judged(bounds, Rect2i(0, 0, 1920, 1080)) and not _under_hud(ui, bounds):
+			n += 1
+	return n
+
+
+## Mean feet position of everyone (tile units: x, z), or (INF, INF) with nobody.
+func _people_centroid() -> Vector2:
+	var sum: Vector2 = Vector2.ZERO
+	var n: int = 0
+	for bits: int in (_world.get_agent_snapshot() as Dictionary).get("ids", PackedInt64Array()):
+		var body: Dictionary = _people.call("body_of", bits)
+		if body.is_empty():
+			continue
+		var feet: Vector3 = body["feet"]
+		sum += Vector2(feet.x, feet.z)
+		n += 1
+	return sum / float(n) if n > 0 else Vector2.INF
+
+
+func _measure_scene(input: Dictionary, clock: Dictionary, zoom: float, framed: bool = false) -> void:
 	var id: String = "%s_%s" % [input["id"], "half" if zoom == 0.5 else ("quarter" if zoom == 0.25 else "one")]
 	var directory: String = _out.path_join(id)
 	DirAccess.make_dir_recursive_absolute(directory)
@@ -215,10 +262,12 @@ func _measure_scene(input: Dictionary, clock: Dictionary, zoom: float) -> void:
 		result["removed_sha256"] = FileAccess.get_sha256(directory.path_join("without-%d.png" % bits))
 		result["restored_sha256"] = FileAccess.get_sha256(directory.path_join("restored-%d.png" % bits))
 		rows.append(result)
-	var passed: bool = Metrics.coverage(expected, rows) and not lod
+	var passed: bool = Metrics.coverage(expected, rows) and not lod and expected.size() >= MIN_JUDGED
+	if expected.size() < MIN_JUDGED:
+		_failures.append("fewer than %d judged people (%d) in %s" % [MIN_JUDGED, expected.size(), id])
 	if not passed:
 		_failures.append("visibility/LOD failed " + id)
-	var result: Dictionary = {"id": id, "clock": clock, "zoom": zoom, "lod": lod, "camera": [_camera.position.x, _camera.position.y], "viewport": [1920, 1080], "all_ids": Array(all_bits), "on_screen_ids": expected, "off_screen_ids": offscreen, "partial": partial, "rows": rows, "pass": passed, "full_sha256": FileAccess.get_sha256(directory.path_join("full.png")), "ground_sha256": FileAccess.get_sha256(directory.path_join("ground.png"))}
+	var result: Dictionary = {"id": id, "clock": clock, "zoom": zoom, "lod": lod, "camera": [_camera.position.x, _camera.position.y], "viewport": [1920, 1080], "all_ids": Array(all_bits), "on_screen_ids": expected, "off_screen_ids": offscreen, "partial": partial, "rows": rows, "framed_on_people": framed, "pass": passed, "full_sha256": FileAccess.get_sha256(directory.path_join("full.png")), "ground_sha256": FileAccess.get_sha256(directory.path_join("ground.png"))}
 	_scenes.append(result)
 	_write(directory.path_join("result.json"), result)
 	print("MUX2_VISIBILITY_SCENE " + JSON.stringify(result))
