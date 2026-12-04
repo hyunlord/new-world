@@ -18,8 +18,9 @@ uniform float close_value : hint_range(0.0, 1.0) = 0.85;
 uniform float close_alpha : hint_range(0.0, 1.0) = 0.8;
 // D-PLAY0-60: far hidden figures: rim band (edge smoothstep from/to) and brightness factor (was the 1.8x night lift).
 // s39 run 1 (0.05-0.45): day20_night_one sleeper 36/140 px -> wider band.
-uniform vec2 far_rim = vec2(0.0, 0.25);
-uniform float far_value : hint_range(0.0, 2.0) = 1.0;
+// s39 run 2 (0.0-0.25): 42/140 px -> narrower start, brighter rim (still no filled body).
+uniform vec2 far_rim = vec2(0.0, 0.12);
+uniform float far_value : hint_range(0.0, 2.0) = 1.5;
 varying float outline_weight;
 varying float wardrobe_value;
 
