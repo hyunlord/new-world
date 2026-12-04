@@ -10,7 +10,7 @@ global uniform float w3d_night;
 uniform float outline_px = 2.0;
 // Wider beyond far_scale.x (up to outline_far_px at twice that distance): small far figures need a thicker rim.
 uniform float outline_far_px = 4.0;
-uniform float outline_night_close_px = 8.0;
+uniform float outline_night_close_px = 10.0; // F5 gate run-033101: day1_night_one sleeper 139/140 px at 8
 uniform float body_height = 1.7;
 uniform vec3 day_colour : source_color = vec3(0.14, 0.11, 0.09);
 uniform vec3 night_colour : source_color = vec3(0.91, 0.89, 0.81);
