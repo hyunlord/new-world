@@ -138,13 +138,21 @@ func _save_scenes(row: Dictionary) -> void:
 		# (same zoom, same 140/60 px and 0.20 contrast); the scene records it ("framed_on_people").
 		var framed: bool = false
 		if _judged_count() < MIN_JUDGED:
-			var centre: Vector2 = _people_centroid()
-			if centre.is_finite():
-				_main.process_mode = Node.PROCESS_MODE_INHERIT
-				_camera.call("center_on_tile", Vector2i(int(floorf(centre.x)), int(floorf(centre.y))))
-				for _i: int in 90:
-					await process_frame
-				_main.process_mode = Node.PROCESS_MODE_DISABLED
+			# The 2D centre tile is not the screen centre in the tilted 3D view (s39 run: the centroid left 5 people on
+			# the bottom edge), so try the centroid, then each person's tile, keep the first view judging MIN_JUDGED
+			# (else the best one). Deterministic: candidates in snapshot order.
+			var tiles: Array[Vector2i] = _people_tiles()
+			var best: Vector2i = tiles[0] if not tiles.is_empty() else Vector2i.ZERO
+			var best_n: int = -1
+			for t: Vector2i in tiles:
+				var n: int = await _judged_at(t)
+				if n > best_n:
+					best_n = n
+					best = t
+				if n >= MIN_JUDGED:
+					break
+			if not tiles.is_empty():
+				await _judged_at(best)
 				framed = true
 				if not is_equal_approx(_camera.zoom.x, zoom):
 					_failures.append("effective zoom %s != requested %s in %s after framing" % [_camera.zoom.x, zoom, row["id"]])
@@ -181,18 +189,30 @@ func _judged_count() -> int:
 	return n
 
 
-## Mean feet position of everyone (tile units: x, z), or (INF, INF) with nobody.
-func _people_centroid() -> Vector2:
+## Framing candidates: the people's centroid tile first, then each person's tile (tile units: feet x, z).
+func _people_tiles() -> Array[Vector2i]:
 	var sum: Vector2 = Vector2.ZERO
-	var n: int = 0
+	var out: Array[Vector2i] = []
 	for bits: int in (_world.get_agent_snapshot() as Dictionary).get("ids", PackedInt64Array()):
 		var body: Dictionary = _people.call("body_of", bits)
 		if body.is_empty():
 			continue
 		var feet: Vector3 = body["feet"]
 		sum += Vector2(feet.x, feet.z)
-		n += 1
-	return sum / float(n) if n > 0 else Vector2.INF
+		out.append(Vector2i(int(floorf(feet.x)), int(floorf(feet.z))))
+	if not out.is_empty():
+		out.push_front(Vector2i((sum / float(out.size())).floor()))
+	return out
+
+
+## Centre the camera on tile t (same zoom), let the rig settle, and count the judged people there.
+func _judged_at(t: Vector2i) -> int:
+	_main.process_mode = Node.PROCESS_MODE_INHERIT
+	_camera.call("center_on_tile", t)
+	for _i: int in 90:
+		await process_frame
+	_main.process_mode = Node.PROCESS_MODE_DISABLED
+	return _judged_count()
 
 
 func _measure_scene(input: Dictionary, clock: Dictionary, zoom: float, framed: bool = false) -> void:
