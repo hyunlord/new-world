@@ -393,9 +393,9 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
             let mut out = super::production::inputs(world, res, hearth, &wanted);
             profile.phase(0);
             let mut pending = BTreeSet::new();
-            // FRAME1 F5: an era rule builds the era's own station: reaching the era stands in for the
-            // practised building knowledge, and only that exact station counts (p58: a drying rack or
-            // hearth "supports" smoking/firing, so no new building appeared; pottery/quern/clamp gates were unpractised).
+            // FRAME1 F5: an era rule builds the era's own station: only that exact station counts (p58: a drying
+            // rack or hearth "supports" smoking/firing, so no new building appeared). Its knowledge comes from the
+            // era's `reveals` (eras.ron), so the ordinary practise gates still apply.
             let era_rule = matches!(
                 rule.condition,
                 sim_core::colony::steward::Condition::EraReached(_)
@@ -411,15 +411,13 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
                         def.supports_workshop(kind)
                     }
                 };
-                if !era_rule
-                    && (!crate::runtime::knowledge::anyone_practises(
-                        world,
-                        knowledge::gates().build(def.workshop),
-                    ) || !crate::runtime::knowledge::anyone_practises(
-                        world,
-                        knowledge::gates().recipe(recipe),
-                    ))
-                {
+                if !crate::runtime::knowledge::anyone_practises(
+                    world,
+                    knowledge::gates().build(def.workshop),
+                ) || !crate::runtime::knowledge::anyone_practises(
+                    world,
+                    knowledge::gates().recipe(recipe),
+                ) {
                     continue;
                 }
                 if let Some((&id, shop)) = res.colony.workshops.iter().find(|(_, s)| fits(s.kind)) {

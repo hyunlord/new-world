@@ -7,11 +7,11 @@
     eras: [
         (id: "paleolithic", name_key: "ERA_PALEOLITHIC", order: 0, transition_permille: 0, era_permille: 0, chapter: "ch1"),
         (id: "neolithic", name_key: "ERA_NEOLITHIC", order: 1, transition_permille: 150, era_permille: 600, chapter: "ch4",
-            advance: Some((min_adults: 10, known: ["cultivation", "granary"]))),
+            advance: Some((min_adults: 10, known: ["cultivation", "granary"])), reveals: ["pot_forming", "oven"]),
         (id: "bronze", name_key: "ERA_BRONZE", order: 2, transition_permille: 20, era_permille: 50, chapter: "ch6",
-            advance: Some((min_adults: 14, known: ["palisade", "food_preservation", "spinning"]))),
+            advance: Some((min_adults: 14, known: ["palisade", "food_preservation", "spinning"])), reveals: ["charcoal", "copper_smelting"]),
         (id: "iron", name_key: "ERA_IRON", order: 3, transition_permille: 10, era_permille: 40, chapter: "ch8",
-            advance: Some((min_adults: 20, known: ["timber_wall", "fence", "sickle"]))),
+            advance: Some((min_adults: 20, known: ["timber_wall", "fence", "sickle"])), reveals: ["iron_smelting", "forging"]),
     ],
     lanes: [
         (id: "food", name_key: "LANE_FOOD", order: 0),

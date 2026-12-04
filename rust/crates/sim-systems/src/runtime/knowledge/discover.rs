@@ -662,6 +662,45 @@ pub fn revelation(world: &mut World, res: &mut SimResources) -> Option<u8> {
     Some(node)
 }
 
+/// FRAME1 F5: reveal one named node to the first adult (by id) when nobody practises it yet, as an era's
+/// new craft; the same acquisition and chronicle entry as a discovery. Returns whether it was revealed.
+pub fn reveal(world: &mut World, res: &mut SimResources, name: &str) -> bool {
+    let Some(rule) = rule(res) else {
+        return false;
+    };
+    let Some(node) = sim_core::colony::knowledge::id(name) else {
+        return false;
+    };
+    let mut adults: Vec<(sim_core::components::AgentId, hecs::Entity)> = world
+        .query::<&sim_core::components::Agent>()
+        .without::<&sim_core::components::Child>()
+        .iter()
+        .map(|(e, a)| (a.id, e))
+        .collect();
+    adults.sort_by_key(|a| a.0);
+    if adults
+        .iter()
+        .any(|(_, e)| knowledge_of(world, *e).practises(node))
+    {
+        return false;
+    }
+    let Some(&(id, entity)) = adults.first() else {
+        return false;
+    };
+    let tick = res.current_tick;
+    let mut k = knowledge_of(world, entity);
+    let entry = k.acquisition_proficiency(node, rule.discovery_gain, Source::Discovered);
+    k.raise_to(node, entry, Source::Discovered, tick);
+    store(world, entity, k);
+    res.colony.tallies.discoveries += 1;
+    res.chronicle.push(
+        ChronicleEntry::new(tick, ChronicleKind::KnowledgeDiscovered)
+            .subject(id)
+            .value(i64::from(node)),
+    );
+    true
+}
+
 #[cfg(test)]
 mod made_within_tests {
     use sim_core::colony::knowledge::{defs, id, DAY_TICKS};

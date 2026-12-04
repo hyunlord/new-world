@@ -20,6 +20,10 @@ pub struct EraDef {
     /// FRAME1 F2: optional data path into this era proper (adults + key techniques held).
     #[serde(default)]
     pub advance: Option<EraAdvance>,
+    /// FRAME1 F5 (QUESTION option B): `knowledge.ron` ids revealed to one adult when the village rises into
+    /// this era (a new era brings new crafts), so its signature stations can be built.
+    #[serde(default)]
+    pub reveals: Vec<String>,
 }
 
 /// FRAME1 F2: an era is also reached when the band has enough adults and holds every key technique.

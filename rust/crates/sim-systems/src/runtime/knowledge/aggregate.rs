@@ -226,10 +226,26 @@ impl RuntimeSystem for TechAggregateSystem {
         if rule(resources).is_none() {
             return;
         }
+        let before = resources.colony.tech.current_era.0;
+        let measured = !resources.colony.tech.era_progress.is_empty();
         let (next, events) = compute(world, resources, &resources.colony.tech);
+        let after = next.current_era.0;
         resources.colony.tech = next;
         for e in events {
             resources.chronicle.push(e);
+        }
+        // FRAME1 F5: rising into an era reveals its new crafts (eras.ron `reveals`), once per rise.
+        if measured && after > before {
+            let names: Vec<String> = defs()
+                .eras
+                .eras
+                .iter()
+                .filter(|era| era.order > before && era.order <= after)
+                .flat_map(|era| era.reveals.iter().cloned())
+                .collect();
+            for name in names {
+                super::discover::reveal(world, resources, &name);
+            }
         }
     }
 }
