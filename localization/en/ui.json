@@ -2158,5 +2158,8 @@
   "PLAY0_CARDS_COLLAPSED": "Decisions: {count} ▶",
   "PLAY0_CARDS_EXPANDED": "Decisions: {count} ▼",
   "PLAY0_CARDS_HEADER_TIP": "Click to expand or collapse the decision cards (up to 3 at once).",
-  "PLAY0_ALERTS_MORE": "+{count} more"
+  "PLAY0_ALERTS_MORE": "+{count} more",
+  "FRAME1_STEWARD_ERA_NEOLITHIC": "New era, new crafts: build the potter's bench, quern and oven",
+  "FRAME1_STEWARD_ERA_BRONZE": "Bronze era: build the charcoal clamp, smelter and casting bench",
+  "FRAME1_STEWARD_ERA_IRON": "Iron era: build the bloomery and forge"
 }

@@ -199,6 +199,11 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
     {
         return Vec::new();
     }
+    if let sim_core::colony::steward::Condition::EraReached(order) = rule.condition {
+        if res.colony.tech.current_era.0 < order {
+            return Vec::new();
+        }
+    }
     let adults = world.query::<&Agent>().without::<&Child>().iter().count() as u32;
     match &rule.action {
         Action::FoodPlan(policy) => super::food::plan(world, res, policy),

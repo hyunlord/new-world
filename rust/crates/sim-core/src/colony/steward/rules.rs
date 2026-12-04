@@ -33,6 +33,9 @@ pub enum Condition {
     /// CONTENT1: winter is coming or here (the food plan's preparation window or winter itself):
     /// the season everyone knows, when wraps, bedding and cloth are made ready.
     WinterComing,
+    /// FRAME1 F5: the village's current era order (eras.ron order) is at least this one:
+    /// the era's signature workshops are planned once the era begins.
+    EraReached(u8),
 }
 /// Ordinary-order planning mechanics; all content choices reside in this data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,7 +280,10 @@ pub fn parse_rules(text: &str) -> Result<RuleFile, String> {
                     && *service_cells <= 64
             }
             (
-                Condition::Production | Condition::Cold | Condition::WinterComing,
+                Condition::Production
+                | Condition::Cold
+                | Condition::WinterComing
+                | Condition::EraReached(_),
                 Action::Bills {
                     recipes,
                     winter_recipe,

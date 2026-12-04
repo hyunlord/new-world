@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2206,
+    "active_key_count": 2209,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2206,
+    "key_count": 2209,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -343,6 +343,9 @@
     "FRAME1_GOD_OMEN_TIP": "계시를 내린다: 어른 한 명이 아무도 모르던 기술을 깨닫는다.",
     "FRAME1_GOD_RAIN": "비 (신)",
     "FRAME1_GOD_RAIN_TIP": "비를 내린다: 가뭄이나 기근 겨울을 지금 끝낸다.",
+    "FRAME1_STEWARD_ERA_BRONZE": "청동기 시대: 숯가마·제련로·주조대를 짓는다",
+    "FRAME1_STEWARD_ERA_IRON": "철기 시대: 괴철로·대장간을 짓는다",
+    "FRAME1_STEWARD_ERA_NEOLITHIC": "새 시대, 새 기술: 토기 작업대·맷돌·화덕을 짓는다",
     "HOUSE_FAMILY_FMT": "가족: {names}",
     "HOUSE_FIRST_BUILT_FMT": "처음 지은 날: {date}",
     "HOUSE_HOME_FMT": "사는 곳: {house}",

@@ -2158,5 +2158,8 @@
   "PLAY0_CARDS_COLLAPSED": "결정 {count}개 ▶",
   "PLAY0_CARDS_EXPANDED": "결정 {count}개 ▼",
   "PLAY0_CARDS_HEADER_TIP": "누르면 결정 카드를 펼치거나 접어요 (한 번에 3장까지).",
-  "PLAY0_ALERTS_MORE": "+{count}개 더"
+  "PLAY0_ALERTS_MORE": "+{count}개 더",
+  "FRAME1_STEWARD_ERA_NEOLITHIC": "새 시대, 새 기술: 토기 작업대·맷돌·화덕을 짓는다",
+  "FRAME1_STEWARD_ERA_BRONZE": "청동기 시대: 숯가마·제련로·주조대를 짓는다",
+  "FRAME1_STEWARD_ERA_IRON": "철기 시대: 괴철로·대장간을 짓는다"
 }

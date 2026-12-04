@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2206,
+    "active_key_count": 2209,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2206,
+    "key_count": 2209,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -343,6 +343,9 @@
     "FRAME1_GOD_OMEN_TIP": "Send an omen: one adult suddenly understands a craft nobody knows yet.",
     "FRAME1_GOD_RAIN": "Rain (god)",
     "FRAME1_GOD_RAIN_TIP": "Send rain: ends a drought or famine winter now.",
+    "FRAME1_STEWARD_ERA_BRONZE": "Bronze era: build the charcoal clamp, smelter and casting bench",
+    "FRAME1_STEWARD_ERA_IRON": "Iron era: build the bloomery and forge",
+    "FRAME1_STEWARD_ERA_NEOLITHIC": "New era, new crafts: build the potter's bench, quern and oven",
     "HOUSE_FAMILY_FMT": "Household: {names}",
     "HOUSE_FIRST_BUILT_FMT": "First completed: {date}",
     "HOUSE_HOME_FMT": "Home: {house}",

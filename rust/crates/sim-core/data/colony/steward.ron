@@ -48,5 +48,11 @@
  // CONTENT1 (D-CONTENT1-12): metal on hand needs fuel to alloy and cast; failed smelts and pours burn charcoal, so keep some (the clamp's recipe, once someone practises charcoal).
  (id: 24, label: "C1_STEWARD_CHARCOAL", scope: All, cooldown: 360, condition: Production, action: Bills(recipes: [(BurnCharcoal, 4)], winter_recipe: SplitFirewood, days: 0, stocked: [CopperIngot])),
  // CONTENT1 (D-CONTENT1-13 §2): once the village can alloy bronze and has tin, its copper goes to the alloy, not to copper axes (bronze tools last longer).
+ // FRAME1 F5 (D-PLAY0-58): an era you can see. When an era begins, the steward plans that era's signature workshops
+ // through the ordinary missing-workshop placement of a Bills rule (one product each, so each station gets built once).
+ // Recipe and building knowledge gates still apply; the probe's growth.csv "workshops" column records what stands.
+ (id: 27, label: "FRAME1_STEWARD_ERA_NEOLITHIC", scope: All, cooldown: 360, condition: EraReached(1), action: Bills(recipes: [(FormPot, 1), (GrindFlour, 1), (BakeBread, 1)], winter_recipe: SplitFirewood, days: 0)),
+ (id: 28, label: "FRAME1_STEWARD_ERA_BRONZE", scope: All, cooldown: 360, condition: EraReached(2), action: Bills(recipes: [(BurnCharcoal, 1), (SmeltCopper, 1), (MakeMould, 1)], winter_recipe: SplitFirewood, days: 0)),
+ (id: 29, label: "FRAME1_STEWARD_ERA_IRON", scope: All, cooldown: 360, condition: EraReached(3), action: Bills(recipes: [(SmeltBloom, 1), (RefineBloom, 1), (ForgeNails, 1)], winter_recipe: SplitFirewood, days: 0)),
  (id: 25, label: "C1_STEWARD_KEEP_COPPER", scope: All, cooldown: 60, condition: Production, action: HoldForAlloy(alloy: AlloyBronze, recipes: [CastCopperAxe], while_stocked: [TinIngot, TinOre])),
 ])
