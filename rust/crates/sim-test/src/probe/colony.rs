@@ -1957,7 +1957,7 @@ const PLAY0_HEADER: &str = "day,alive,accepted,declined,stored_units,usable_unit
 /// PLAY0a: one day's forecast row (the same forecast the player sees), for the seed-5 branch comparison.
 /// FRAME1 F1: village growth per day (houses vs people), a separate file so the play0 CSV stays byte-identical.
 const GROWTH_HEADER: &str =
-    "day,alive,children,houses,households,sites_building,sites_complete,house_demand,era_order,era_state,era_progress,workshops";
+    "day,alive,children,houses,households,sites_building,sites_complete,house_demand,era_order,era_state,era_progress,workshops,templates";
 fn growth_row(engine: &SimEngine, day: u64) -> String {
     use sim_core::colony::building_site::BuildingStatus;
     let b = &engine.resources.colony.buildings;
@@ -1969,7 +1969,7 @@ fn growth_row(engine: &SimEngine, day: u64) -> String {
         .count();
     let status = |s: BuildingStatus| b.sites.values().filter(|x| x.status == s).count();
     format!(
-        "{day},{alive},{children},{},{},{},{},{},{},{},{},{}\n",
+        "{day},{alive},{children},{},{},{},{},{},{},{},{},{},{}\n",
         b.housing.houses.len(),
         b.housing.households.len(),
         status(BuildingStatus::Building),
@@ -1996,7 +1996,21 @@ fn growth_row(engine: &SimEngine, day: u64) -> String {
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect::<Vec<_>>()
-            .join("|")
+            .join("|"),
+        // FRAME1 F5: completed building templates with counts (era houses such as mud_brick_house show here).
+        {
+            // name:complete/all (sites still building show as complete < all).
+            let mut t = std::collections::BTreeMap::<&str, (u32, u32)>::new();
+            for s in b.sites.values() {
+                let e = t.entry(s.template.as_str()).or_default();
+                e.0 += u32::from(s.status == BuildingStatus::Complete);
+                e.1 += 1;
+            }
+            t.iter()
+                .map(|(k, (c, n))| format!("{k}:{c}/{n}"))
+                .collect::<Vec<_>>()
+                .join("|")
+        }
     )
 }
 
