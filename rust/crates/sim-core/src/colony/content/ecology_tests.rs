@@ -23,7 +23,7 @@ fn ecology_base_codes_schedule_and_per_world_overrides_are_exact() {
     );
     assert_eq!(
         c.pressures().map(|d| d.identity.code).collect::<Vec<_>>(),
-        vec![0, 1, 2, 3]
+        vec![0, 1, 2, 3, 4]
     );
     let mut sr = StoryRule::M5;
     sr.snap_burn_permille = 2345;

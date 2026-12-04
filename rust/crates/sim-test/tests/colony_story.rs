@@ -85,6 +85,14 @@ fn the_schedule_is_deterministic_and_keeps_its_mercy_and_gaps() {
                         "seed {seed}: {p:?}"
                     );
                 }
+                // FRAME1 F3: famine winter is a winter drought (drought days, +1 for a big colony).
+                kind if kind.name() == "famine_winter" => {
+                    assert_eq!(season, 3, "seed {seed}: famine winter outside winter {p:?}");
+                    assert!(
+                        (4..=7).contains(&(p.end_day - p.start_day)),
+                        "seed {seed}: {p:?}"
+                    );
+                }
                 _ => panic!("bundled schedule contained an unexpected fixture identity: {p:?}"),
             }
         }

@@ -1,26 +1,6 @@
 {
   "meta": {
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-    "active_key_count": 2200,
-=======
-    "active_key_count": 2202,
->>>>>>> f34b93d8f (FRAME1 F3: famine winter pressure (pressures.ron code 4, drought mechanic in winter, forage regrowth 10 %); winter schedule cold 45 % / famine 25 % / beasts 30 %; locale en/ko)
-=======
-=======
->>>>>>> a40d6c683 (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
-    "active_key_count": 2202,
-=======
-    "active_key_count": 2203,
->>>>>>> 95bc035f5 (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)
-<<<<<<< HEAD
->>>>>>> fd7b87e5e (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)
-=======
-=======
     "active_key_count": 2205,
->>>>>>> 9ab64512a (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
->>>>>>> a40d6c683 (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
     "categories_order": [
       "ui",
       "buildings"
@@ -31,27 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-    "key_count": 2200,
-=======
-    "key_count": 2202,
->>>>>>> f34b93d8f (FRAME1 F3: famine winter pressure (pressures.ron code 4, drought mechanic in winter, forage regrowth 10 %); winter schedule cold 45 % / famine 25 % / beasts 30 %; locale en/ko)
-=======
-=======
->>>>>>> a40d6c683 (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
-    "key_count": 2202,
-=======
-    "key_count": 2203,
->>>>>>> 95bc035f5 (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)
-<<<<<<< HEAD
->>>>>>> fd7b87e5e (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)
-=======
-=======
     "key_count": 2205,
->>>>>>> 9ab64512a (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
->>>>>>> a40d6c683 (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -378,22 +338,10 @@
     "ERA_NEOLITHIC": "신석기",
     "ERA_PALEOLITHIC": "구석기",
     "ERA_TRANSITION_FMT": "{era} 전환기",
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-=======
->>>>>>> a40d6c683 (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
-<<<<<<< HEAD
-    "FRAME1_STEWARD_MOULDS": "주조 틀 갖춰 두기",
-=======
-=======
     "FRAME1_GOD_OMEN": "계시 (신)",
     "FRAME1_GOD_OMEN_TIP": "계시를 내린다: 어른 한 명이 아무도 모르던 기술을 깨닫는다.",
->>>>>>> 9ab64512a (FRAME1 F3: the god's Omen: Command::DivineOmen -> knowledge::discover::revelation (one adult learns the lowest wired technique nobody practises; KnowledgeDiscovered in the chronicle); bridge, policy-panel button, locale en/ko)
     "FRAME1_GOD_RAIN": "비 (신)",
     "FRAME1_GOD_RAIN_TIP": "비를 내린다: 가뭄이나 기근 겨울을 지금 끝낸다.",
->>>>>>> 95bc035f5 (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)
->>>>>>> fd7b87e5e (FRAME1 F3: Rain button in the policy panel (cmd_divine_rain), locale en/ko)
     "HOUSE_FAMILY_FMT": "가족: {names}",
     "HOUSE_FIRST_BUILT_FMT": "처음 지은 날: {date}",
     "HOUSE_HOME_FMT": "사는 곳: {house}",
