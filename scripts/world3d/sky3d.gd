@@ -291,9 +291,6 @@ func _apply_hour(hour: float, hardship: float, grade: float = 1.0) -> void:
 	environment.ambient_light_energy = lerpf(map_ambient, _number(a, b, grim, "ambient_energy", blend, stress_blend), grade)
 	environment.ambient_light_color = map_ambient_color.lerp(_colour(a, b, grim, "ambient", blend, stress_blend), grade)
 	environment.fog_density = lerpf(float(_map_light["fog_density"]), _number(a, b, grim, "fog_density", blend, stress_blend), grade)
-	# FRAME1 (D-PLAY0-55): a zoomed-out camera looks through more air, so the same density washed the village out;
-	# scale the fog with the zoom (1.0 unchanged, 0.5 half, 0.25 a quarter) - render only.
-	environment.fog_density *= clampf(_camera2d.zoom.x if _camera2d != null else 1.0, 0.25, 1.0)
 	environment.fog_light_color = Color(0.12, 0.14, 0.22).lerp(Color(0.82, 0.78, 0.70), day).lerp(_colour(a, b, grim, "fog", blend, stress_blend), grade)
 	environment.background_energy_multiplier = lerpf(lerpf(0.12, 1.0, day), _number(a, b, grim, "sky_energy", blend, stress_blend), grade)
 	environment.adjustment_saturation = lerpf(float(_map_light["saturation"]), _number(a, b, grim, "saturation", blend, stress_blend), grade)
