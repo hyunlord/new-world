@@ -421,6 +421,12 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
                     continue;
                 }
                 if let Some((&id, shop)) = res.colony.workshops.iter().find(|(_, s)| fits(s.kind)) {
+                    // FRAME1 F5: a station entry (target 1) of an era rule only builds the station; a standing
+                    // Maintain(1) bill there competed for inputs (c3_chain_iron: forge_nails ate the wrought iron
+                    // meant for iron axes). Stock entries (mud brick, dressed stone) keep their bills.
+                    if era_rule && target <= 1 {
+                        continue;
+                    }
                     if res
                         .steward
                         .vetoed(&Target::Bill(id, recipe.code()), res.current_tick)
@@ -2415,6 +2421,24 @@ mod rule_coverage {
                     );
                 }
                 _ => {}
+            }
+            // FRAME1 F5: an era rule acts once its era is reached and the era's crafts are revealed.
+            if let sim_core::colony::steward::Condition::EraReached(order) = rule.condition {
+                engine.resources.colony.tech.current_era = (order, 2);
+                let names: Vec<String> = sim_core::colony::knowledge::defs()
+                    .eras
+                    .eras
+                    .iter()
+                    .filter(|era| era.order <= order)
+                    .flat_map(|era| era.reveals.iter().cloned())
+                    .collect();
+                for name in names {
+                    crate::runtime::knowledge::discover::reveal(
+                        &mut engine.world,
+                        &mut engine.resources,
+                        &name,
+                    );
+                }
             }
             if rule.condition == sim_core::colony::steward::Condition::WinterComing {
                 // Day 9 lies in the authored winter preparation window (reserve_start_day 8).

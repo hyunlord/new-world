@@ -330,6 +330,9 @@ fn steward_scope_boundary_rejects_without_mutation_and_valid_changes_are_logged(
             (23, "C1_STEWARD_FLOUR".to_string()),
             (24, "C1_STEWARD_CHARCOAL".to_string()),
             (25, "C1_STEWARD_KEEP_COPPER".to_string()),
+            (27, "FRAME1_STEWARD_ERA_NEOLITHIC".to_string()),
+            (28, "FRAME1_STEWARD_ERA_BRONZE".to_string()),
+            (29, "FRAME1_STEWARD_ERA_IRON".to_string()),
         ]
     );
 }
