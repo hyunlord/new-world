@@ -377,7 +377,16 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
             {
                 return Vec::new();
             }
-            let wanted = wanted_bills(world, res, &rule.action);
+            // FRAME1 F5: an era rule asks for its stations, not stock: products already on hand
+            // (pots, meat) must not zero the target and skip the missing-workshop placement (p55: 1/8 seeds).
+            let wanted = if matches!(
+                rule.condition,
+                sim_core::colony::steward::Condition::EraReached(_)
+            ) {
+                recipes.clone()
+            } else {
+                wanted_bills(world, res, &rule.action)
+            };
             let mut profile = BillsProfile::new(res.current_tick);
             let mut reserved_house = None;
             profile.phase(1);
