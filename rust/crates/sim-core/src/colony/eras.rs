@@ -35,6 +35,10 @@ pub struct EraAdvance {
     /// `knowledge.ron` ids someone must hold.
     #[serde(default)]
     pub known: Vec<String>,
+    /// FRAME1 F5 (D-PLAY0-61): once reached proper, the era holds while living adults stay at or above this
+    /// share (permille) of `min_adults` (stops neolithic/bronze flicker when an adult dies or a technique rusts).
+    #[serde(default)]
+    pub hold_permille: u16,
 }
 
 /// A technology-map lane. Extensions append lanes by data alone.

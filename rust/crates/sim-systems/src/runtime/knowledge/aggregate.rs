@@ -188,6 +188,25 @@ pub fn compute(
     {
         out.current_era = out.current_era.max(reached);
     }
+    // FRAME1 F5 (D-PLAY0-61): an era reached proper holds unless adults fall below its RON hold share.
+    // shortcut: no "10 days below" timer (needs saved state); add one if a collapse should take time to show.
+    if !prev.era_progress.is_empty()
+        && prev.current_era.1 == 2
+        && out.current_era < prev.current_era
+    {
+        let held = d
+            .eras
+            .eras
+            .iter()
+            .find(|era| era.order == prev.current_era.0)
+            .and_then(|era| era.advance.as_ref())
+            .is_some_and(|a| {
+                u32::from(out.adults) * 1000 >= u32::from(a.min_adults) * u32::from(a.hold_permille)
+            });
+        if held {
+            out.current_era = prev.current_era;
+        }
+    }
     // The historical scalar remains the first post-founder era's progress.
     out.progress_permille = out.era_progress.get(1).copied().unwrap_or(0);
     // The first measurement establishes an era; only later measurements can change it.

@@ -1992,7 +1992,7 @@ fn growth_row(engine: &SimEngine, day: u64) -> String {
             .colony
             .workshops
             .values()
-            .map(|s| format!("{:?}", s.kind))
+            .map(|s| s.kind.name().to_string())
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect::<Vec<_>>()
