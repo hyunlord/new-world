@@ -71,7 +71,7 @@ fn ecology_base_codes_schedule_and_per_world_overrides_are_exact() {
         (0, vec![(700, Some(2)), (1000, None)]),
         (1, vec![(600, Some(1)), (1000, Some(2))]),
         (2, vec![(700, Some(2)), (1000, Some(3))]),
-        (3, vec![(600, Some(0)), (1000, Some(2))]),
+        (3, vec![(450, Some(0)), (700, Some(4)), (1000, Some(2))]),
     ] {
         assert_eq!(
             s.seasons[&season]
