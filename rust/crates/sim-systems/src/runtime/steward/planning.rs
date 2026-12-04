@@ -393,25 +393,36 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
             let mut out = super::production::inputs(world, res, hearth, &wanted);
             profile.phase(0);
             let mut pending = BTreeSet::new();
+            // FRAME1 F5: an era rule builds the era's own station: reaching the era stands in for the
+            // practised building knowledge, and only that exact station counts (p58: a drying rack or
+            // hearth "supports" smoking/firing, so no new building appeared; pottery/quern/clamp gates were unpractised).
+            let era_rule = matches!(
+                rule.condition,
+                sim_core::colony::steward::Condition::EraReached(_)
+            );
             for (recipe, target) in wanted {
                 let Some(def) = recipe.recipe() else {
                     continue;
                 };
-                if !crate::runtime::knowledge::anyone_practises(
-                    world,
-                    knowledge::gates().build(def.workshop),
-                ) || !crate::runtime::knowledge::anyone_practises(
-                    world,
-                    knowledge::gates().recipe(recipe),
-                ) {
+                let fits = |kind| {
+                    if era_rule {
+                        kind == def.workshop
+                    } else {
+                        def.supports_workshop(kind)
+                    }
+                };
+                if !era_rule
+                    && (!crate::runtime::knowledge::anyone_practises(
+                        world,
+                        knowledge::gates().build(def.workshop),
+                    ) || !crate::runtime::knowledge::anyone_practises(
+                        world,
+                        knowledge::gates().recipe(recipe),
+                    ))
+                {
                     continue;
                 }
-                if let Some((&id, shop)) = res
-                    .colony
-                    .workshops
-                    .iter()
-                    .find(|(_, s)| def.supports_workshop(s.kind))
-                {
+                if let Some((&id, shop)) = res.colony.workshops.iter().find(|(_, s)| fits(s.kind)) {
                     if res
                         .steward
                         .vetoed(&Target::Bill(id, recipe.code()), res.current_tick)
@@ -463,7 +474,7 @@ pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
                     && !world
                         .query::<&ColonySite>()
                         .iter()
-                        .any(|(_, s)| def.supports_workshop(s.kind))
+                        .any(|(_, s)| fits(s.kind))
                     && pending.insert(def.workshop)
                 {
                     profile.attempt();
