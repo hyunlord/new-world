@@ -110,12 +110,10 @@ impl RuntimeSystem for BedAssignmentSystem {
             }
         }
         shelters.sort();
-        let minute = resources
-            .current_tick
-            .saturating_add(resources.rules.clock_offset_ticks)
-            .checked_rem(resources.ticks_per_day)
-            .unwrap_or(0);
-        if minute != 1200 && shelters == self.last_shelters {
+        // v5 M1b: 20:00 on the clock, at any day length.
+        let evening = resources.ticks_per_day != 0
+            && resources.day_tick(resources.current_tick) == resources.tick_of_minute(1200);
+        if !evening && shelters == self.last_shelters {
             return;
         }
         // HOUSE1: households and ownership move at this boundary (20:00 or a shelter change).

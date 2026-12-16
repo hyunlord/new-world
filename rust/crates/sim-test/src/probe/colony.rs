@@ -40,7 +40,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 /// Ticks per game day.
-const DAY: u64 = 1_440;
+const DAY: u64 = sim_core::rules::COLONY_TICKS_PER_DAY; // v5 M1b: the colony day
 /// Longest run (days): 20 colony years of 24 days.
 pub const MAX_DAYS: u64 = 480;
 
@@ -206,7 +206,7 @@ impl ColonyArgs {
                 if parsed.seeds.end - parsed.seeds.start == 1
                     && (1..=parsed.days * DAY).contains(&at) => {}
             _ => return Err(
-                "colony probe: --save-at TICK (1..=days*1440) needs --save-out FILE and one seed"
+                "colony probe: --save-at TICK (1..=days*1200) needs --save-out FILE and one seed"
                     .into(),
             ),
         }

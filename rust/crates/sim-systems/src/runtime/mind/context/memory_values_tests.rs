@@ -39,7 +39,8 @@ fn assert_legacy(memory: &Memory, tick: u64) {
     ];
     let expected_values = arms.map(|arm| memory_weight_delta(memory, arm, tick));
     let expected_causes = arms.map(|arm| top_contributor_entry(memory, arm, tick));
-    let (values, causes) = memory_values(memory, tick);
+    // The legacy formula on its own window (the colony passes COLONY_RECENCY_TICKS, v5 M1b).
+    let (values, causes) = memory_values(memory, tick, crate::runtime::memory::MAX_RECENCY_TICKS);
     assert_eq!(
         values.map(f64::to_bits),
         expected_values.map(f64::to_bits),
@@ -58,7 +59,9 @@ fn empty_and_filtered_arms_preserve_negative_zero() {
     let mut memory = Memory::new();
     assert_legacy(&memory, 0);
     assert_eq!(
-        memory_values(&memory, 0).0.map(f64::to_bits),
+        memory_values(&memory, 0, crate::runtime::memory::MAX_RECENCY_TICKS)
+            .0
+            .map(f64::to_bits),
         [(-0.0_f64).to_bits(); 6]
     );
     for arm in ARMS {
@@ -82,7 +85,11 @@ fn equal_magnitudes_and_unordered_comparisons_choose_last() {
             };
             assert_legacy(&memory, 0);
             if arm != MemoryArm::None {
-                assert!(memory_values(&memory, 0).1.contains(&Some(3)));
+                assert!(
+                    memory_values(&memory, 0, crate::runtime::memory::MAX_RECENCY_TICKS)
+                        .1
+                        .contains(&Some(3))
+                );
             }
             // All expired contributions have equal zero magnitude, so the last still wins.
             assert_legacy(&memory, MAX_RECENCY_TICKS);

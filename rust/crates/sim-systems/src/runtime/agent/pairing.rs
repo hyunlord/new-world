@@ -32,10 +32,8 @@ impl RuntimeSystem for PairingSystem {
             return;
         };
         let tick = resources.current_tick;
-        if tick
-            .saturating_add(resources.rules.clock_offset_ticks)
-            .checked_rem(resources.ticks_per_day)
-            != Some(u64::from(rule.pair_minute))
+        if resources.ticks_per_day == 0
+            || resources.day_tick(tick) != resources.tick_of_minute(u64::from(rule.pair_minute))
         {
             return;
         }

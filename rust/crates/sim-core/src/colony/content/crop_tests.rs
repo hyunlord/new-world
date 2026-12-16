@@ -86,5 +86,5 @@ fn emmer_seed_is_durable_and_harvest_preserves_the_original_net_grain() {
     assert_eq!(recipe.identity.code, 19);
     assert_eq!(recipe.inputs, vec![(grain, 2)]);
     assert_eq!(recipe.output, (crop.seed_item, 2));
-    assert_eq!(recipe.work_ticks, 30);
+    assert_eq!(recipe.work_ticks, 25); // v5 M1b: 30 ticks of the 1,440-tick day
 }

@@ -68,6 +68,16 @@ const WINTER: usize = 3;
 /// is caught by this harness as a RED failure.
 pub const REGEN_INTERVAL: u64 = 120;
 
+/// Minutes in the day the pulse count is taken over (v5 M1b: REGEN_INTERVAL is on the 1,440-tick day, so a day
+/// has 12 pulses at any tick length); the tick count for a stopped clock, as before.
+fn regen_day_minutes(resources: &SimResources) -> u64 {
+    if resources.ticks_per_day == 0 {
+        0
+    } else {
+        sim_engine::MINUTES_PER_DAY
+    }
+}
+
 /// Units restored to each registered FOOD source per regen interval (balance
 /// lever — effective rate `FOOD_REGEN_AMOUNT / REGEN_INTERVAL`).
 pub const FOOD_REGEN_AMOUNT: u8 = 1;
@@ -208,7 +218,7 @@ fn bury_wood(tiles: &mut std::collections::BTreeMap<(u32, u32), u8>, cap: u8) {
 /// is lost (`Tallies::winter_wood_lost`, display-only). The Pass 5 accumulator
 /// is not touched.
 fn regen_wood_winter(resources: &mut SimResources, per_day: u32, cap: Option<u8>) {
-    let pulses_per_day = (resources.ticks_per_day / REGEN_INTERVAL).max(1);
+    let pulses_per_day = (regen_day_minutes(resources) / REGEN_INTERVAL).max(1);
     let per_unit = 1000 * pulses_per_day;
     resources.wood_winter_acc += u64::from(per_day) * 1000;
     while resources.wood_winter_acc >= per_unit {
@@ -282,7 +292,7 @@ fn regen_wood_winter_by_area(
     floor_permille: u32,
     floor_separate: bool,
 ) {
-    let pulses_per_day = (resources.ticks_per_day / REGEN_INTERVAL).max(1);
+    let pulses_per_day = (regen_day_minutes(resources) / REGEN_INTERVAL).max(1);
     let mut spots: std::collections::BTreeMap<u8, Vec<AreaSpot>> =
         std::collections::BTreeMap::new();
     for (key, max) in &resources.wood_source_max {
@@ -457,9 +467,12 @@ impl RuntimeSystem for ResourceRegenSystem {
             // windfall's wood stays above the cap; without it every winter
             // pulse buries (Pass 6).
             let snowfall = !rule.windfall_over_snow
-                || resources.current_tick < REGEN_INTERVAL
-                || season_at_tick(resources, resources.current_tick - REGEN_INTERVAL)
-                    .is_none_or(|(season, _)| season != WINTER);
+                || resources.current_tick < resources.day_scaled_ticks(REGEN_INTERVAL)
+                || season_at_tick(
+                    resources,
+                    resources.current_tick - resources.day_scaled_ticks(REGEN_INTERVAL),
+                )
+                .is_none_or(|(season, _)| season != WINTER);
             if winter && snowfall {
                 if let Some(cap) = rule.winter_deadwood_cap {
                     bury_wood(&mut resources.wood_tiles, cap);

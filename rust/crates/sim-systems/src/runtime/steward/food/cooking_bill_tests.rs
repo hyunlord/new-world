@@ -597,7 +597,7 @@ fn priority_cooking_counts_disjoint_accepted_food_horizons_once_each() {
                     mode: BillMode::Maintain(3),
                 }),
             },
-            14 * 1440
+            14 * sim_core::rules::COLONY_TICKS_PER_DAY
         )
         .accepted
     );
@@ -641,7 +641,7 @@ fn priority_cooking_counts_disjoint_accepted_food_horizons_once_each() {
                 None,
             ),
             count: 2,
-            due_tick: 17 * 1440,
+            due_tick: 17 * sim_core::rules::COLONY_TICKS_PER_DAY,
         },
         Default::default(),
     );

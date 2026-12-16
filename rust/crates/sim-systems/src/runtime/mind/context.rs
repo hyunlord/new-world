@@ -212,9 +212,10 @@ impl PersonSnapshot {
             LifeStage::Adult
         };
         let memory = entity_ref.get::<&sim_core::components::Memory>();
-        let (memory_weights, memory_causes) = memory
-            .as_ref()
-            .map_or(([0.0; 6], [None; 6]), |memory| memory_values(memory, tick));
+        let (memory_weights, memory_causes) =
+            memory.as_ref().map_or(([0.0; 6], [None; 6]), |memory| {
+                memory_values(memory, tick, COLONY_RECENCY_TICKS)
+            });
         let memory_entries = memory.as_ref().map(|memory| memory.entries.len());
         Ok(Self {
             agent,
@@ -314,8 +315,9 @@ impl PersonSnapshot {
         } else {
             LifeStage::Adult
         };
-        let (memory_weights, memory_causes) =
-            memory.map_or(([0.0; 6], [None; 6]), |memory| memory_values(memory, tick));
+        let (memory_weights, memory_causes) = memory.map_or(([0.0; 6], [None; 6]), |memory| {
+            memory_values(memory, tick, COLONY_RECENCY_TICKS)
+        });
         Ok(Self {
             agent,
             entity,
@@ -788,7 +790,7 @@ impl TickContext {
             if let Some(memory) = memory {
                 if rich {
                     (row.memory_weights, row.memory_causes) =
-                        memory_values(memory, resources.current_tick);
+                        memory_values(memory, resources.current_tick, COLONY_RECENCY_TICKS);
                 } else {
                     // Frozen social-peer eligibility needs this one contributor at tick start.
                     // Other memory columns remain inaccessible until the full row is refreshed.
@@ -1551,7 +1553,7 @@ impl TickContext {
                 component: "Position",
             })?;
         let (memory_weights, memory_causes) = memory.map_or(([0.0; 6], [None; 6]), |memory| {
-            memory_values(memory, self.tick)
+            memory_values(memory, self.tick, COLONY_RECENCY_TICKS)
         });
         let cold = cold.is_some();
         let sick = sick.is_some();
@@ -1940,11 +1942,17 @@ impl TickContext {
     }
 }
 
+/// The colony mind's memory recency window: MAX_RECENCY_TICKS of the 1,440-tick day on the colony day (v5 M1b).
+const COLONY_RECENCY_TICKS: u64 = sim_core::rules::day_ticks(
+    crate::runtime::memory::MAX_RECENCY_TICKS,
+    sim_core::rules::COLONY_TICKS_PER_DAY,
+);
+
 fn memory_values(
     memory: &sim_core::components::Memory,
     tick: u64,
+    window: u64,
 ) -> ([f64; 6], [Option<sim_core::causal::EventId>; 6]) {
-    use crate::runtime::memory::MAX_RECENCY_TICKS;
     use sim_core::components::{MemoryArm, SALIENCE_FLOOR};
     use std::cmp::Ordering;
 
@@ -1967,10 +1975,10 @@ fn memory_values(
             MemoryArm::None => continue,
         };
         let elapsed = tick.saturating_sub(entry.encoded_tick);
-        let recency = if elapsed >= MAX_RECENCY_TICKS {
+        let recency = if elapsed >= window {
             0.0
         } else {
-            1.0 - (elapsed as f64 / MAX_RECENCY_TICKS as f64)
+            1.0 - (elapsed as f64 / window as f64)
         };
         let weight = entry.valence * entry.salience * recency;
         values[index] += weight;

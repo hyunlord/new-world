@@ -12,7 +12,7 @@ mod neighbours;
 mod routine;
 mod story;
 mod wildlife;
-pub use calendar::CalendarRule;
+pub use calendar::{CalendarRule, COLONY_TICKS_PER_DAY, MINUTE_DAY};
 pub use colony::{ColonyRule, EconomyRule, SpaceRule};
 pub use daylife::DaylifeRule;
 pub use knowledge::KnowledgeRule;
@@ -48,7 +48,87 @@ pub struct WorldRules {
     pub calendar: CalendarRule,
 }
 
+/// `ticks` of the 1,440-tick (one tick per minute) day on a day of `ticks_per_day` ticks (v5 M1b): rounded half
+/// up, at least 1 for a non-zero count; unchanged at 1,440 or for a stopped clock.
+pub const fn day_ticks(ticks: u64, ticks_per_day: u64) -> u64 {
+    if ticks == 0 || ticks_per_day == 0 || ticks_per_day == calendar::MINUTE_DAY {
+        return ticks;
+    }
+    let scaled = (ticks * ticks_per_day + calendar::MINUTE_DAY / 2) / calendar::MINUTE_DAY;
+    if scaled == 0 {
+        1
+    } else {
+        scaled
+    }
+}
+
+/// Rescales every tick count in a RON text written for the 1,440-tick day: the integer after a field named
+/// `*_ticks` or `ticks_per_day` (also inside `Some(..)`). Rates (`*_per_tick`) and other fields are kept.
+fn rescale_ron_ticks(text: &str, ticks_per_day: u64) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let c = bytes[i];
+        if c.is_ascii_alphabetic() || c == b'_' {
+            let start = i;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let ident = &text[start..i];
+            out.push_str(ident);
+            if !(ident.ends_with("_ticks") || ident == "ticks_per_day") {
+                continue;
+            }
+            let rest = &text[i..];
+            let Some(after_colon) = rest.strip_prefix(':') else {
+                continue;
+            };
+            let lead = after_colon.len() - after_colon.trim_start().len();
+            let mut j = i + 1 + lead;
+            if text[j..].starts_with("Some(") {
+                j += "Some(".len();
+            }
+            let digits_start = j;
+            while j < bytes.len() && bytes[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j == digits_start {
+                continue;
+            }
+            let Ok(value) = text[digits_start..j].parse::<u64>() else {
+                continue;
+            };
+            out.push_str(&text[i..digits_start]);
+            out.push_str(&day_ticks(value, ticks_per_day).to_string());
+            i = j;
+        } else {
+            let ch = text[i..].chars().next().unwrap_or(' ');
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
 impl WorldRules {
+    /// These rules on a day of `ticks_per_day` ticks (v5 M1b): every `*_ticks` count written for the 1,440-tick
+    /// day (calendar, clock offset, durations, intervals) is rescaled by [`day_ticks`] so per-day outcomes stay
+    /// the same. Identity at 1,440.
+    pub fn on_day(self, ticks_per_day: u64) -> Self {
+        if ticks_per_day == self.calendar.ticks_per_day {
+            return self;
+        }
+        let text = match ron::to_string(&self) {
+            Ok(text) => text,
+            Err(_) => return self,
+        };
+        match ron::from_str(&rescale_ron_ticks(&text, ticks_per_day)) {
+            Ok(rules) => rules,
+            Err(_) => self,
+        }
+    }
+
     /// Days per season when seasons are on, else 0 (the calendar's value).
     pub const fn season_days(&self) -> u32 {
         match self.seasons {
@@ -724,6 +804,28 @@ impl Default for WorldRules {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn on_day_is_identity_at_1440_and_rescales_every_tick_count() {
+        let minutes = super::WorldRules::colony_minutes(7);
+        // The RON round trip itself is exact (scaling by 1,440 changes nothing).
+        let text = ron::to_string(&minutes).expect("ser");
+        let same: super::WorldRules =
+            ron::from_str(&super::rescale_ron_ticks(&text, 1_440)).expect("de");
+        assert_eq!(same, minutes);
+        let day = super::WorldRules::colony(7);
+        assert_eq!(day.calendar.ticks_per_day, 1_200);
+        assert_eq!(day.clock_offset_ticks, 400);
+        assert_eq!(day.agent.move_interval_ticks, 3); // 2.5 rounds half up; walking uses cadence_due on the minute value
+        assert_eq!(
+            day.calendar.years_to_ticks(1),
+            super::CalendarRule::COLONY_TICKS.years_to_ticks(1)
+        );
+        assert_eq!(super::day_ticks(60, 1_200), 50);
+        assert_eq!(super::day_ticks(1, 1_200), 1);
+        assert_eq!(super::day_ticks(0, 1_200), 0);
+        assert_eq!(super::day_ticks(7, 1_440), 7);
+    }
+
     use super::*;
 
     #[test]

@@ -259,9 +259,11 @@ pub fn accepted(
         .ok()
         .and_then(|d| d.rules.iter().find(|r| r.id == rule))
         .map_or(360, |r| r.cooldown);
-    res.steward
-        .cooldowns
-        .insert(rule, res.current_tick.saturating_add(cooldown));
+    res.steward.cooldowns.insert(
+        rule,
+        res.current_tick
+            .saturating_add(res.day_scaled_ticks(cooldown)),
+    );
     res.steward.sequence += 1;
     res.steward.last_rule = Some(rule);
     res.steward.last_tick = res.current_tick;

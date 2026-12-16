@@ -6,7 +6,9 @@ use sim_core::colony::{Designation, ItemKind, ItemSpec, Job, JobKind, JobStage, 
 use sim_core::components::{AgentState, SeekTarget, TargetKind};
 
 /// First tick of noon on display day 6, the first day of summer (6-day seasons, offset 0).
-const SUMMER_NOON: u64 = 6 * 1440 + 720;
+const SUMMER_NOON: u64 = 6 * DAY + 600;
+/// The colony day in ticks (v5 M1b).
+const DAY: u64 = sim_core::rules::COLONY_TICKS_PER_DAY;
 const STORE_CELLS: [(u32, u32); 3] = [(6, 5), (5, 6), (5, 5)];
 
 fn holding_chop(
@@ -16,7 +18,7 @@ fn holding_chop(
 ) -> (hecs::World, sim_engine::SimResources, hecs::Entity) {
     let (mut world, mut res, entity) = fixture();
     res.current_tick = tick;
-    let day = (tick / 1440) as u32;
+    let day = (tick / DAY) as u32;
     let zone = res.colony.zones.get_mut(&1).expect("stockpile");
     for cell in STORE_CELLS {
         zone.tiles.insert(cell);
@@ -89,7 +91,7 @@ fn summer_short_store_releases_a_fed_worker_from_held_work() {
 #[test]
 fn spring_short_store_keeps_held_work() {
     // Spring has no winter-preparation part; P20's duty protection stands.
-    assert!(!chooses_harvest("roots", 0, 720));
+    assert!(!chooses_harvest("roots", 0, 600));
 }
 
 #[test]

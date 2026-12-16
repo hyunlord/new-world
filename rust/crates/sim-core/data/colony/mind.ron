@@ -1,3 +1,4 @@
+// m1b_time_scale: 1200-tick day
 // M-CORE schema 1. Initial policy: NOT calibrated or accepted.
 // Integer facts/units and explicit legacy mappings: core-data/mind-policy-mapping.md.
 // Routine entry uses per-node keyed draw + temperament preference; continuation is a port.

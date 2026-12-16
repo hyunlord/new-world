@@ -25,7 +25,7 @@ use sim_core::rooms::RoomRole;
 use sim_engine::SimEngine;
 use std::collections::BTreeSet;
 
-const DAY: u64 = 1_440;
+const DAY: u64 = sim_core::rules::COLONY_TICKS_PER_DAY; // v5 M1b: the colony day
 
 /// An Unreachable cooldown entry: `((person, target tile), until tick)`.
 type CooldownEntry = ((u64, (u32, u32)), u64);

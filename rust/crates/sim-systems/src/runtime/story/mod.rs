@@ -125,7 +125,7 @@ pub fn firewood_day_need(res: &SimResources) -> u64 {
     let span = if e > s { e - s } else { 1440 - s + e };
     let hours = u64::from(span) / 60;
     let day = res.current_tick / res.ticks_per_day.max(1);
-    let midnight = day * res.ticks_per_day.max(1) + 960;
+    let midnight = day * res.ticks_per_day.max(1) + res.day_scaled_ticks(960);
     let per_hour = u64::from(crate::runtime::settlement::firewood::night_rate(
         res, &fw, midnight,
     ));

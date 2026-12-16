@@ -24,6 +24,10 @@ def scale(v: int) -> int:
     return max(1, (v * NEW_DAY * 2 + OLD_DAY) // (OLD_DAY * 2))
 
 
+# Files parsed into WorldRules (story, wildlife, mood, neighbours): WorldRules::on_day rescales them at world build.
+RULE_FED = {'story.ron', 'wildlife.ron', 'mood.ron', 'neighbours.ron'}
+
+
 def main() -> int:
     if len(sys.argv) != 3 or sys.argv[1] not in ('table', 'apply'):
         print(__doc__)
@@ -31,6 +35,8 @@ def main() -> int:
     mode, root = sys.argv[1], Path(sys.argv[2])
     rows = []
     for p in sorted(root.glob('*.ron')):
+        if p.name in RULE_FED:
+            continue
         text = p.read_text()
         if MARK in text:
             if mode == 'apply':

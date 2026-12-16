@@ -31,9 +31,10 @@ impl PersonSnapshot {
             LifeStage::Adult
         };
         let memory = world.get::<&sim_core::components::Memory>(entity).ok();
-        let (memory_weights, memory_causes) = memory
-            .as_ref()
-            .map_or(([0.0; 6], [None; 6]), |memory| memory_values(memory, tick));
+        let (memory_weights, memory_causes) =
+            memory.as_ref().map_or(([0.0; 6], [None; 6]), |memory| {
+                memory_values(memory, tick, COLONY_RECENCY_TICKS)
+            });
         let memory_entries = memory.as_ref().map(|memory| memory.entries.len());
         Ok(Self {
             agent,

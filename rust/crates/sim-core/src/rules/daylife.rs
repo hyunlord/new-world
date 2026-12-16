@@ -116,7 +116,7 @@ mod tests {
     fn the_data_file_parses_strictly() {
         let r = DaylifeRule::get().expect("daylife.ron parses");
         assert_eq!(r.job_admission.bedtime_slack_minutes, 20);
-        assert_eq!(r.hunt.max_ticks, 360);
+        assert_eq!(r.hunt.max_ticks, 300); // v5 M1b: 360 ticks of the 1,440-tick day
         assert_eq!(
             r.camp_sleep,
             Some(CampSleepRule {

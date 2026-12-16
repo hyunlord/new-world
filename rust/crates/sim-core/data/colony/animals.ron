@@ -1,3 +1,4 @@
+// m1b_time_scale: 1200-tick day
 // Species share existing mechanics; numeric identities remain stable.
 (schema_version: 1, roles: {"default_grazer":"deer", "default_predator":"wolf"}, animals: [
 (
@@ -63,9 +64,9 @@
     // Feed3cells/head/day, starvation3unfed days, regrowth1d; milk45/slaughter90ticks.
     // Milk is one physical item/day; this species has no wool yield.
     tameable: Some((capture_knowledge: "animal_taming", capture_tool: Some("cord"), capture_job: "capture",
-        capture_range_tiles: 40, capture_work_ticks: 60, capture_success_permille: 700, capture_retry_days: 1,
+        capture_range_tiles: 40, capture_work_ticks: 50, capture_success_permille: 700, capture_retry_days: 1,
         initial_age_days: (0, 29), kid_age_days: 30, breeding_interval_days: 20, max_age_days: 1800,
-        graze_tiles_per_head: 3, starvation_days: 3, grass_regrow_days: 1, milk_work_ticks: 45, slaughter_work_ticks: 90,
+        graze_tiles_per_head: 3, starvation_days: 3, grass_regrow_days: 1, milk_work_ticks: 38, slaughter_work_ticks: 75,
         products: (milk: Some((item: "milk", every_days: 1, requires_knowledge: "dairy")), wool: None,
             meat: ("meat", 3), hide: ("goat_hide", 1)))),
     category: "grazer", mechanic: Grazer, huntable: true,
@@ -86,9 +87,9 @@
     // Feed3cells/head/day, starvation3unfed days, regrowth1d; milk45/slaughter90ticks.
     // C2: one fleece per fed adult every4days; existing recurring work45ticks, M-BAL design debt.
     tameable: Some((capture_knowledge: "animal_taming", capture_tool: Some("cord"), capture_job: "capture",
-        capture_range_tiles: 40, capture_work_ticks: 60, capture_success_permille: 700, capture_retry_days: 1,
+        capture_range_tiles: 40, capture_work_ticks: 50, capture_success_permille: 700, capture_retry_days: 1,
         initial_age_days: (0, 29), kid_age_days: 30, breeding_interval_days: 20, max_age_days: 1800,
-        graze_tiles_per_head: 3, starvation_days: 3, grass_regrow_days: 1, milk_work_ticks: 45, slaughter_work_ticks: 90,
+        graze_tiles_per_head: 3, starvation_days: 3, grass_regrow_days: 1, milk_work_ticks: 38, slaughter_work_ticks: 75,
         products: (milk: Some((item: "milk", every_days: 1, requires_knowledge: "dairy")), wool: Some((item: "wool", every_days: 4, requires_knowledge: "wool_spinning")),
             meat: ("meat", 3), hide: ("hide", 1)))),
     category: "grazer", mechanic: Grazer, huntable: true,
@@ -122,9 +123,9 @@
     // Feed3cells/head/day, starvation3unfed days, regrowth1d; milk45/slaughter90ticks.
     // Milk is one physical item/day; this species has no wool yield.
     tameable: Some((capture_knowledge: "animal_taming", capture_tool: Some("cord"), capture_job: "capture",
-        capture_range_tiles: 40, capture_work_ticks: 60, capture_success_permille: 700, capture_retry_days: 1,
+        capture_range_tiles: 40, capture_work_ticks: 50, capture_success_permille: 700, capture_retry_days: 1,
         initial_age_days: (0, 29), kid_age_days: 30, breeding_interval_days: 20, max_age_days: 1800,
-        graze_tiles_per_head: 3, starvation_days: 3, grass_regrow_days: 1, milk_work_ticks: 45, slaughter_work_ticks: 90,
+        graze_tiles_per_head: 3, starvation_days: 3, grass_regrow_days: 1, milk_work_ticks: 38, slaughter_work_ticks: 75,
         products: (milk: Some((item: "milk", every_days: 1, requires_knowledge: "dairy")), wool: None,
             meat: ("meat", 3), hide: ("hide", 1)))),
     category: "grazer", mechanic: Grazer, huntable: true,
@@ -145,9 +146,9 @@
     // Feed3cells/head/day, starvation3unfed days, regrowth1d; milk45/slaughter90ticks.
     // Milk is one physical item/day; this species has no wool yield.
     tameable: Some((capture_knowledge: "cattle", capture_tool: Some("cord"), capture_job: "capture",
-        capture_range_tiles: 40, capture_work_ticks: 60, capture_success_permille: 700, capture_retry_days: 1,
+        capture_range_tiles: 40, capture_work_ticks: 50, capture_success_permille: 700, capture_retry_days: 1,
         initial_age_days: (0, 29), kid_age_days: 30, breeding_interval_days: 20, max_age_days: 1800,
-        graze_tiles_per_head: 3, starvation_days: 3, grass_regrow_days: 1, milk_work_ticks: 45, slaughter_work_ticks: 90,
+        graze_tiles_per_head: 3, starvation_days: 3, grass_regrow_days: 1, milk_work_ticks: 38, slaughter_work_ticks: 75,
         products: (milk: Some((item: "milk", every_days: 1, requires_knowledge: "dairy")), wool: None,
             meat: ("meat", 3), hide: ("hide", 1)))),
     category: "grazer", mechanic: Grazer, huntable: true,

@@ -424,7 +424,13 @@ fn step(
                     set_state(world, entity, WORK_JOB);
                 }
                 JobKind::DigClay { .. } => {
-                    let ticks = work_ticks(world, rule, entity, CLAY_TICKS, SkillKind::Mining);
+                    let ticks = work_ticks(
+                        world,
+                        rule,
+                        entity,
+                        res.day_scaled_ticks(u64::from(CLAY_TICKS)) as u32,
+                        SkillKind::Mining,
+                    );
                     let ticks =
                         crate::runtime::story::scale_work(world, res, entity, source, ticks);
                     job.amount = ticks.min(u32::from(u16::MAX)) as u16;
@@ -454,7 +460,7 @@ fn step(
                 }
                 JobKind::Gather { .. } => {
                     job.stage = JobStage::Working {
-                        ticks_left: GATHER_BATCH_TICKS,
+                        ticks_left: res.day_scaled_ticks(u64::from(GATHER_BATCH_TICKS)) as u32,
                     };
                     set_state(world, entity, WORK_JOB);
                 }
@@ -968,7 +974,7 @@ fn gather_batch(
     let more = res.wood_tiles.get(&spot).is_some_and(|u| *u > 0);
     if more && total < rule.carry(ItemKind::role("deadwood_output")) {
         job.stage = JobStage::Working {
-            ticks_left: GATHER_BATCH_TICKS,
+            ticks_left: res.day_scaled_ticks(u64::from(GATHER_BATCH_TICKS)) as u32,
         };
         return true;
     }

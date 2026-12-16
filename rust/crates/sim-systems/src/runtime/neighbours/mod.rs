@@ -346,7 +346,7 @@ pub fn migrants(
                 };
                 knowledge.push((node.id, p as u16));
             }
-            let year = sim_core::rules::CalendarRule::COLONY
+            let year = sim_core::rules::CalendarRule::COLONY_TICKS
                 .years_to_ticks(1)
                 .max(1);
             let age_years = aging.map_or(25, |rule| {

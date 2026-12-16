@@ -426,7 +426,7 @@ pub fn step(
     } else {
         in_session(partner)
     };
-    if !session && tick.saturating_sub(job.progress_tick) > WAIT_TICKS {
+    if !session && tick.saturating_sub(job.progress_tick) > res.day_scaled_ticks(WAIT_TICKS) {
         cancel(world, res, entity, CancelReason::TargetGone);
         return None;
     }

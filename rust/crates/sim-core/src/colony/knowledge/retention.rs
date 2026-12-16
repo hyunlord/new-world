@@ -110,10 +110,11 @@ mod tests {
             proficiency: 900,
         };
         for (class, source, half, floor) in [
-            (Retention::Physical, Source::Seeded, 233280, 100),
-            (Retention::Cognitive, Source::Discovered, 139680, 100),
-            (Retention::Physical, Source::Observed, 116640, 0),
-            (Retention::Cognitive, Source::Observed, 69840, 0),
+            // v5 M1b: the authored half-lives on the 1,200-tick day (x5/6 of 233,280 and 139,680).
+            (Retention::Physical, Source::Seeded, 194400, 100),
+            (Retention::Cognitive, Source::Discovered, 116400, 100),
+            (Retention::Physical, Source::Observed, 97200, 0),
+            (Retention::Cognitive, Source::Observed, 58200, 0),
         ] {
             assert_eq!(
                 anchor.at(23 + half, floor, class, source),

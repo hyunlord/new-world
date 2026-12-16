@@ -6,6 +6,12 @@
 //! year (ADR 0004 left the calendar to M1.5).
 use serde::{Deserialize, Serialize};
 
+/// Ticks in the one-tick-per-minute day every tick count in the rules and data is written for (v5 M1b).
+pub const MINUTE_DAY: u64 = 1_440;
+
+/// The colony's day in ticks (v5 M1b: 10 Hz, 120 s per day at 1x).
+pub const COLONY_TICKS_PER_DAY: u64 = 1_200;
+
 /// The world's calendar. Integer only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CalendarRule {
@@ -31,11 +37,18 @@ impl CalendarRule {
         seasons_per_year: 4,
     };
 
-    /// The colony calendar (M1.5): 1,440-tick days, 6-day seasons, a 24-day year.
+    /// The colony calendar (M1.5) on the 1,440-tick minute day, 6-day seasons, a 24-day year; the colony rules are
+    /// written on it and rescaled to [`Self::COLONY_TICKS`] by `WorldRules::on_day` (v5 M1b).
     pub const COLONY: Self = Self {
         ticks_per_day: 1_440,
         days_per_season: 6,
         seasons_per_year: 4,
+    };
+
+    /// The colony calendar as it runs (v5 M1b): [`Self::COLONY`] on [`COLONY_TICKS_PER_DAY`]-tick days.
+    pub const COLONY_TICKS: Self = Self {
+        ticks_per_day: COLONY_TICKS_PER_DAY,
+        ..Self::COLONY
     };
 
     /// Days per year.

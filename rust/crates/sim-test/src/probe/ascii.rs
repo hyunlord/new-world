@@ -381,7 +381,7 @@ pub struct AsciiArgs {
 }
 
 /// The longest run `--tick` accepts (480 days, the colony probe's limit).
-pub const MAX_TICK: u64 = super::colony::MAX_DAYS * 1_440;
+pub const MAX_TICK: u64 = super::colony::MAX_DAYS * sim_core::rules::COLONY_TICKS_PER_DAY;
 
 fn parse_rect(value: &str) -> Result<Rect, String> {
     let parts: Vec<u32> = value

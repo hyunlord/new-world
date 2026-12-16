@@ -87,6 +87,7 @@ impl RuntimeSystem for MemorySystem {
 
     fn tick(&mut self, world: &mut World, resources: &mut SimResources) {
         let current_tick = resources.current_tick;
+        let minutes = resources.minutes_per_tick();
         let dictionary = resources
             .mind
             .history
@@ -149,7 +150,7 @@ impl RuntimeSystem for MemorySystem {
                     .iter()
                     .any(|(aid, eid)| *aid == agent.id && *eid == entry.event_id);
                 if !is_recalled {
-                    entry.salience = (entry.salience - DECAY_RATE).max(0.0);
+                    entry.salience = (entry.salience - DECAY_RATE * minutes).max(0.0);
                 }
             }
         }

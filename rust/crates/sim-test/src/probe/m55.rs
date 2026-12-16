@@ -79,7 +79,7 @@ impl M55Watch {
         let people = engine.world.query::<&Agent>().iter().count() as u64;
         self.start_people.get_or_insert(people);
         self.most_people = self.most_people.max(people);
-        if tick >= 1_440 {
+        if tick >= sim_core::rules::COLONY_TICKS_PER_DAY {
             self.fewest_people = Some(self.fewest_people.map_or(people, |f| f.min(people)));
         }
         for w in &res.colony.neighbours.waves {
@@ -105,7 +105,7 @@ impl M55Watch {
                 });
             }
         }
-        if tick + 1 == 30 * 1_440 {
+        if tick + 1 == 30 * sim_core::rules::COLONY_TICKS_PER_DAY {
             self.wearers_day30 = Some(wearers(engine));
         }
         let Some(rule) = sim_systems::runtime::wildlife::rule(res) else {

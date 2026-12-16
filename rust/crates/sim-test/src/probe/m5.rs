@@ -23,7 +23,7 @@ use sim_core::components::{Agent, Child, Cold};
 use sim_engine::SimEngine;
 use std::collections::BTreeMap;
 
-const DAY: u64 = 1_440;
+const DAY: u64 = sim_core::rules::COLONY_TICKS_PER_DAY; // v5 M1b: the colony day
 
 /// Per-run observer (see the module header).
 #[derive(Debug, Default)]

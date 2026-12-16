@@ -1,6 +1,7 @@
+// m1b_time_scale: 1200-tick day
 (
-    physical_half_life_ticks: 233280,
-    cognitive_half_life_ticks: 139680,
+    physical_half_life_ticks: 194400,
+    cognitive_half_life_ticks: 116400,
     observed_half_life_divisor: 2,
     entry_margin_permille: 100,
     use_gain_permille_of_gap: 30,

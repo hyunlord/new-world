@@ -908,15 +908,37 @@ impl SimResources {
         tick.saturating_add(self.rules.clock_offset_ticks) % self.ticks_per_day
     }
 
-    /// A system's (interval, offset) in ticks. Intervals and offsets are written for the 1,440-tick (one tick per
-    /// minute) day; an interval of 30 or more that a shorter day divides exactly is a clock interval (half-hour, hour,
-    /// day) and is rescaled with its offset (v5 M1b: 60 -> 50, 1,440 -> 1,200 at 1,200 ticks/day). Shorter
-    /// intervals are tick cadences and stay as written; at 1,440 ticks/day nothing changes.
+    /// Whether a system of `interval` and `offset` runs at `tick`. Intervals and offsets are written for the
+    /// 1,440-tick (one tick per minute) day and keep their runs per day on a shorter one (v5 M1b): an interval the
+    /// day divides exactly is rescaled (60 -> 50), any other above 1 becomes a rational cadence (3 -> 2.5 ticks).
+    /// Interval 1 stays every tick (its systems scale by `minutes_per_tick`); at 1,440 ticks/day nothing changes.
+    pub fn system_due(&self, tick: u64, interval: u64, offset: u64) -> bool {
+        let tpd = self.ticks_per_day;
+        if interval > 1
+            && tpd != 0
+            && tpd != MINUTES_PER_DAY
+            && (interval * tpd) % MINUTES_PER_DAY != 0
+        {
+            // A cadence the day does not divide (3 -> 2.5 ticks): rational, from the rescaled offset.
+            let start = offset * tpd / MINUTES_PER_DAY;
+            return tick >= start && cadence_due(tpd, tick - start, interval);
+        }
+        let (interval, offset) = self.schedule_ticks(interval, offset);
+        if offset == 0 {
+            tick.is_multiple_of(interval)
+        } else {
+            interval != 0 && tick % interval == offset % interval
+        }
+    }
+
+    /// The (interval, offset) of a whole-tick schedule on this day: an interval the day divides exactly is rescaled
+    /// with its offset (v5 M1b: 6 -> 5, 60 -> 50, 1,440 -> 1,200 at 1,200 ticks/day); at 1,440 ticks/day nothing
+    /// changes.
     pub fn schedule_ticks(&self, interval: u64, offset: u64) -> (u64, u64) {
         let tpd = self.ticks_per_day;
         if tpd == 0
             || tpd == MINUTES_PER_DAY
-            || interval < 30
+            || interval <= 1
             || (interval * tpd) % MINUTES_PER_DAY != 0
         {
             return (interval, offset);
@@ -1364,14 +1386,11 @@ impl SimEngine {
             p.prune_ns = p.prune_ns.saturating_add(elapsed_ns(start));
         }
         for (index, system) in self.systems.iter_mut().enumerate() {
-            let (interval, offset) = self
-                .resources
-                .schedule_ticks(system.tick_interval(), system.tick_offset(&self.resources));
-            let due = if offset == 0 {
-                self.current_tick.is_multiple_of(interval)
-            } else {
-                interval != 0 && self.current_tick % interval == offset % interval
-            };
+            let due = self.resources.system_due(
+                self.current_tick,
+                system.tick_interval(),
+                system.tick_offset(&self.resources),
+            );
             if due {
                 match profile.as_deref_mut() {
                     None => system.tick(&mut self.world, &mut self.resources),

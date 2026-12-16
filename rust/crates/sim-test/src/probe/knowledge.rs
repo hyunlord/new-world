@@ -26,7 +26,7 @@ use sim_core::colony::{Designation, ItemKind, RecipeKind, SkillKind, Skills};
 use sim_core::components::Child;
 use sim_engine::SimEngine;
 
-const DAY: u64 = 1_440;
+const DAY: u64 = sim_core::rules::COLONY_TICKS_PER_DAY; // v5 M1b: the colony day
 
 /// Per-run observer (see the module header).
 #[derive(Debug, Default)]

@@ -42,7 +42,14 @@ impl RuntimeSystem for StewardSystem {
         }
     }
     fn tick(&mut self, world: &mut World, res: &mut SimResources) {
-        pass(world, res, res.current_tick % PASS_TICKS, pass_slices());
+        // v5 M1b: a pass spans PASS_TICKS of the 1,440-tick day (300 ticks at 1,200 ticks/day).
+        let period = res.day_scaled_ticks(PASS_TICKS);
+        pass(
+            world,
+            res,
+            res.current_tick % period,
+            pass_slices().min(period),
+        );
     }
 }
 

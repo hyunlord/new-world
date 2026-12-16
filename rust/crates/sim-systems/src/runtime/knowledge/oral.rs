@@ -342,7 +342,7 @@ mod tests {
             pos.x = hearth.0;
             pos.y = hearth.1;
         }
-        engine.resources.current_tick = 10 * 1440 + 750;
+        engine.resources.current_tick = 10 * sim_core::colony::knowledge::DAY_TICKS + 625;
         (engine.world, engine.resources, entities)
     }
 
@@ -492,7 +492,7 @@ mod tests {
     fn closest_decay_deadline_precedes_a_successful_competing_topic() {
         let (mut world, mut res, entities) = pair();
         certain_telling(&mut res);
-        res.current_tick = 28 * 1440 + 750;
+        res.current_tick = 28 * sim_core::colony::knowledge::DAY_TICKS + 625;
         let old = defs().id_of("stone_walling").unwrap();
         let recent = defs().id_of("food_drying").unwrap();
         store(
@@ -1148,9 +1148,12 @@ mod tests {
     fn the_telling_runs_at_the_oral_minute_of_the_clock() {
         let mut res = SimResources::new(4, 4, sim_core::MaterialRegistry::new());
         res.rules = sim_core::rules::WorldRules::colony(0);
+        res.ticks_per_day = res.rules.calendar.ticks_per_day;
         let offset = OralTransmissionSystem.tick_offset(&res);
-        // The colony clock starts at 08:00 (offset 480): 20:30 is raw tick 750 of the day.
-        assert_eq!((offset + res.rules.clock_offset_ticks) % 1440, 1230);
+        // The colony clock starts at 08:00: 20:30 is minute 750 of the day (offsets are in minutes, v5 M1b),
+        // raw tick 625 of the 1,200-tick day.
+        assert_eq!((offset + res.clock_offset_minutes()) % 1440, 1230);
         assert_eq!(offset, 750);
+        assert!(res.system_due(625, OralTransmissionSystem.tick_interval(), offset));
     }
 }

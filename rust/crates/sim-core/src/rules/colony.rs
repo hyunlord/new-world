@@ -270,6 +270,11 @@ impl super::WorldRules {
     /// years ([`COLONY_AGING`], [`COLONY_LIFE_STAGE`]) and births by a
     /// fertility rate ([`COLONY_BIRTH`]) instead of the settlement provision.
     pub fn colony(seed: u64) -> Self {
+        Self::colony_minutes(seed).on_day(super::calendar::COLONY_TICKS_PER_DAY)
+    }
+
+    /// The colony rules written on the 1,440-tick (one tick per minute) day, before [`Self::on_day`].
+    pub fn colony_minutes(seed: u64) -> Self {
         let base = Self::baseline(seed);
         let seasons = base.seasons.map(|rule| super::SeasonRule {
             days_per_season: COLONY_CALENDAR.days_per_season,

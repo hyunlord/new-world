@@ -183,7 +183,7 @@ impl RuntimeSystem for QuarrelSystem {
         let day = super::today(res);
         let tick = res.current_tick;
         let mut quarrelled: std::collections::BTreeSet<AgentId> = std::collections::BTreeSet::new();
-        let slice = (tick / SLICE_TICKS) % SLICES;
+        let slice = (tick / res.day_scaled_ticks(SLICE_TICKS)) % SLICES;
         for i in 0..folk.len() {
             let a = folk[i];
             if a.0 % SLICES != slice {

@@ -197,7 +197,7 @@ pub fn need_per_day(hunger: &Hunger, ticks_per_day: u64) -> f64 {
 
 /// Daily renewable production of one registered food source.
 pub fn source_supply_per_day(ticks_per_day: u64) -> f64 {
-    f64::from(FOOD_REGEN_AMOUNT) * ticks_per_day as f64 / REGEN_INTERVAL as f64
+    f64::from(FOOD_REGEN_AMOUNT) * day_minutes(ticks_per_day) / REGEN_INTERVAL as f64
 }
 
 /// Bush capacity at which a bush counts one whole source under

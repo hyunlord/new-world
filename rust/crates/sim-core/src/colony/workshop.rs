@@ -288,7 +288,7 @@ mod tests {
         assert_eq!(knap.output, (ItemKind::FlintBlade, 1));
         assert_eq!(
             (knap.work_ticks, knap.skill, knap.work, knap.quality_add),
-            (45, SkillKind::Knap, WorkType::Craft, 0)
+            (38, SkillKind::Knap, WorkType::Craft, 0) // v5 M1b: 45 ticks of the 1,440-tick day
         );
         assert!(knap.tool.is_none());
         // M5 (goal 3.2, 3.3): spears and hide work; only scraping needs a knife.
@@ -317,28 +317,28 @@ mod tests {
                     BlueprintKind::WoodBench,
                     vec![(ItemKind::FlintBlade, 1), (ItemKind::Log, 1)],
                     (ItemKind::Spear, 1),
-                    60,
+                    50,
                     false
                 ),
                 (
                     BlueprintKind::DryingRack,
                     vec![(ItemKind::Hide, 1)],
                     (ItemKind::CuredHide, 1),
-                    60,
+                    50,
                     true
                 ),
                 (
                     BlueprintKind::DryingRack,
                     vec![(ItemKind::CuredHide, 1)],
                     (ItemKind::HideWrap, 1),
-                    90,
+                    75,
                     false
                 ),
                 (
                     BlueprintKind::DryingRack,
                     vec![(ItemKind::WolfHide, 2)],
                     (ItemKind::FurCloak, 1),
-                    120,
+                    100,
                     false
                 ),
             ]
@@ -370,7 +370,7 @@ mod tests {
                     BlueprintKind::PotteryBench,
                     vec![(ItemKind::Clay, 2)],
                     (ItemKind::RawPot, 1),
-                    60,
+                    50,
                     SkillKind::Pottery,
                     0
                 ),
@@ -378,7 +378,7 @@ mod tests {
                     BlueprintKind::HearthFire,
                     vec![(ItemKind::RawPot, 1), (ItemKind::Firewood, 2)],
                     (ItemKind::ClayPot, 1),
-                    90,
+                    75,
                     SkillKind::Pottery,
                     0
                 ),
@@ -386,7 +386,7 @@ mod tests {
                     BlueprintKind::GrindingStone,
                     vec![(ItemKind::StoneAxe, 1), (ItemKind::Stone, 1)],
                     (ItemKind::GroundAxe, 1),
-                    120,
+                    100,
                     SkillKind::Woodwork,
                     0
                 ),
@@ -394,7 +394,7 @@ mod tests {
                     BlueprintKind::KnappingSpot,
                     vec![(ItemKind::Flint, 1)],
                     (ItemKind::FlintBlade, 1),
-                    60,
+                    50,
                     SkillKind::Knap,
                     15
                 ),

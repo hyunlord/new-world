@@ -434,7 +434,7 @@ fn tameable_rejects_bad_tools_products_knowledge_jobs_and_numeric_policy() {
             "positive mechanic value required",
         ),
         (
-            "milk_work_ticks: 45",
+            "milk_work_ticks: 38",
             "milk_work_ticks: 0",
             "positive mechanic value required",
         ),
