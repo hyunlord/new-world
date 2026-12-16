@@ -84,8 +84,9 @@ impl RuntimeSystem for SleepDecaySystem {
                     })
             }) {
                 let factor = f64::from(rule.sick_sleep_permille) / 1000.0;
-                sleep.fatigue = (sleep.fatigue + sleep.growth_rate * (factor - 1.0))
-                    .clamp(0.0, Sleep::SATURATION);
+                sleep.fatigue = (sleep.fatigue
+                    + sleep.growth_rate * (factor - 1.0) * resources.minutes_per_tick())
+                .clamp(0.0, Sleep::SATURATION);
             }
         }
         let bedroom = resources
@@ -94,9 +95,10 @@ impl RuntimeSystem for SleepDecaySystem {
             .and_then(|rule| rule.space)
             .map(|space| space.bedroom_sleep_permille)
             .filter(|_| !resources.colony.rooms.is_empty());
+        let minutes = resources.minutes_per_tick();
         let Some(permille) = bedroom else {
             for (_entity, sleep) in world.query::<&mut Sleep>().iter() {
-                sleep.tick();
+                sleep.tick_by(minutes);
             }
             return;
         };
@@ -120,10 +122,10 @@ impl RuntimeSystem for SleepDecaySystem {
                     )
                 });
             if in_bedroom {
-                sleep.fatigue =
-                    (sleep.fatigue + sleep.growth_rate * factor).clamp(0.0, Sleep::SATURATION);
+                sleep.fatigue = (sleep.fatigue + sleep.growth_rate * factor * minutes)
+                    .clamp(0.0, Sleep::SATURATION);
             } else {
-                sleep.tick();
+                sleep.tick_by(minutes);
             }
         }
     }

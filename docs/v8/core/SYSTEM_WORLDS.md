@@ -64,7 +64,7 @@ Validation status: **NOT_RUN** for the production switch; parent-owned focused v
 | DiscoverySystem | 163 | 240 | yes | yes |
 | TechAggregateSystem | 164 | 240 | yes | yes |
 | StorytellerSystem | 170 | 1440 | yes | yes |
-| AnimalSystem | 171 | 3 | yes | yes |
+| AnimalSystem | 171 | 1 | yes | yes |
 | MoodSystem | 172 | 60 | yes | yes |
 | QuarrelSystem | 173 | 6 | yes | yes |
 | NeighbourSystem | 174 | 1440 | yes | yes |

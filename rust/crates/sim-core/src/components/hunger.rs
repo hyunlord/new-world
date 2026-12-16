@@ -45,7 +45,13 @@ impl Hunger {
     /// growth rates are allowed in principle (a future "eating" effect
     /// could be modelled this way) but currently expected to be ≥ 0.
     pub fn tick(&mut self) {
-        self.value = (self.value + self.growth_rate).min(Self::SATURATION);
+        self.tick_by(1.0);
+    }
+
+    /// Advance one tick that lasts `minutes` game minutes: `growth_rate` is per minute (v5 M1b; one tick was one
+    /// minute). `tick_by(1.0)` is exactly [`Self::tick`].
+    pub fn tick_by(&mut self, minutes: f32) {
+        self.value = (self.value + self.growth_rate * minutes).min(Self::SATURATION);
         // Clamp lower bound too, in case growth_rate is negative.
         if self.value < 0.0 {
             self.value = 0.0;

@@ -69,17 +69,19 @@ impl RuntimeSystem for HungerDecaySystem {
             .firewood
             .map(|rule| rule.cold_hunger_permille)
         else {
+            let minutes = resources.minutes_per_tick() as f32;
             for (_entity, hunger) in world.query::<&mut Hunger>().iter() {
-                hunger.tick();
+                hunger.tick_by(minutes);
             }
             return;
         };
+        let minutes = resources.minutes_per_tick() as f32;
         for (_entity, (hunger, cold)) in world.query::<(&mut Hunger, Option<&Cold>)>().iter() {
             if cold.is_some() {
-                let growth = hunger.growth_rate * permille as f32 / 1000.0;
+                let growth = hunger.growth_rate * permille as f32 / 1000.0 * minutes;
                 hunger.value = (hunger.value + growth).clamp(0.0, Hunger::SATURATION);
             } else {
-                hunger.tick();
+                hunger.tick_by(minutes);
             }
         }
     }

@@ -80,7 +80,7 @@ pub fn refuge(
         return pos;
     }
     let person_interval = res.rules.agent.move_interval_ticks.max(1);
-    let wolf_interval = super::AnimalSystem.tick_interval();
+    let wolf_interval = super::ANIMAL_STEP_TICKS;
     let base = super::rule(res);
     let wolf_speed = res
         .colony

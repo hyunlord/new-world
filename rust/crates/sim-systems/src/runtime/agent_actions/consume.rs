@@ -99,7 +99,8 @@ pub(in crate::runtime) fn consume_sleep(
         if urgent_hunger || urgent_thirst {
             *state = AgentState::Idle;
         } else if let Some(sleep) = sleep {
-            sleep.fatigue = (sleep.fatigue - rule.recovery_per_tick).max(0.0);
+            sleep.fatigue =
+                (sleep.fatigue - rule.recovery_per_tick * resources.minutes_per_tick()).max(0.0);
         }
         return;
     }

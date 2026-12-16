@@ -54,6 +54,8 @@ pub use flee::{FleeSystem, FLEE_PRIORITY};
 
 /// Priority of [`AnimalSystem`].
 pub const ANIMAL_PRIORITY: u32 = 171;
+/// Ticks between animal steps on the 1,440-tick day (rescaled by `SimResources::cadence_due`).
+pub const ANIMAL_STEP_TICKS: u64 = 3;
 
 /// The wildlife rule in force (`None` outside the M5 colony).
 pub fn rule(res: &SimResources) -> Option<WildlifeRule> {
@@ -929,10 +931,14 @@ impl RuntimeSystem for AnimalSystem {
     }
 
     fn tick_interval(&self) -> u64 {
-        3
+        1
     }
 
     fn tick(&mut self, world: &mut World, res: &mut SimResources) {
+        // v5 M1b: animals step every ANIMAL_STEP_TICKS of the 1,440-tick day (2.5 ticks at 1,200 ticks/day).
+        if !res.cadence_due(res.current_tick, ANIMAL_STEP_TICKS) {
+            return;
+        }
         let Some(rule) = rule(res) else {
             return;
         };
@@ -991,7 +997,7 @@ mod tests {
         let s = AnimalSystem;
         assert_eq!(
             (s.name(), s.priority(), s.tick_interval()),
-            ("AnimalSystem", 171, 3)
+            ("AnimalSystem", 171, 1)
         );
     }
 }

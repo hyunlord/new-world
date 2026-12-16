@@ -66,9 +66,10 @@ impl RuntimeSystem for SocialDecaySystem {
         1
     }
 
-    fn tick(&mut self, world: &mut World, _resources: &mut SimResources) {
+    fn tick(&mut self, world: &mut World, resources: &mut SimResources) {
+        let minutes = resources.minutes_per_tick();
         for (_entity, social) in world.query::<&mut Social>().iter() {
-            social.tick();
+            social.tick_by(minutes);
         }
     }
 }

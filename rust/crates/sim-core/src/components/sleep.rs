@@ -47,7 +47,13 @@ impl Sleep {
     /// then clamp negative results to `0.0` so a "sleep" action modelled
     /// via negative growth_rate cannot underflow.
     pub fn tick(&mut self) {
-        self.fatigue = (self.fatigue + self.growth_rate).min(Self::SATURATION);
+        self.tick_by(1.0);
+    }
+
+    /// Advance one tick that lasts `minutes` game minutes: `growth_rate` is per minute (v5 M1b; one tick was one
+    /// minute). `tick_by(1.0)` is exactly [`Self::tick`].
+    pub fn tick_by(&mut self, minutes: f64) {
+        self.fatigue = (self.fatigue + self.growth_rate * minutes).min(Self::SATURATION);
         if self.fatigue < 0.0 {
             self.fatigue = 0.0;
         }

@@ -869,6 +869,19 @@ pub struct WorldGenReport {
 /// Minutes in a day: the unit of every minute-valued rule (time-of-day windows, bedtimes).
 pub const MINUTES_PER_DAY: u64 = 1_440;
 
+/// [`SimResources::cadence_due`] for a day of `ticks_per_day` ticks, for callers holding a borrow of the resources.
+pub fn cadence_due(ticks_per_day: u64, tick: u64, interval: u64) -> bool {
+    let interval = interval.max(1);
+    if ticks_per_day == 0 || ticks_per_day == MINUTES_PER_DAY {
+        return tick.is_multiple_of(interval);
+    }
+    if tick == 0 {
+        return true;
+    }
+    let period = interval * ticks_per_day; // in 1/1,440 ticks
+    (tick * MINUTES_PER_DAY) / period != ((tick - 1) * MINUTES_PER_DAY) / period
+}
+
 impl SimResources {
     /// Minutes since midnight (0..1440) at `tick`: the day tick `(tick + clock_offset_ticks) % ticks_per_day`
     /// rescaled to a 1,440-minute day, so minute-valued rules (routine windows, bedtimes) hold for any day length
@@ -912,6 +925,33 @@ impl SimResources {
             interval * tpd / MINUTES_PER_DAY,
             offset * tpd / MINUTES_PER_DAY,
         )
+    }
+
+    /// Whether an action written as "every `interval` ticks" of the 1,440-tick day is due at `tick` (v5 M1b): the
+    /// interval is rescaled to `interval * ticks_per_day / 1,440` ticks, a rational cadence (3 -> 2.5 at 1,200
+    /// ticks/day: due on 2 of every 5 ticks), so walking covers the same tiles per day. At 1,440 ticks/day this is
+    /// exactly `tick % interval == 0`.
+    pub fn cadence_due(&self, tick: u64, interval: u64) -> bool {
+        cadence_due(self.ticks_per_day, tick, interval)
+    }
+
+    /// `ticks` of the 1,440-tick day in this day's ticks (rounded down, at least 1 for a non-zero count): for
+    /// estimates built from per-step intervals (walk legs).
+    pub fn day_scaled_ticks(&self, ticks: u64) -> u64 {
+        let tpd = self.ticks_per_day;
+        if ticks == 0 || tpd == 0 || tpd == MINUTES_PER_DAY {
+            return ticks;
+        }
+        (ticks * tpd / MINUTES_PER_DAY).max(1)
+    }
+
+    /// Game minutes one tick lasts (1,440 / ticks_per_day; exactly 1.0 at 1,440 ticks/day or a stopped clock):
+    /// the factor per-minute need rates are applied with (v5 M1b).
+    pub fn minutes_per_tick(&self) -> f64 {
+        if self.ticks_per_day == 0 || self.ticks_per_day == MINUTES_PER_DAY {
+            return 1.0;
+        }
+        MINUTES_PER_DAY as f64 / self.ticks_per_day as f64
     }
 
     /// The clock offset in minutes (`clock_offset_ticks` rescaled to a 1,440-minute day): the term minute-valued

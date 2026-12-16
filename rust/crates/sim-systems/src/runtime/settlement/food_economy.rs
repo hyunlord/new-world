@@ -177,12 +177,22 @@ pub const ADULT_NEED_PER_DAY: f64 = 2.4;
 
 /// Founder food requirement scaled to the configured day length.
 pub fn adult_need_per_day(ticks_per_day: u64) -> f64 {
-    0.05 * ticks_per_day as f64 / f64::from(HUNGER_CONSUME_AMOUNT)
+    0.05 * day_minutes(ticks_per_day) / f64::from(HUNGER_CONSUME_AMOUNT)
+}
+
+/// Minutes in a configured day: need rates are per minute (v5 M1b), so a day of any tick length is 1,440 rate
+/// steps; 0 for a stopped clock.
+fn day_minutes(ticks_per_day: u64) -> f64 {
+    if ticks_per_day == 0 {
+        0.0
+    } else {
+        sim_engine::MINUTES_PER_DAY as f64
+    }
 }
 
 /// Food units required by an agent's actual hunger growth per configured day.
 pub fn need_per_day(hunger: &Hunger, ticks_per_day: u64) -> f64 {
-    f64::from(hunger.growth_rate) * ticks_per_day as f64 / f64::from(HUNGER_CONSUME_AMOUNT)
+    f64::from(hunger.growth_rate) * day_minutes(ticks_per_day) / f64::from(HUNGER_CONSUME_AMOUNT)
 }
 
 /// Daily renewable production of one registered food source.

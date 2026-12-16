@@ -2045,7 +2045,7 @@ pub fn admission_estimate(
         + chebyshev(stop, target)
         + kind.dest().map_or(0, |dest| chebyshev(target, dest));
     Some(
-        u64::from(tiles) * res.rules.agent.move_interval_ticks.max(1)
+        res.day_scaled_ticks(u64::from(tiles) * res.rules.agent.move_interval_ticks.max(1))
             + u64::from(rule.job_admission.work_estimate_ticks),
     )
 }
@@ -2121,7 +2121,9 @@ fn admits(
     }
     // Need values in tenths at the estimate's end (the components' growth is per tick). Fatigue keeps
     // MUX2's rule: work is withheld exactly when the sleep decision is due (`needy`), not earlier.
-    let tenths_at_end = |value: f64, growth: f64| (value + growth * estimate as f64) * 10.0;
+    let minutes = res.minutes_per_tick();
+    let tenths_at_end =
+        |value: f64, growth: f64| (value + growth * minutes * estimate as f64) * 10.0;
     // Only a need the person can meet first holds a long job back (else it would wait for ever).
     if estimate > u64::from(a.provision_over_ticks) {
         let carry = world

@@ -61,19 +61,20 @@ impl RuntimeSystem for ThirstDecaySystem {
 
     fn tick(&mut self, world: &mut World, resources: &mut SimResources) {
         // M5 (ADR 0027): a drought makes thirst grow faster.
+        let minutes = resources.minutes_per_tick();
         if let Some(drought) = crate::runtime::story::active_mechanic(
             resources,
             sim_core::colony::content::PressureMechanic::Drought,
         ) {
             let factor = f64::from(drought.rule.drought_thirst_permille) / 1000.0;
             for (_entity, thirst) in world.query::<&mut Thirst>().iter() {
-                thirst.value =
-                    (thirst.value + thirst.growth_rate * factor).clamp(0.0, Thirst::SATURATION);
+                thirst.value = (thirst.value + thirst.growth_rate * factor * minutes)
+                    .clamp(0.0, Thirst::SATURATION);
             }
             return;
         }
         for (_entity, thirst) in world.query::<&mut Thirst>().iter() {
-            thirst.tick();
+            thirst.tick_by(minutes);
         }
     }
 }

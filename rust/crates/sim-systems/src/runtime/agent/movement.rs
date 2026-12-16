@@ -291,7 +291,8 @@ impl RuntimeSystem for AgentMovementSystem {
             resources.nav.blocked.clear();
         }
         let base_interval = rules.move_interval_ticks.max(1);
-        if !colony && !resources.current_tick.is_multiple_of(base_interval) {
+        let ticks_per_day = resources.ticks_per_day;
+        if !colony && !resources.cadence_due(resources.current_tick, base_interval) {
             return;
         }
         let child_rule = resources.rules.society.life_stage;
@@ -427,7 +428,7 @@ impl RuntimeSystem for AgentMovementSystem {
                 let stage_code = colony_state.path_stage.get(tile_idx).copied().unwrap_or(0);
                 let tile_interval =
                     sim_core::colony::paths::installed().step_interval(stage_code, base_interval);
-                if !tick.is_multiple_of(tile_interval.max(1)) {
+                if !sim_engine::cadence_due(ticks_per_day, tick, tile_interval) {
                     if let Some(agent) = agent {
                         walking.insert(agent.id);
                     }
