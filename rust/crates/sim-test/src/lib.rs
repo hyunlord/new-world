@@ -22,6 +22,8 @@ pub mod nav_bench;
 pub mod perf;
 /// PERF2-0: stress scenes and the whole-game sim baseline (`worldsim_perf perf2-scene|perf2-sim`).
 pub mod perf2;
+/// M1a: per-phase canonical state hash recorder (`tools/v8/first_divergence.sh`).
+pub mod phase_hash;
 /// Headless measurements and trajectory fingerprints.
 pub mod probe;
 /// Shared production-scene fixtures.
@@ -40,7 +42,9 @@ pub fn baseline_engine(seed: u64) -> sim_engine::SimEngine {
 /// The M1 colony world's engine for world `seed` (`scenes::colony_scene`):
 /// the starting point of every test that runs the colony (ADR 0014).
 pub fn colony_engine(seed: u64) -> sim_engine::SimEngine {
-    scenes::colony_scene(seed)
+    let mut engine = scenes::colony_scene(seed);
+    phase_hash::install_from_env(&mut engine);
+    engine
 }
 /// Pass 18: `worldsim_perf`'s `subprofile` block (feature `subprofile` only).
 #[cfg(feature = "subprofile")]

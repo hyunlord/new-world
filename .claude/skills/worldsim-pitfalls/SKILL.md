@@ -249,3 +249,11 @@ calls the Steward planner on a single tick can see the occupancy wait (envelope
 reserved, no command); step a bounded time until it proposes. Source:
 `rust/crates/sim-systems/src/runtime/agent/beds.rs` (D-HOUSE1-1);
 `rust/crates/sim-test/tests/spine_stages/mod.rs`.
+
+`git archive <commit> | tar -x` into a reused source path with a reused `CARGO_TARGET_DIR` can run a binary built
+from another commit: tar gives every file its commit time, older than the existing build outputs, and cargo judges
+path crates fresh by mtime, so it compiles nothing (M1a p04: base binary sha unchanged after extracting the D1 commit
+over it; the test "passed" until `find <dir> -type f -exec touch {} +`). Most of the D1 "build-dependent result"
+evidence (p71, p76) was this. Use a fresh target per extracted tree or touch the tree first; git checkout (the gate)
+is safe. Compare builds with `tools/v8/first_divergence.sh` (per-phase state hash), not with one test verdict.
+Source: `tools/v8/first_divergence.sh`; `rust/crates/sim-test/src/phase_hash.rs`.

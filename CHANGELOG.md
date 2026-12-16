@@ -1,5 +1,22 @@
 # Changelog
 
+## v5 M1a — determinism tooling and fast smoke gate (2026-12-16)
+
+### Added
+
+- `sim_engine::PhaseObserver` and `SimEngine::{set_phase_observer, take_phase_observer}`: a read-only hook called after
+  every system that ran (measurement only, never saved).
+- `sim_systems::save::{encode_into, PartVisitor, visit_resource_parts}` and `save::world::{write_entities, write_layout,
+  dump_entities}`: canonical state encoding for hashing (entities by ascending id, components by registry index in save
+  encoding, archetype layout without `TypeId`, every resource part a save writes).
+- `sim_test::phase_hash` (StateHasher, Recorder, `WORLDSIM_PHASE_HASH_*` install in `colony_engine`) and the bin
+  `phase_hash`; `tools/v8/first_divergence.sh` (first tick + system + part + field between two builds) and
+  `tools/v8/smoke_fast.sh` (3 seeds × 60 days, incremental vs gate-profile builds, identical per-phase hashes; 31 s warm).
+
+### Changed
+
+- `sim-systems` depends on the workspace `ron` (divergence dumps only).
+
 ## SIMFIX1 — day-life fixes from SIMAUDIT1 (2026-11-22)
 
 ### Added

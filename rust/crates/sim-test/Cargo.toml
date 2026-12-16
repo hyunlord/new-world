@@ -32,5 +32,9 @@ name = "worldsim_perf"
 path = "src/bin/worldsim_perf.rs"
 
 [[bin]]
+name = "phase_hash"
+path = "src/bin/phase_hash.rs"
+
+[[bin]]
 name = "worldsim_systems"
 path = "src/bin/worldsim_systems.rs"

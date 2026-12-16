@@ -172,6 +172,55 @@ pub fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, String> {
     options().serialize(value).map_err(|e| e.to_string())
 }
 
+/// Encode `value` with the save options straight into `out` (M1a state hash).
+pub fn encode_into<T: Serialize + ?Sized>(
+    out: &mut dyn std::io::Write,
+    value: &T,
+) -> Result<(), String> {
+    options()
+        .serialize_into(out, value)
+        .map_err(|e| e.to_string())
+}
+
+/// M1a: receives every part of the saved state, by name, in a fixed order.
+pub trait PartVisitor {
+    /// One named part.
+    fn part<T: Serialize + ?Sized>(&mut self, name: &'static str, value: &T) -> Result<(), String>;
+}
+
+/// M1a: every resource-side part a save writes (the world and the system states
+/// are separate), without validating or mutating anything. Field names follow
+/// [`save`]'s body and tails.
+pub fn visit_resource_parts<V: PartVisitor>(
+    world: &hecs::World,
+    resources: &SimResources,
+    visitor: &mut V,
+) -> Result<(), String> {
+    visitor.part("resources", resources)?;
+    visitor.part("steward", &resources.steward)?;
+    visitor.part("content_state", &resources.content_state)?;
+    visitor.part("mind", &resources.mind)?;
+    visitor.part("food", &resources.food)?;
+    visitor.part("cultivation", &resources.cultivation)?;
+    visitor.part("processing", &resources.processing)?;
+    visitor.part("buildings", &resources.colony.buildings)?;
+    visitor.part("livestock", &resources.livestock)?;
+    visitor.part("neighbour_upper", &knowledge_upper::capture(resources)?)?;
+    visitor.part("ore", &resources.ore)?;
+    visitor.part("metal", &resources.metal)?;
+    visitor.part("growth", &growth::GrowthState::capture(resources))?;
+    visitor.part("workshop_last_used", &resources.colony.workshop_last_used)?;
+    visitor.part("reputation", &resources.colony.reputation)?;
+    visitor.part("housing", &resources.colony.buildings.housing)?;
+    visitor.part("wip", &resources.processing.wip)?;
+    visitor.part("sleep_spots", &resources.colony.sleep_spots)?;
+    visitor.part("made_by", &resources.colony.made_by)?;
+    visitor.part("practice_evidence", &resources.colony.practice_evidence)?;
+    visitor.part("anchors", &retention::capture(world))?;
+    visitor.part("policy", &resources.policy)?;
+    Ok(())
+}
+
 /// Decode a value written by [`encode`]; trailing bytes are an error.
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
     options().deserialize(bytes).map_err(|e| e.to_string())

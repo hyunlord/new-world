@@ -1137,6 +1137,24 @@ pub struct SimEngine {
 
     systems: Vec<Box<dyn RuntimeSystem + Send>>,
     current_tick: u64,
+    /// M1a measurement hook (never saved, never read by the simulation).
+    phase_observer: Option<Box<dyn PhaseObserver>>,
+}
+
+/// M1a determinism probe: called after every system that ran in a tick, with
+/// read-only access to the whole state. Measurement only: the simulation never
+/// reads the observer, so a run with one reaches the same state as a run without.
+pub trait PhaseObserver: Send {
+    /// `tick` is the tick being run, `index` the system's position in
+    /// execution order.
+    fn after_system(
+        &mut self,
+        tick: u64,
+        index: usize,
+        system: &dyn RuntimeSystem,
+        world: &World,
+        resources: &SimResources,
+    );
 }
 
 impl SimEngine {
@@ -1149,7 +1167,18 @@ impl SimEngine {
             resources: SimResources::new(width, height, registry),
             systems: Vec::new(),
             current_tick: 0,
+            phase_observer: None,
         }
+    }
+
+    /// M1a: install (or with `None` remove) the per-phase observer.
+    pub fn set_phase_observer(&mut self, observer: Option<Box<dyn PhaseObserver>>) {
+        self.phase_observer = observer;
+    }
+
+    /// M1a: take the per-phase observer back (to read its results).
+    pub fn take_phase_observer(&mut self) -> Option<Box<dyn PhaseObserver>> {
+        self.phase_observer.take()
     }
 
     /// Register a new system and re-sort by priority (lower first).
@@ -1244,6 +1273,15 @@ impl SimEngine {
                         system.tick(&mut self.world, &mut self.resources);
                         p.record_system(index, elapsed_ns(start));
                     }
+                }
+                if let Some(observer) = self.phase_observer.as_deref_mut() {
+                    observer.after_system(
+                        self.current_tick,
+                        index,
+                        &**system,
+                        &self.world,
+                        &self.resources,
+                    );
                 }
             } else if let Some(p) = profile.as_deref_mut() {
                 p.last_tick_ns[index] = 0;

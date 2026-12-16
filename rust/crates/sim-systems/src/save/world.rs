@@ -44,6 +44,10 @@ pub struct ComponentCodec {
     save: fn(&Archetype) -> Result<Vec<u8>, String>,
     load: fn(&[u8], &mut [EntityBuilder]) -> Result<(), String>,
     declare: fn(&mut ColumnBatchType),
+    /// M1a state hash: write one entity's value (save encoding) when it has one.
+    write_one: fn(&World, Entity, &mut dyn std::io::Write) -> Result<bool, String>,
+    /// M1a divergence dump: one entity's value as RON text when it has one.
+    ron_one: fn(&World, Entity) -> Option<String>,
 }
 
 fn codec<T: Component + Serialize + DeserializeOwned>(name: &'static str) -> ComponentCodec {
@@ -53,7 +57,97 @@ fn codec<T: Component + Serialize + DeserializeOwned>(name: &'static str) -> Com
         save: save_column::<T>,
         load: load_column::<T>,
         declare: declare_column::<T>,
+        write_one: write_one::<T>,
+        ron_one: ron_one::<T>,
     }
+}
+
+fn write_one<T: Component + Serialize>(
+    world: &World,
+    entity: Entity,
+    out: &mut dyn std::io::Write,
+) -> Result<bool, String> {
+    let Ok(value) = world.get::<&T>(entity) else {
+        return Ok(false);
+    };
+    super::encode_into(out, &*value)?;
+    Ok(true)
+}
+
+fn ron_one<T: Component + Serialize>(world: &World, entity: Entity) -> Option<String> {
+    let value = world.get::<&T>(entity).ok()?;
+    Some(ron::to_string(&*value).unwrap_or_else(|error| format!("<ron error {error}>")))
+}
+
+/// Live entities in ascending id order (the stable order of the state hash).
+fn sorted_entities(world: &World) -> Vec<Entity> {
+    let mut entities: Vec<Entity> = world.iter().map(|e| e.entity()).collect();
+    entities.sort_by_key(|e| e.id());
+    entities
+}
+
+/// M1a: write every live entity (bits, then each registered component it has,
+/// tagged by registry index) in ascending id order. Never touches the world.
+pub fn write_entities(world: &World, out: &mut dyn std::io::Write) -> Result<(), String> {
+    let codecs = registry();
+    for entity in sorted_entities(world) {
+        out.write_all(&entity.to_bits().get().to_le_bytes())
+            .map_err(|e| e.to_string())?;
+        for (index, codec) in codecs.iter().enumerate() {
+            let tag = u16::try_from(index).unwrap_or(u16::MAX).to_le_bytes();
+            out.write_all(&tag).map_err(|e| e.to_string())?;
+            let had = (codec.write_one)(world, entity, out)?;
+            out.write_all(&[u8::from(had)]).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// M1a: write the archetype layout that fixes query order: per archetype in
+/// creation order, its registered component indices and its entity ids in dense
+/// order. Component identity is the registry index, never a `TypeId`.
+pub fn write_layout(world: &World, out: &mut dyn std::io::Write) -> Result<(), String> {
+    let codecs = registry();
+    let ids: Vec<TypeId> = codecs.iter().map(|c| (c.type_id)()).collect();
+    for archetype in world.archetypes() {
+        let types: Vec<u16> = (0..codecs.len())
+            .filter(|&i| archetype.has_dynamic(ids[i]))
+            .map(|i| u16::try_from(i).unwrap_or(u16::MAX))
+            .collect();
+        super::encode_into(out, &(types, archetype.ids()))?;
+    }
+    Ok(())
+}
+
+/// M1a divergence dump: one line per (entity, component) in the state-hash
+/// order, `e<id>g<generation> <Component> <RON value>`, then the layout.
+pub fn dump_entities(world: &World) -> Vec<String> {
+    let codecs = registry();
+    let mut lines = Vec::new();
+    for entity in sorted_entities(world) {
+        for codec in &codecs {
+            if let Some(text) = (codec.ron_one)(world, entity) {
+                lines.push(format!(
+                    "e{}g{} {} {text}",
+                    entity.id(),
+                    generation(entity),
+                    codec.name
+                ));
+            }
+        }
+    }
+    let ids: Vec<TypeId> = codecs.iter().map(|c| (c.type_id)()).collect();
+    for (index, archetype) in world.archetypes().enumerate() {
+        let names: Vec<&str> = (0..codecs.len())
+            .filter(|&i| archetype.has_dynamic(ids[i]))
+            .map(|i| codecs[i].name)
+            .collect();
+        lines.push(format!(
+            "archetype{index} {names:?} ids {:?}",
+            archetype.ids()
+        ));
+    }
+    lines
 }
 
 fn save_column<T: Component + Serialize>(archetype: &Archetype) -> Result<Vec<u8>, String> {
