@@ -248,12 +248,8 @@ impl RuntimeSystem for AgentDecisionSystem {
         // (P). Without the rule or the component every person keeps the
         // global `night_rest` / `fatigue_threshold` above (the old path).
         let temperament_rule = resources.rules.agent.temperament;
-        let day_tick = (resources.ticks_per_day != 0).then(|| {
-            resources
-                .current_tick
-                .saturating_add(resources.rules.clock_offset_ticks)
-                % resources.ticks_per_day
-        });
+        let day_tick =
+            (resources.ticks_per_day != 0).then(|| resources.minute_of_day(resources.current_tick));
         let night_rule = resources.rules.agent.night_rest;
         let rest_for = move |temperament: Option<&Temperament>| -> (Option<NightRestRule>, f64) {
             match temperament_rule.zip(temperament) {

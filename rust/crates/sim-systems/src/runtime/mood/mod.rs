@@ -699,10 +699,7 @@ fn livestock_witness_is_terminal_even_when_its_index_matches_the_entry() {
 
 /// Whether the clock is in the night window (20:00–06:00).
 fn night(res: &SimResources) -> bool {
-    let minute = res
-        .current_tick
-        .saturating_add(res.rules.clock_offset_ticks)
-        % res.ticks_per_day.max(1);
+    let minute = res.minute_of_day(res.current_tick);
     !(360..1200).contains(&minute)
 }
 
@@ -758,7 +755,7 @@ impl RuntimeSystem for MoodSystem {
                 },
             );
         }
-        let minute = tick.saturating_add(res.rules.clock_offset_ticks) % res.ticks_per_day.max(1);
+        let minute = res.minute_of_day(tick);
         // The run in the 8 o'clock hour (one a day; the system runs at minute 7 of each hour, D18).
         let morning = minute / 60 == 8;
         let is_night = night(res);

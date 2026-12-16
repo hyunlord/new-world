@@ -42,12 +42,8 @@ pub(super) fn prepare_social_snapshot(
         if lonely && !hungry && !thirsty && !tired && !sites.contains(&tile) {
             natural.entry(tile).or_default().push(person.agent);
         }
-        let day = (resources.ticks_per_day != 0).then(|| {
-            resources
-                .current_tick
-                .saturating_add(resources.rules.clock_offset_ticks)
-                % resources.ticks_per_day
-        });
+        let day =
+            (resources.ticks_per_day != 0).then(|| resources.minute_of_day(resources.current_tick));
         let night = needs::person_night_rest(
             resources.rules.agent.night_rest,
             resources.rules.agent.temperament,

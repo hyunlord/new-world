@@ -866,7 +866,44 @@ pub struct WorldGenReport {
     pub region_fill_deadwood: u32,
 }
 
+/// Minutes in a day: the unit of every minute-valued rule (time-of-day windows, bedtimes).
+pub const MINUTES_PER_DAY: u64 = 1_440;
+
 impl SimResources {
+    /// Minutes since midnight (0..1440) at `tick`: the day tick `(tick + clock_offset_ticks) % ticks_per_day`
+    /// rescaled to a 1,440-minute day, so minute-valued rules (routine windows, bedtimes) hold for any day length
+    /// (v5 M1b: 1,200-tick day). 0 when the clock is stopped (`ticks_per_day == 0`).
+    pub fn minute_of_day(&self, tick: u64) -> u64 {
+        let tpd = self.ticks_per_day;
+        if tpd == 0 {
+            return 0;
+        }
+        (tick.saturating_add(self.rules.clock_offset_ticks) % tpd) * MINUTES_PER_DAY / tpd
+    }
+
+    /// The day tick (0..ticks_per_day) at which minute-of-day `minute` starts (floor): the tick-space anchor for
+    /// once-a-day triggers, which must compare day ticks, since a day shorter than 1,440 ticks skips minutes.
+    pub fn tick_of_minute(&self, minute: u64) -> u64 {
+        (minute % MINUTES_PER_DAY) * self.ticks_per_day / MINUTES_PER_DAY
+    }
+
+    /// The day tick `(tick + clock_offset_ticks) % ticks_per_day` (0 when the clock is stopped).
+    pub fn day_tick(&self, tick: u64) -> u64 {
+        if self.ticks_per_day == 0 {
+            return 0;
+        }
+        tick.saturating_add(self.rules.clock_offset_ticks) % self.ticks_per_day
+    }
+
+    /// Ticks covering `minutes` of the day (rounded down; at least 1 for a non-zero span): the inverse scale of
+    /// [`Self::minute_of_day`], for minute-valued spans that are added to tick counts.
+    pub fn minutes_to_ticks(&self, minutes: u64) -> u64 {
+        if minutes == 0 || self.ticks_per_day == 0 {
+            return minutes;
+        }
+        (minutes * self.ticks_per_day / MINUTES_PER_DAY).max(1)
+    }
+
     /// Direct constructor for [`SimResources`] (V7 Phase 7-β / P7β-13).
     ///
     /// `SimEngine::new` delegates to this so the per-pair social HashMaps

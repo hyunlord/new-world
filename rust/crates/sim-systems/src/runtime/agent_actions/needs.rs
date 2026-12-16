@@ -86,14 +86,7 @@ pub const fn minute_in_window(minute: u64, start: u32, end: u32) -> bool {
 /// Whether the simulation clock currently lies within a specified minute window.
 pub fn clock_in_window(resources: &SimResources, start: u32, end: u32) -> bool {
     resources.ticks_per_day != 0
-        && minute_in_window(
-            resources
-                .current_tick
-                .saturating_add(resources.rules.clock_offset_ticks)
-                % resources.ticks_per_day,
-            start,
-            end,
-        )
+        && minute_in_window(resources.minute_of_day(resources.current_tick), start, end)
 }
 
 /// Pass 16 (`game_v20`, HA → bedtime): the night-rest rule in force for one

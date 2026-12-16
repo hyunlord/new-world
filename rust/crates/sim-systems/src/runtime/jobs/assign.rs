@@ -2088,10 +2088,7 @@ fn ends_past_bedtime(world: &World, res: &SimResources, entity: Entity, estimate
     ) else {
         return false;
     };
-    let minute = res
-        .current_tick
-        .saturating_add(res.rules.clock_offset_ticks)
-        % res.ticks_per_day;
+    let minute = res.minute_of_day(res.current_tick);
     // Daytime only; at night the sleep need already withholds work.
     minute >= night_end && minute.saturating_add(estimate) > horizon
 }
@@ -2198,11 +2195,7 @@ fn sleep_due(world: &World, res: &SimResources, entity: Entity) -> bool {
     if !res.sleep_tiles.values().any(|amount| *amount > 0) {
         return false;
     }
-    let day_tick = (res.ticks_per_day != 0).then(|| {
-        res.current_tick
-            .saturating_add(res.rules.clock_offset_ticks)
-            % res.ticks_per_day
-    });
+    let day_tick = (res.ticks_per_day != 0).then(|| res.minute_of_day(res.current_tick));
     let temperament = world.get::<&sim_core::components::Temperament>(entity).ok();
     let rest = n::person_night_rest(
         res.rules.agent.night_rest,

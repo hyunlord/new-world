@@ -479,12 +479,8 @@ impl ColonyMindSystem {
                     .map(|target| *target),
             )
         });
-        let day_tick = (resources.ticks_per_day != 0).then(|| {
-            resources
-                .current_tick
-                .saturating_add(resources.rules.clock_offset_ticks)
-                % resources.ticks_per_day
-        });
+        let day_tick =
+            (resources.ticks_per_day != 0).then(|| resources.minute_of_day(resources.current_tick));
         let night_rest = needs::person_night_rest(
             resources.rules.agent.night_rest,
             resources.rules.agent.temperament,

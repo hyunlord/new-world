@@ -36,10 +36,7 @@ pub fn burn_season(resources: &SimResources) -> usize {
 /// otherwise (and always in Pass 5) it is [`burn_season`].
 pub fn night_season(resources: &SimResources, rule: &FirewoodRule) -> usize {
     if rule.night_season_from_evening && resources.ticks_per_day != 0 {
-        let minute = resources
-            .current_tick
-            .saturating_add(resources.rules.clock_offset_ticks)
-            % resources.ticks_per_day;
+        let minute = resources.minute_of_day(resources.current_tick);
         if minute < u64::from(rule.burn_end_minute % MINUTES_PER_DAY) {
             let evening = resources
                 .current_tick
@@ -100,8 +97,7 @@ pub fn year_at_tick(resources: &SimResources, tick: u64) -> u64 {
 /// booking of [`night_season`].
 pub fn night_tick_at(resources: &SimResources, rule: &FirewoodRule, tick: u64) -> u64 {
     if rule.night_season_from_evening && resources.ticks_per_day != 0 {
-        let minute =
-            tick.saturating_add(resources.rules.clock_offset_ticks) % resources.ticks_per_day;
+        let minute = resources.minute_of_day(tick);
         if minute < u64::from(rule.burn_end_minute % MINUTES_PER_DAY) {
             return tick.saturating_sub(resources.ticks_per_day);
         }
@@ -209,7 +205,7 @@ pub fn night_rate(resources: &SimResources, rule: &FirewoodRule, tick: u64) -> u
     if resources.ticks_per_day == 0 {
         return 0;
     }
-    let minute = tick.saturating_add(resources.rules.clock_offset_ticks) % resources.ticks_per_day;
+    let minute = resources.minute_of_day(tick);
     if !crate::runtime::agent_actions::needs::minute_in_window(
         minute,
         rule.burn_start_minute,

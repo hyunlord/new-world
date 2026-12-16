@@ -123,8 +123,7 @@ fn tenths(value: Option<f64>, agent: AgentId, name: &str) -> Result<i64, FactErr
     Ok(value as i64)
 }
 fn fatigue_threshold(p: &PersonSnapshot, r: &SimResources) -> f64 {
-    let day_tick = (r.ticks_per_day != 0)
-        .then(|| r.current_tick.saturating_add(r.rules.clock_offset_ticks) % r.ticks_per_day);
+    let day_tick = (r.ticks_per_day != 0).then(|| r.minute_of_day(r.current_tick));
     needs::person_night_rest(
         r.rules.agent.night_rest,
         r.rules.agent.temperament,
@@ -634,8 +633,7 @@ pub const BUILTIN_PROVIDERS: &[FactProvider] = &[
         p.social.ok_or_else(|| missing(p.agent, n))? > needs::SOCIAL_THRESHOLD
     ))),
     fact!("night_window", Bool, |p, _c, r, _n| {
-        let day = (r.ticks_per_day != 0)
-            .then(|| r.current_tick.saturating_add(r.rules.clock_offset_ticks) % r.ticks_per_day);
+        let day = (r.ticks_per_day != 0).then(|| r.minute_of_day(r.current_tick));
         Ok(i64::from(
             needs::person_night_rest(
                 r.rules.agent.night_rest,
@@ -1804,12 +1802,8 @@ pub fn prepare_social_snapshot(
         if lonely && !hungry && !thirsty && !tired && !sites.contains(&tile) {
             push(0);
         }
-        let day = (resources.ticks_per_day != 0).then(|| {
-            resources
-                .current_tick
-                .saturating_add(resources.rules.clock_offset_ticks)
-                % resources.ticks_per_day
-        });
+        let day =
+            (resources.ticks_per_day != 0).then(|| resources.minute_of_day(resources.current_tick));
         let night = needs::person_night_rest(
             resources.rules.agent.night_rest,
             resources.rules.agent.temperament,

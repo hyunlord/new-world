@@ -154,9 +154,7 @@ impl RoutineTick {
             tick,
             seed: resources.world_seed,
             replicate: resources.noise_replicate_for(tick),
-            minute: (resources.ticks_per_day != 0).then(|| {
-                tick.saturating_add(resources.rules.clock_offset_ticks) % resources.ticks_per_day
-            }),
+            minute: (resources.ticks_per_day != 0).then(|| resources.minute_of_day(tick)),
             active: active_rows.into_iter().collect(),
             entities: None,
             rests,

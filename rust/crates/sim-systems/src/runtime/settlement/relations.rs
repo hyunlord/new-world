@@ -199,10 +199,8 @@ impl RuntimeSystem for RelationsSystem {
         let tick = resources.current_tick;
         sync_pairs(resources, &rule);
         progress(world, resources, &rule, tick);
-        let minute = (resources.ticks_per_day != 0).then(|| {
-            tick.saturating_add(resources.rules.clock_offset_ticks) % resources.ticks_per_day
-        });
-        if minute == Some(u64::from(rule.decision_minute)) {
+        let at = (resources.ticks_per_day != 0).then(|| resources.day_tick(tick));
+        if at == Some(resources.tick_of_minute(u64::from(rule.decision_minute))) {
             decide(world, resources, &rule, tick);
         }
     }
