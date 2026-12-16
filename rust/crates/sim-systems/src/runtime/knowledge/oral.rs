@@ -115,7 +115,7 @@ impl RuntimeSystem for OralTransmissionSystem {
     fn tick_offset(&self, resources: &SimResources) -> u64 {
         let day = 1_440;
         let minute = rule(resources).map_or(1230, |r| u64::from(r.oral_minute)) % day;
-        (minute + day - resources.rules.clock_offset_ticks % day) % day
+        (minute + day - resources.clock_offset_minutes() % day) % day
     }
 
     fn tick(&mut self, world: &mut World, resources: &mut SimResources) {

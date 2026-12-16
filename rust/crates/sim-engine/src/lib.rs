@@ -895,6 +895,35 @@ impl SimResources {
         tick.saturating_add(self.rules.clock_offset_ticks) % self.ticks_per_day
     }
 
+    /// A system's (interval, offset) in ticks. Intervals and offsets are written for the 1,440-tick (one tick per
+    /// minute) day; an interval of 30 or more that a shorter day divides exactly is a clock interval (half-hour, hour,
+    /// day) and is rescaled with its offset (v5 M1b: 60 -> 50, 1,440 -> 1,200 at 1,200 ticks/day). Shorter
+    /// intervals are tick cadences and stay as written; at 1,440 ticks/day nothing changes.
+    pub fn schedule_ticks(&self, interval: u64, offset: u64) -> (u64, u64) {
+        let tpd = self.ticks_per_day;
+        if tpd == 0
+            || tpd == MINUTES_PER_DAY
+            || interval < 30
+            || (interval * tpd) % MINUTES_PER_DAY != 0
+        {
+            return (interval, offset);
+        }
+        (
+            interval * tpd / MINUTES_PER_DAY,
+            offset * tpd / MINUTES_PER_DAY,
+        )
+    }
+
+    /// The clock offset in minutes (`clock_offset_ticks` rescaled to a 1,440-minute day): the term minute-valued
+    /// schedule offsets subtract (identity at 1,440 ticks/day).
+    pub fn clock_offset_minutes(&self) -> u64 {
+        let tpd = self.ticks_per_day;
+        if tpd == 0 || tpd == MINUTES_PER_DAY {
+            return self.rules.clock_offset_ticks;
+        }
+        (self.rules.clock_offset_ticks % tpd) * MINUTES_PER_DAY / tpd
+    }
+
     /// Ticks covering `minutes` of the day (rounded down; at least 1 for a non-zero span): the inverse scale of
     /// [`Self::minute_of_day`], for minute-valued spans that are added to tick counts.
     pub fn minutes_to_ticks(&self, minutes: u64) -> u64 {
@@ -1295,8 +1324,9 @@ impl SimEngine {
             p.prune_ns = p.prune_ns.saturating_add(elapsed_ns(start));
         }
         for (index, system) in self.systems.iter_mut().enumerate() {
-            let interval = system.tick_interval();
-            let offset = system.tick_offset(&self.resources);
+            let (interval, offset) = self
+                .resources
+                .schedule_ticks(system.tick_interval(), system.tick_offset(&self.resources));
             let due = if offset == 0 {
                 self.current_tick.is_multiple_of(interval)
             } else {

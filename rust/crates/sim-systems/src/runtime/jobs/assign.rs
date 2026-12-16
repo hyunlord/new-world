@@ -2090,7 +2090,8 @@ fn ends_past_bedtime(world: &World, res: &SimResources, entity: Entity, estimate
     };
     let minute = res.minute_of_day(res.current_tick);
     // Daytime only; at night the sleep need already withholds work.
-    minute >= night_end && minute.saturating_add(estimate) > horizon
+    let estimate_minutes = estimate.saturating_mul(sim_engine::MINUTES_PER_DAY) / res.ticks_per_day;
+    minute >= night_end && minute.saturating_add(estimate_minutes) > horizon
 }
 
 /// SIMFIX1 (F4) and WORK1 (provisioning): whether a new job fits the person's day. Its

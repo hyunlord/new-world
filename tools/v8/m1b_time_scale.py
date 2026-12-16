@@ -2,7 +2,8 @@
 """M1b time contract: rescale tick-valued fields in the colony RON data from a 1,440-tick day to a 1,200-tick day.
 
 One tick was one minute; after M1b a day is 1,200 ticks (10 Hz, 120 s at 1x), so every duration or time-of-day value
-measured in ticks or minutes scales by 1200/1440 = 5/6 (rounded half up, a non-zero value stays >= 1). Per-day and
+measured in ticks scales by 1200/1440 = 5/6 (rounded half up, a non-zero value stays >= 1). Minute-valued fields
+(*_minute, *_minutes: clock times, slacks) stay minutes (SimResources::minute_of_day reads them). Per-day and
 per-hour rates are not ticks and are left alone; per-tick rates live in Rust and are converted there.
 
 usage: m1b_time_scale.py table DATA_DIR      print field, file, line, old, new (no write)
@@ -13,7 +14,7 @@ import sys
 from pathlib import Path
 
 OLD_DAY, NEW_DAY = 1440, 1200
-FIELD = re.compile(r'\b([a-z_]*(?:_ticks|_minutes?))(\s*:\s*)(\d+)\b')
+FIELD = re.compile(r'\b([a-z_]*_ticks)(\s*:\s*)(\d+)\b')
 MARK = '// m1b_time_scale: 1200-tick day\n'
 
 

@@ -54,7 +54,7 @@ impl RuntimeSystem for FoodDailySystem {
         self.interval
     }
     fn tick_offset(&self, res: &SimResources) -> u64 {
-        (self.interval - res.rules.clock_offset_ticks % self.interval) % self.interval
+        (self.interval - res.clock_offset_minutes() % self.interval) % self.interval
     }
     fn tick(&mut self, world: &mut World, res: &mut SimResources) {
         if res.rules.colony.is_none() {

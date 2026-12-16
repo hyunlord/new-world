@@ -113,7 +113,7 @@ impl RuntimeSystem for FertilitySystem {
 
     fn tick_offset(&self, resources: &SimResources) -> u64 {
         let day = FERTILITY_INTERVAL;
-        (FERTILITY_MINUTE + day - resources.rules.clock_offset_ticks % day) % day
+        (FERTILITY_MINUTE + day - resources.clock_offset_minutes() % day) % day
     }
 
     fn tick(&mut self, world: &mut World, resources: &mut SimResources) {
