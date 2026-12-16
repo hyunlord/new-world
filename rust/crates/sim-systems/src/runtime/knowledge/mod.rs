@@ -58,7 +58,7 @@ pub struct Person {
 /// Every living person, in `AgentId` order.
 pub fn people(world: &World, res: &SimResources) -> Vec<Person> {
     let tick = res.current_tick;
-    let year = res.rules.calendar.years_to_ticks(1).max(1);
+    let year = res.rules.life_year_ticks().max(1);
     let mut out: Vec<Person> = world
         .query::<(
             &Agent,

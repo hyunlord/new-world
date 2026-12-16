@@ -643,6 +643,56 @@ pub(super) fn regions(cfg: &WorldGenConfig, r: &mut SimResources) {
     }
 }
 
+/// v5 M1b life clock: the camp's `elder_founders` founders (men first, then highest ids) start aged `elder_founder_min_years`..=
+/// `elder_founder_max_years` biological years (keyed by lineage, slot 5 of the founder stream). No-op without the
+/// life clock or aging.
+pub(super) fn elder_founders(cfg: &WorldGenConfig, engine: &mut SimEngine) {
+    let Some(life) = engine.resources.rules.life() else {
+        return;
+    };
+    if engine.resources.rules.society.aging.is_none() {
+        return;
+    }
+    let year = engine.resources.rules.life_year_ticks();
+    let replicate = engine.resources.noise_replicate_for(0);
+    // Men first (no mother is lost to the elder slot), then the highest ids.
+    let mut founders: Vec<(bool, u64, hecs::Entity, u64)> = engine
+        .world
+        .query::<(
+            &sim_core::components::Agent,
+            &sim_core::components::Life,
+            Option<&sim_core::components::Lineage>,
+            Option<&sim_core::components::Sex>,
+        )>()
+        .iter()
+        .map(|(entity, (agent, _, lineage, sex))| {
+            let female = sex.is_some_and(|s| s.female);
+            (
+                female,
+                agent.id,
+                entity,
+                lineage.map_or(agent.id, |l| l.key),
+            )
+        })
+        .collect();
+    founders.sort_unstable_by_key(|row| (row.0, std::cmp::Reverse(row.1)));
+    let span = u64::from(life.elder_founder_max_years - life.elder_founder_min_years) + 1;
+    for &(_, _, entity, key) in founders.iter().take(life.elder_founders as usize) {
+        let draw = sim_core::rng::keyed_u64(
+            cfg.seed,
+            sim_core::rng::STREAM_FOUNDER,
+            key,
+            0,
+            5,
+            replicate,
+        );
+        let years = u64::from(life.elder_founder_min_years) + sim_core::rng::below(draw, span);
+        if let Ok(mut l) = engine.world.get::<&mut sim_core::components::Life>(entity) {
+            l.born_tick = -((years * year) as i64);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -107,7 +107,7 @@ pub fn order(
     if knowledge(world, l).practises(node) {
         return CommandResult::rejected(RejectReason::Nothing);
     }
-    let year = res.rules.calendar.years_to_ticks(1).max(1);
+    let year = res.rules.life_year_ticks().max(1);
     let years = world.get::<&Life>(l).map_or(0, |life| {
         u64::try_from(life.age_ticks(res.current_tick)).unwrap_or(0) / year
     });
@@ -348,6 +348,25 @@ fn session_done(
     let tick = res.current_tick;
     let tk = knowledge(world, t);
     let gain = (u32::from(rule.session_gain) * fidelity(rule, &tk, o.knowledge) + 500) / 1000;
+    // v5 M1b: an elder teaches at `elder_teaching_permille`, an apprentice learns at `adolescent_learning_permille`.
+    let gain = match res.rules.life() {
+        Some(life) => {
+            let years = |e| crate::runtime::agent::aging::life_years(world, res, e);
+            let teach = if years(t).is_some_and(|y| y >= u64::from(life.elder_from_years)) {
+                life.elder_teaching_permille
+            } else {
+                1000
+            };
+            let learn = if crate::runtime::agent::aging::apprentice(world, res, l) {
+                life.adolescent_learning_permille
+            } else {
+                1000
+            };
+            ((u64::from(gain) * u64::from(teach) * u64::from(learn) + 500_000) / 1_000_000)
+                .min(u64::from(u32::MAX)) as u32
+        }
+        None => gain,
+    };
     let mut lk = knowledge(world, l);
     let before = lk.proficiency(o.knowledge);
     let progress = before

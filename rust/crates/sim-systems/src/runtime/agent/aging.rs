@@ -12,13 +12,13 @@
 //! only here; the agent's movement `MovementRng` component is never advanced.
 use hecs::World;
 use sim_core::causal::event::DeathReason;
-use sim_core::components::{Agent, Elder, Life, Position};
+use sim_core::components::{Agent, Elder, Life, Lineage, Position};
 use sim_core::rules::AgingRule;
 use sim_engine::{RuntimeSystem, SimResources};
 
 use super::MovementRng;
 use crate::runtime::survival::despawn_agent;
-use sim_core::rng::{below, keyed_u64, STREAM_LIFESPAN};
+use sim_core::rng::{below, keyed_u64, STREAM_LIFESPAN, STREAM_MORTALITY};
 
 /// Salt of the per-agent aging stream; distinct from every other stream salt.
 pub const AGING_RNG_SALT: u64 = 0x4C1F_E5A1_0000_0001;
@@ -33,6 +33,42 @@ pub const AGING_INTERVAL: u64 = 60;
 const FOUNDER_TOP_UP_TICKS: u64 = 2880;
 
 /// The aging stream of `agent_id` in a world generated from `world_seed`.
+/// v5 M1b: `entity`'s age in biological years under the life clock; `None` without it or without a `Life`.
+pub fn life_years(world: &World, res: &SimResources, entity: hecs::Entity) -> Option<u64> {
+    res.rules.life()?;
+    let age = world.get::<&Life>(entity).ok()?.age_ticks(res.current_tick);
+    Some(age.max(0) as u64 / res.rules.life_year_ticks().max(1))
+}
+
+/// v5 M1b: an adolescent apprentice (`child_until_years`..`adult_from_years`): still a `Child` (no pairing,
+/// combat, hunting or appointments) but takes work at the apprentice speed.
+pub fn apprentice(world: &World, res: &SimResources, entity: hecs::Entity) -> bool {
+    let Some(life) = res.rules.life() else {
+        return false;
+    };
+    life_years(world, res, entity).is_some_and(|y| {
+        y >= u64::from(life.child_until_years) && y < u64::from(life.adult_from_years)
+    })
+}
+
+/// v5 M1b: the life-stage factor on work ticks (‰, 1,000 = unchanged): an apprentice works at
+/// `adolescent_work_permille` and an elder at `elder_work_permille` of an adult's speed, so their ticks are
+/// divided by that speed.
+pub fn stage_work_ticks_permille(world: &World, res: &SimResources, entity: hecs::Entity) -> u32 {
+    let (Some(life), Some(years)) = (res.rules.life(), life_years(world, res, entity)) else {
+        return 1000;
+    };
+    let speed = if years >= u64::from(life.elder_from_years) {
+        life.elder_work_permille
+    } else if years >= u64::from(life.child_until_years) && years < u64::from(life.adult_from_years)
+    {
+        life.adolescent_work_permille
+    } else {
+        1000
+    };
+    (1_000_000 / speed.max(1)).max(1)
+}
+
 pub fn aging_stream(world_seed: u64, agent_id: u64) -> MovementRng {
     MovementRng::new(
         world_seed
@@ -158,23 +194,38 @@ impl RuntimeSystem for AgingSystem {
             return;
         };
         let tick = resources.current_tick;
+        // v5 M1b life clock: natural deaths by the mortality table, one draw per resident on the first pass of each
+        // display day; the drawn lifespans are not used.
+        let life_clock = resources.rules.life();
+        let year = resources.rules.life_year_ticks().max(1);
+        let tpd = resources.ticks_per_day;
+        let first_pass =
+            tpd != 0 && resources.day_tick(tick) < resources.day_scaled_ticks(AGING_INTERVAL);
+        let day = tick.saturating_add(resources.rules.clock_offset_ticks) / tpd.max(1);
+        let replicate = resources.noise_replicate_for(tick);
+        let seed = resources.world_seed;
         let mut residents: Vec<_> = world
-            .query::<(&Agent, &Life, &Position, Option<&Elder>)>()
+            .query::<(&Agent, &Life, &Position, Option<&Elder>, Option<&Lineage>)>()
             .iter()
-            .map(|(entity, (agent, life, pos, elder))| {
-                (
-                    agent.id,
-                    entity,
-                    life.age_ticks(tick),
-                    life.lifespan_ticks,
-                    (pos.x, pos.y),
-                    elder.is_some(),
-                )
+            .map(|(entity, (agent, life, pos, elder, lineage))| {
+                let age = life.age_ticks(tick);
+                let dies = match life_clock {
+                    Some(life_rule) => {
+                        first_pass && {
+                            let ppm = life_rule.daily_mortality_ppm(age.max(0) as u64 / year);
+                            let key = lineage.map_or(agent.id, |l| l.key);
+                            let draw = keyed_u64(seed, STREAM_MORTALITY, key, day, 0, replicate);
+                            below(draw, 1_000_000) < u64::from(ppm)
+                        }
+                    }
+                    None => age >= life.lifespan_ticks as i64,
+                };
+                (agent.id, entity, age, dies, (pos.x, pos.y), elder.is_some())
             })
             .collect();
         residents.sort_by_key(|row| row.0);
-        for (id, entity, age, lifespan, position, elder) in residents {
-            if age >= lifespan as i64 {
+        for (id, entity, age, dies, position, elder) in residents {
+            if dies {
                 despawn_agent(
                     world,
                     resources,

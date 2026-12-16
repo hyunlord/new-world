@@ -405,12 +405,12 @@ mod tests {
             .map(|r| (r.inputs.clone(), r.work_ticks));
         assert_eq!(
             axe,
-            Some((vec![(ItemKind::FlintBlade, 1), (ItemKind::Log, 1)], 90))
+            Some((vec![(ItemKind::FlintBlade, 1), (ItemKind::Log, 1)], 75))
         );
         let split = RecipeKind::SplitFirewood
             .recipe()
             .map(|r| (r.output, r.work_ticks, r.work));
-        assert_eq!(split, Some(((ItemKind::Firewood, 4), 30, WorkType::Split)));
+        assert_eq!(split, Some(((ItemKind::Firewood, 4), 25, WorkType::Split)));
     }
 
     #[test]

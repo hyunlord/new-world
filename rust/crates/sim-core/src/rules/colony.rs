@@ -297,7 +297,7 @@ impl super::WorldRules {
             elder_evening_tether: rule.elder_evening_tether,
             ..COLONY_AGING
         });
-        Self {
+        let mut rules = Self {
             agent: super::AgentRules {
                 move_interval_ticks: 3,
                 ..base.agent
@@ -315,12 +315,49 @@ impl super::WorldRules {
             seasons,
             calendar: COLONY_CALENDAR,
             ..base
+        };
+        if let Some(life) = super::LifeRule::get() {
+            apply_life(&mut rules, life);
         }
+        rules
     }
 }
 
 /// The colony calendar (M1.5 goal 5.1): 6-day seasons, a 24-day year.
 pub const COLONY_CALENDAR: super::CalendarRule = super::CalendarRule::COLONY;
+
+/// v5 M1b: the life clock (`data/colony/life.ron`) on the colony rules, on the minute calendar: biological years
+/// are seasons; elder age, founder ages, the child stage (until adult; 4b adds the adolescent apprentice), the
+/// fertile ages, gestation and spacing come from the data file. Natural deaths follow its mortality table
+/// (AgingSystem), not the drawn lifespans.
+fn apply_life(rules: &mut super::WorldRules, life: &super::LifeRule) {
+    let year = COLONY_CALENDAR.ticks_per_season();
+    let bio = |y: u32| u64::from(y) * year;
+    if let Some(aging) = rules.society.aging.as_mut() {
+        aging.elder_age_ticks = bio(life.elder_from_years);
+        aging.founder_age_min_ticks = bio(life.founder_min_years);
+        aging.founder_age_max_ticks = bio(life.founder_max_years);
+    }
+    if let Some(stage) = rules.society.life_stage.as_mut() {
+        stage.child_ticks = bio(life.adult_from_years);
+        stage.infant_ticks = Some(bio(life.infant_until_years));
+    }
+    if let super::BirthRule::Fertility {
+        conception_per_day_permille,
+        fertile_from_years,
+        fertile_to_years,
+        gestation_days,
+        postpartum_days,
+        ..
+    } = &mut rules.society.birth
+    {
+        *conception_per_day_permille = life.conception_per_day_permille;
+        *fertile_from_years = life.fertile_from_years;
+        *fertile_to_years = life.fertile_to_years;
+        *gestation_days = life.gestation_days;
+        *postpartum_days = life.spacing_days;
+    }
+}
 
 const fn years(y: u64) -> u64 {
     COLONY_CALENDAR.years_to_ticks(y)

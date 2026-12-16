@@ -53,9 +53,11 @@ static func loc(locale: Node, key: String) -> String:
 static func day(tick: int, info: Dictionary) -> int:
 	return floori(float(tick + int(info.get("clock_offset_ticks", 0))) / float(maxi(1, int(info.get("ticks_per_day", 1))))) + 1
 
-## Whole years in `ticks` (M1.5: world info `ticks_per_year`; a missing or zero value counts as 1).
+## Whole years of age in `ticks` (v5 M1b: world info `ticks_per_life_year`, one season under the life clock;
+## else M1.5 `ticks_per_year`; a missing or zero value counts as 1).
 static func age_years(ticks: int, info: Dictionary) -> int:
-	return floori(float(ticks) / float(maxi(1, int(info.get("ticks_per_year", 1)))))
+	var per_year: int = int(info.get("ticks_per_life_year", info.get("ticks_per_year", 1)))
+	return floori(float(ticks) / float(maxi(1, per_year)))
 
 static func rows(packed: Dictionary) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []

@@ -1,0 +1,42 @@
+// v5 M1b life clock (owner decision 12-16, BRIEF_M1 M1b). Years are biological years: one season of the colony
+// calendar each (6 days). Mortality is per biological year in parts per million; the daily chance is
+// 1 - (1 - q)^(1/6), computed in integers by LifeRule::daily_mortality_ppm.
+(schema_version: 1, rule: (
+    infant_until_years: 3,
+    child_until_years: 9,
+    adult_from_years: 16,
+    elder_from_years: 60,
+    adolescent_work_permille: 600,
+    adolescent_learning_permille: 1600,
+    elder_work_permille: 650,
+    elder_teaching_permille: 1250,
+    mortality: [
+        (from_years: 0, per_year_ppm: 5000),
+        (from_years: 3, per_year_ppm: 1000),
+        (from_years: 50, per_year_ppm: 8000),
+        (from_years: 60, per_year_ppm: 60000),
+        (from_years: 70, per_year_ppm: 200000),
+        (from_years: 80, per_year_ppm: 600000),
+    ],
+    fertile_from_years: 16,
+    fertile_to_years: 42,
+    gestation_days: 12,
+    spacing_days: 18,
+    // Calibrated (D-V5M1-3, p21): 35 gave 0-6 births per seed by day 96; the brief's ~7-8 births per calendar year
+    // at 90 people is ~0.0035 births per person-day, ~5 per 96 days for these ~15-person camps; 50 gives 6/7/6/9 on
+    // housed seeds (the food and housing multipliers then bring it down when reserves or beds run short).
+    conception_per_day_permille: 50,
+    food_full_reserve_days: 12,
+    food_floor_permille: 100,
+    housing_free_permille: 800,
+    housing_floor_permille: 200,
+    // Founders 16-30 (was 16-40): on the life clock a founder ages 16 biological years in 96 days, so women over 26
+    // would leave the fertile window (42) before year 4 and the camp's births collapse (p20).
+    founder_min_years: 16,
+    founder_max_years: 30,
+    // One elder founder (men first, then highest id), so a settlement has an elder from day one and a natural elder
+    // death by year 4 (P(alive at day 96) ~0.1 % at 70-76 under the bands above). Two cost the camp a parent (p20).
+    elder_founders: 1,
+    elder_founder_min_years: 70,
+    elder_founder_max_years: 76,
+))

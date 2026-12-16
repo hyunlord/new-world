@@ -346,8 +346,9 @@ pub fn migrants(
                 };
                 knowledge.push((node.id, p as u16));
             }
+            // v5 M1b: a biological year (one colony season).
             let year = sim_core::rules::CalendarRule::COLONY_TICKS
-                .years_to_ticks(1)
+                .ticks_per_season()
                 .max(1);
             let age_years = aging.map_or(25, |rule| {
                 let life = crate::runtime::agent::aging::keyed_founder_life(seed, key, 0, &rule);

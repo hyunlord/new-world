@@ -100,11 +100,10 @@ impl Demography {
             .filter(|(_, (_, h))| h.is_none_or(|h| !h.is_dead()))
             .map(|(_, (a, _))| a.id)
             .collect();
-        let from = r
-            .rules
-            .calendar
-            .years_to_ticks(u64::from(fertile_from_years)) as i64;
-        let to = r.rules.calendar.years_to_ticks(u64::from(fertile_to_years)) as i64;
+        // v5 M1b: biological years under the life clock.
+        let year = r.rules.life_year_ticks();
+        let from = (u64::from(fertile_from_years) * year) as i64;
+        let to = (u64::from(fertile_to_years) * year) as i64;
         let mut fed_cache: BTreeMap<u32, bool> = BTreeMap::new();
         let BirthRule::Fertility {
             postpartum_days, ..

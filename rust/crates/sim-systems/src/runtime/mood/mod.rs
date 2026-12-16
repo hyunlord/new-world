@@ -731,7 +731,7 @@ impl RuntimeSystem for MoodSystem {
             return;
         };
         let tick = res.current_tick;
-        let year = res.rules.calendar.years_to_ticks(1).max(1);
+        let year = res.rules.life_year_ticks().max(1);
         // Adults and children of `child_years` or more get a mood.
         let mut fresh: Vec<(AgentId, Entity)> = world
             .query::<(&Agent, Option<&Child>, Option<&Life>)>()

@@ -143,10 +143,14 @@ pub fn any_active(res: &SimResources) -> bool {
 /// not for a fur-cloak wearer; outdoors = not in a roofed room), illness
 /// (`sick_work_permille`), and mood (ADR 0030, `mood::work_permille`). Factors multiply.
 pub fn work_permille(world: &World, res: &SimResources, entity: Entity, tile: (u32, u32)) -> u32 {
+    // v5 M1b: the life stage (apprentice, elder) applies with or without pressures.
+    let stage = u64::from(crate::runtime::agent::aging::stage_work_ticks_permille(
+        world, res, entity,
+    ));
     if rule(res).is_none() {
-        return 1000;
+        return stage.min(u64::from(u32::MAX)) as u32;
     }
-    let mut factor: u64 = 1000;
+    let mut factor: u64 = stage;
     if let Some(cold) = active_mechanic(res, PressureMechanic::Cold).filter(|_| {
         !crate::runtime::rooms::roofed(res, tile)
             && !world

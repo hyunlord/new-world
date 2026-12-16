@@ -18,6 +18,23 @@ use sim_core::components::{Agent, AgentId, BuildingKind, SettlementId};
 use sim_engine::{RuntimeSystem, SimResources};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Sleepers `tile` holds: a shelter `residents_per_shelter`, a hut `hut_beds` (M1), a bedroll one (M3).
+pub(crate) fn bed_capacity(resources: &SimResources, tile: &(u32, u32)) -> usize {
+    match resources.building_kinds.get(tile) {
+        Some(BuildingKind::Shelter) => resources
+            .rules
+            .society
+            .shelter_planning
+            .map_or(0, |rule| rule.residents_per_shelter)
+            as usize,
+        Some(BuildingKind::Hut) => {
+            resources.rules.colony.map_or(0, |colony| colony.hut_beds) as usize
+        }
+        _ if resources.colony.beds.contains_key(tile) => 1,
+        _ => 0,
+    }
+}
+
 /// Reassigns beds at 20:00 or when the set of owned shelters changes.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct BedAssignmentSystem {
@@ -51,18 +68,8 @@ impl RuntimeSystem for BedAssignmentSystem {
         if planning.is_none() && hut_beds.is_none() {
             return;
         }
-        let capacity_of = |resources: &SimResources, tile: &(u32, u32)| match resources
-            .building_kinds
-            .get(tile)
-        {
-            Some(BuildingKind::Shelter) => {
-                planning.map_or(0, |rule| rule.residents_per_shelter) as usize
-            }
-            Some(BuildingKind::Hut) => hut_beds.unwrap_or(0) as usize,
-            // M3: a bedroll sleeps one.
-            _ if resources.colony.beds.contains_key(tile) => 1,
-            _ => 0,
-        };
+        let capacity_of =
+            |resources: &SimResources, tile: &(u32, u32)| bed_capacity(resources, tile);
         let space = resources
             .rules
             .colony

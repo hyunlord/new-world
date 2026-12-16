@@ -37,7 +37,9 @@ fn stored_food_units(res: &SimResources) -> u64 {
 }
 
 /// The steward's food plan (its food-security horizon), when a food rule is on.
-fn food_plan(res: &SimResources) -> Option<&'static sim_core::colony::steward::FoodPlan> {
+pub(crate) fn food_plan(
+    res: &SimResources,
+) -> Option<&'static sim_core::colony::steward::FoodPlan> {
     let data = sim_core::colony::steward::rules().ok()?;
     data.rules
         .iter()

@@ -211,7 +211,8 @@ buildings are independent from their reserved automatic-growth zone definitions.
 | `ticks_per_day` | int | ticks per day |
 | `move_interval_ticks` | int | ticks between movement steps (the view tweens a step over this) |
 | `clock_offset_ticks` | int | display clock offset (colony: 480 = 08:00) |
-| `ticks_per_year` | int | M1.5: `CalendarRule::ticks_per_year`; ages in years are whole `age_ticks / ticks_per_year` |
+| `ticks_per_year` | int | M1.5: `CalendarRule::ticks_per_year` (calendar years) |
+| `ticks_per_life_year` | int | v5 M1b: `WorldRules::life_year_ticks` (one season under the colony life clock, else a calendar year); ages in years are whole `age_ticks / ticks_per_life_year` |
 
 ### `get_tallies`
 `collect_tallies(&SimResources) -> Tallies` → `tallies_to_dict` (`ffi/snapshot.rs`). Cumulative counters since tick 0,
@@ -300,7 +301,7 @@ between two reads of an unchanged world, **not** sorted by id and not stable acr
 | `carried_woods` | PackedInt32Array | `Inventory` wood units |
 | `life_stages` | PackedByteArray | 0 adult, 1 child, 2 elder |
 | `ages_days` | PackedInt32Array | whole days of age; -1 without `Life` |
-| `ages_years` | PackedInt32Array | M1.5: whole years (`age_ticks / ticks_per_year`); -1 without `Life` |
+| `ages_years` | PackedInt32Array | M1.5: whole years of age (v5 M1b: `age_ticks / ticks_per_life_year`); -1 without `Life` |
 | `infants` | PackedByteArray | M1.5: 1 for an infant (`Child::is_infant` under `infant_ticks`), else 0 |
 | `pregnant_days` | PackedInt32Array | M1.5: whole days left of a pregnancy (`Pregnant::days_left`); -1 when not pregnant |
 | `colds` | PackedByteArray | 1 with the `Cold` marker |

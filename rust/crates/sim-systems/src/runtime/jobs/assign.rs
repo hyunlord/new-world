@@ -1582,9 +1582,13 @@ impl RuntimeSystem for JobAssignSystem {
             )>()
             .without::<&Job>()
             .without::<&sim_core::colony::Carry>()
-            .without::<&Child>()
             .without::<&PorterTrip>()
             .iter()
+            // v5 M1b: children stay home; an adolescent apprentice (still a `Child`) works.
+            .filter(|(entity, _)| {
+                world.get::<&Child>(*entity).is_err()
+                    || crate::runtime::agent::aging::apprentice(world, resources, *entity)
+            })
             .filter(|(_, (agent, _, state, _, _, _, _, _))| {
                 matches!(
                     state,
@@ -1602,9 +1606,13 @@ impl RuntimeSystem for JobAssignSystem {
             .filter(|(entity, _)| !crate::runtime::mood::broken(world, resources, *entity))
             .map(
                 |(entity, (agent, pos, _, priorities, elder, tool, skills, knowledge))| {
-                    let p = priorities
+                    let mut p = priorities
                         .copied()
                         .unwrap_or(WorkPriorities::defaults(elder.is_some()));
+                    // v5 M1b: apprentices do not hunt (no combat).
+                    if crate::runtime::agent::aging::apprentice(world, resources, entity) {
+                        p.levels[WorkType::Hunt.code() as usize] = 0;
+                    }
                     let skills = skills.copied().unwrap_or_default();
                     let practice = if gating {
                         knowledge.map_or(KnowledgeMask::ZERO, |k| k.work_mask())

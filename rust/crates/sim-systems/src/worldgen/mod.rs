@@ -237,6 +237,7 @@ fn build_world_with_registrar(
     terrain::generate(cfg, &mut engine.resources.tile_grid);
     camp::shore_water(&mut engine.resources);
     camp::populate(cfg, &mut engine);
+    camp::elder_founders(cfg, &mut engine);
     // Pass 5: deadwood comes last, from its own stream, so the rest of a v11
     // world is identical to the v10 world of the same seed.
     if cfg.deadwood_spots > 0 {

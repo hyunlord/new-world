@@ -1957,7 +1957,7 @@ const PLAY0_HEADER: &str = "day,alive,accepted,declined,stored_units,usable_unit
 /// PLAY0a: one day's forecast row (the same forecast the player sees), for the seed-5 branch comparison.
 /// FRAME1 F1: village growth per day (houses vs people), a separate file so the play0 CSV stays byte-identical.
 const GROWTH_HEADER: &str =
-    "day,alive,children,houses,households,sites_building,sites_complete,house_demand,era_order,era_state,era_progress,workshops,templates";
+    "day,alive,children,houses,households,sites_building,sites_complete,house_demand,era_order,era_state,era_progress,workshops,templates,fert_mult,fert_women,pregnant,fed_settlements";
 fn growth_row(engine: &SimEngine, day: u64) -> String {
     use sim_core::colony::building_site::BuildingStatus;
     let b = &engine.resources.colony.buildings;
@@ -1968,8 +1968,11 @@ fn growth_row(engine: &SimEngine, day: u64) -> String {
         .iter()
         .count();
     let status = |s: BuildingStatus| b.sites.values().filter(|x| x.status == s).count();
+    // v5 M1b: fertility view (life multiplier, partnered fertile women, pregnant, fed settlements).
+    let (fert_mult, fert_women, pregnant, fed) =
+        sim_systems::runtime::agent::fertility::diagnostics(&engine.world, &engine.resources);
     format!(
-        "{day},{alive},{children},{},{},{},{},{},{},{},{},{},{}\n",
+        "{day},{alive},{children},{},{},{},{},{},{},{},{},{},{},{fert_mult},{fert_women},{pregnant},{fed}\n",
         b.housing.houses.len(),
         b.housing.households.len(),
         status(BuildingStatus::Building),

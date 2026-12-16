@@ -818,9 +818,11 @@ pub struct WorldInfoSnapshot {
     pub move_interval_ticks: u64,
     /// Display clock offset from elapsed ticks.
     pub clock_offset_ticks: u64,
-    /// M1.5: ticks per calendar year (`CalendarRule::ticks_per_year`); ages
-    /// in years are whole `age_ticks / ticks_per_year`.
+    /// M1.5: ticks per calendar year (`CalendarRule::ticks_per_year`); calendar years.
     pub ticks_per_year: u64,
+    /// v5 M1b: ticks per year of age (`WorldRules::life_year_ticks`: one season under the life clock); ages in
+    /// years are whole `age_ticks / ticks_per_life_year`.
+    pub ticks_per_life_year: u64,
 }
 
 /// Read immutable world metadata directly from the authoritative resources.
@@ -833,6 +835,7 @@ pub fn collect_world_info(resources: &SimResources) -> WorldInfoSnapshot {
         move_interval_ticks: resources.rules.agent.move_interval_ticks,
         clock_offset_ticks: resources.rules.clock_offset_ticks,
         ticks_per_year: resources.rules.calendar.ticks_per_year(),
+        ticks_per_life_year: resources.rules.life_year_ticks(),
     }
 }
 
@@ -845,6 +848,7 @@ pub(super) fn world_info_to_dict(snapshot: WorldInfoSnapshot) -> VarDictionary {
     dict.set("move_interval_ticks", snapshot.move_interval_ticks as i64);
     dict.set("clock_offset_ticks", snapshot.clock_offset_ticks as i64);
     dict.set("ticks_per_year", snapshot.ticks_per_year as i64);
+    dict.set("ticks_per_life_year", snapshot.ticks_per_life_year as i64);
     dict
 }
 

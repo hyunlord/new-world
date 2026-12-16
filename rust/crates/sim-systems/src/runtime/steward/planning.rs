@@ -991,14 +991,23 @@ fn house_geometry(
         let known = 1u8 << (slot * 2);
         let value = known << 1;
         if placement[i] & known == 0 {
-            let valid = crate::commands::check_space_after_tree_clear(
+            let checked = crate::commands::check_space_after_tree_clear(
                 res,
                 &people,
                 [wall, door, bed][slot],
                 tile,
                 res.colony.trees.contains_key(&tile),
-            )
-            .is_ok();
+            );
+            // Optional telemetry (WORLDSIM_MUX2_PROFILE=1): why a house piece does not fit; never read by decisions.
+            if let Err(error) = &checked {
+                if std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1") {
+                    eprintln!(
+                        "MUX2_HOUSE_PLACE {{\"tick\":{},\"slot\":{slot},\"x\":{},\"y\":{},\"why\":\"{error:?}\"}}",
+                        res.current_tick, tile.0, tile.1
+                    );
+                }
+            }
+            let valid = checked.is_ok();
             placement[i] |= known | if valid { value } else { 0 };
         }
         placement[i] & value != 0
@@ -1201,11 +1210,13 @@ fn house_geometry(
         }
         profile.visit();
         if x + width + 2 >= res.tile_grid.width || y + height + 2 >= res.tile_grid.height {
+            profile.reject(0);
             continue;
         }
         if (y..=y + height + 1).any(|yy| {
             (x..=x + width + 1).any(|xx| crate::runtime::cultivation::occupies(res, (xx, yy)))
         }) {
+            profile.reject(1);
             continue;
         }
         let centre = (x + width.div_ceil(2), y + height.div_ceil(2));
@@ -1238,14 +1249,28 @@ fn house_geometry(
                 .map(|xx| (xx, preferred_door.1))
                 .collect()
         };
-        if inside(hearth, x, y, width, height) {
-            openings = (x + 1..=x + width)
+        let all_sides = || -> Vec<Tile> {
+            (x + 1..=x + width)
                 .flat_map(|xx| [(xx, y), (xx, y + height + 1)])
                 .chain((y + 1..=y + height).flat_map(|yy| [(x, yy), (x + width + 1, yy)]))
-                .collect();
+                .collect()
+        };
+        if inside(hearth, x, y, width, height) {
+            openings = all_sides();
             openings.sort_by_key(|&tile| (distance(tile, hearth), tile.1, tile.0));
         } else {
-            openings.sort_by_key(|&tile| (distance(tile, preferred_door), tile.1, tile.0));
+            // v5 M1b (seed-5 stall): the hearth-facing side first, then the other sides, so an envelope whose
+            // hearth side is blocked outside still gets a legal door instead of being dropped.
+            let preferred: BTreeSet<Tile> = openings.iter().copied().collect();
+            openings = all_sides();
+            openings.sort_by_key(|&tile| {
+                (
+                    !preferred.contains(&tile),
+                    distance(tile, preferred_door),
+                    tile.1,
+                    tile.0,
+                )
+            });
         }
         let rotations = template_geometry
             .as_ref()
@@ -1265,11 +1290,21 @@ fn house_geometry(
             } else {
                 (tile.0, tile.1 + 1)
             };
-            permitted_tile(tile)
-                && crate::runtime::nav::passable(res, outside)
-                && permitted_tile(outside)
-                && placeable(1, tile)
+            let why = if !permitted_tile(tile) {
+                15
+            } else if !crate::runtime::nav::passable(res, outside) {
+                16
+            } else if !permitted_tile(outside) {
+                17
+            } else if !placeable(1, tile) {
+                18
+            } else {
+                return true;
+            };
+            profile.reject(why);
+            false
         }) else {
+            profile.reject(2);
             continue;
         };
         let rotation = rotations
@@ -1279,7 +1314,10 @@ fn house_geometry(
         let expanded = match template_geometry.as_ref() {
             Some(geometry) => match geometry.expanded(rotation) {
                 Some(plan) => Some(plan),
-                None => continue,
+                None => {
+                    profile.reject(3);
+                    continue;
+                }
             },
             None => None,
         };
@@ -1287,6 +1325,7 @@ fn house_geometry(
         let mut border = Vec::new();
         let mut free = Vec::new();
         let mut valid = true;
+        let mut why = 9;
         for yy in y..=y + height + 1 {
             for xx in x..=x + width + 1 {
                 let tile = (xx, yy);
@@ -1295,6 +1334,7 @@ fn house_geometry(
                     // Reuse constructed walls, but never substitute terrain for a house wall.
                     if facts & WALL == 0 {
                         valid = false;
+                        why = 4;
                         break;
                     }
                     continue;
@@ -1311,6 +1351,7 @@ fn house_geometry(
                             .is_some_and(|mark| *mark != sim_core::colony::Designation::Chop)
                     {
                         valid = false;
+                        why = 5;
                         break;
                     }
                     clearing.push(tile);
@@ -1318,13 +1359,16 @@ fn house_geometry(
                 if xx == x || xx == x + width + 1 || yy == y || yy == y + height + 1 {
                     let kind = if tile == door_tile { door } else { wall };
                     if !permitted_tile(tile) || !placeable(usize::from(tile == door_tile), tile) {
+                        profile.reject(if permitted_tile(tile) { 20 } else { 19 });
                         valid = false;
+                        why = 6;
                         break;
                     }
                     border.push(Command::PlaceBlueprint { kind, x: xx, y: yy });
                 } else {
                     if facts & (NODE | WALL) != 0 {
                         valid = false;
+                        why = 7;
                         break;
                     }
                     // Existing storage and finished structures remain untouched inside the shell.
@@ -1333,6 +1377,7 @@ fn house_geometry(
                     }
                     if facts & HOLDS_ITEMS == 0 || !permitted_tile(tile) {
                         valid = false;
+                        why = 8;
                         break;
                     }
                     // A store uses existing usable stock cells as service capacity;
@@ -1349,9 +1394,11 @@ fn house_geometry(
             }
         }
         if !valid || free.len() < (beds + service_cells) as usize {
+            profile.reject(why);
             continue;
         }
         if expanded.is_some_and(|plan| !template_housing::preview(res, &people, plan, (x, y))) {
+            profile.reject(10);
             continue;
         }
         let boundary: BTreeSet<_> = border
@@ -1374,6 +1421,7 @@ fn house_geometry(
             |tile| boundary.contains(&local(tile)),
         );
         if rooms.len() != 1 {
+            profile.reject(11);
             continue;
         }
         let enclosed_stock: Vec<_> = stock
@@ -1393,9 +1441,11 @@ fn house_geometry(
                     .count()
                     >= (beds + service_cells) as usize
         }) else {
+            profile.reject(12);
             continue;
         };
         if roofs_outdoor_fields(res, &boundary, &outdoor_fields, space.room_max_tiles) {
+            profile.reject(13);
             continue;
         }
         free.retain(|tile| room.tiles.contains(&(tile.0 - x, tile.1 - y)));

@@ -64,6 +64,77 @@ pub fn settlement_of(resources: &SimResources, agent: AgentId) -> Option<Settlem
 }
 
 /// Settlements whose members' mean hunger and thirst are within the limits.
+/// The life clock's fertility multiplier (permille): food (the steward's reserve days; full without a food plan)
+/// times housing (residents per bed: owned shelters and huts plus colony beds).
+pub fn life_multiplier_permille(
+    world: &World,
+    resources: &SimResources,
+    life: &sim_core::rules::LifeRule,
+) -> u32 {
+    let food = crate::runtime::steward::food_plan(resources).map_or(1_000, |plan| {
+        let days =
+            crate::runtime::steward::food::forecast::forecast(world, resources, plan).food_days;
+        life.food_permille(days)
+    });
+    // Owned shelters and huts plus colony bedrolls, each at its sleeper capacity (as bed assignment counts).
+    let beds: usize = resources
+        .building_owner
+        .keys()
+        .filter(|p| {
+            matches!(
+                resources.building_kinds.get(p),
+                Some(
+                    sim_core::components::BuildingKind::Shelter
+                        | sim_core::components::BuildingKind::Hut
+                )
+            )
+        })
+        .chain(resources.colony.beds.keys())
+        .map(|tile| super::beds::bed_capacity(resources, tile))
+        .sum();
+    let beds = beds.min(u32::MAX as usize) as u32;
+    let residents = world.query::<&Agent>().iter().count() as u32;
+    food * life.housing_permille(residents, beds) / 1_000
+}
+
+/// v5 M1b probe view: (life multiplier ‰, partnered women in the fertile window, pregnant women, settlements
+/// fed enough to conceive). Read-only; the conception rules above stay the authority.
+pub fn diagnostics(world: &World, resources: &SimResources) -> (u32, usize, usize, usize) {
+    let BirthRule::Fertility {
+        fertile_from_years,
+        fertile_to_years,
+        max_mean_hunger,
+        max_mean_thirst,
+        ..
+    } = resources.rules.society.birth
+    else {
+        return (0, 0, 0, 0);
+    };
+    let mult = resources.rules.life().map_or(1000, |life| {
+        life_multiplier_permille(world, resources, life)
+    });
+    let year = resources.rules.life_year_ticks() as i64;
+    let now = resources.current_tick;
+    let (from, to) = (
+        i64::from(fertile_from_years) * year,
+        i64::from(fertile_to_years) * year,
+    );
+    let mut partnered = 0;
+    let mut pregnant = 0;
+    for (_, (sex, kin, life, preg)) in world
+        .query::<(&Sex, &Kin, &Life, Option<&Pregnant>)>()
+        .iter()
+    {
+        let age = life.age_ticks(now);
+        if sex.female && kin.partner.is_some() && age >= from && age < to {
+            partnered += 1;
+            pregnant += usize::from(preg.is_some());
+        }
+    }
+    let fed = fed_settlements(world, resources, max_mean_hunger, max_mean_thirst).len();
+    (mult, partnered, pregnant, fed)
+}
+
 fn fed_settlements(
     world: &World,
     resources: &SimResources,
@@ -173,8 +244,10 @@ impl RuntimeSystem for FertilitySystem {
             .filter(|(_, (_, h))| h.is_none_or(|h| !h.is_dead()))
             .map(|(_, (a, _))| a.id)
             .collect();
-        let from = calendar.years_to_ticks(u64::from(fertile_from_years)) as i64;
-        let to = calendar.years_to_ticks(u64::from(fertile_to_years)) as i64;
+        // v5 M1b: ages in biological years under the life clock.
+        let year = resources.rules.life_year_ticks();
+        let from = (u64::from(fertile_from_years) * year) as i64;
+        let to = (u64::from(fertile_to_years) * year) as i64;
         let gestation = calendar.days_to_ticks(u64::from(gestation_days));
         let replicate = resources.noise_replicate_for(now);
         // Days count on the display calendar: a birth at 12:01 of day d allows
@@ -210,6 +283,16 @@ impl RuntimeSystem for FertilitySystem {
                 women.insert(agent.id, (entity, lineage.key, partner));
             }
         }
+        // v5 M1b life clock: the daily chance (permille) times the food and housing multipliers (permille), drawn
+        // in parts per million.
+        let (chance, range) = match resources.rules.life() {
+            Some(life) => (
+                u64::from(conception_per_day_permille)
+                    * u64::from(life_multiplier_permille(world, resources, life)),
+                1_000_000,
+            ),
+            None => (u64::from(conception_per_day_permille), 1000),
+        };
         let mut conceived: Vec<(Entity, Pregnant)> = Vec::new();
         for (id, (entity, key, partner)) in women {
             if !settlement_of(resources, id).is_some_and(|sid| fed.contains(&sid)) {
@@ -222,9 +305,9 @@ impl RuntimeSystem for FertilitySystem {
                 day_index,
                 0,
                 replicate,
-                1000,
+                range,
             );
-            if draw < u64::from(conception_per_day_permille) {
+            if draw < chance {
                 conceived.push((
                     entity,
                     Pregnant {

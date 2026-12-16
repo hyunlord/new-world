@@ -111,7 +111,9 @@ pub const MAGIC: [u8; 8] = *b"WORLDSIM";
 /// 28 = individual discovery evidence, processed keys and knowledge generations.
 /// 29 = last-use tick and proficiency anchors for exponential retention.
 /// 30 = PLAY0a player policy tail (`SimResources::policy`: reserve days, migrants, domain levels).
-pub const FORMAT_VERSION: u32 = 30;
+/// 31 = v5 M1b life clock: colony days of 1,200 ticks and ages in biological years (one season each). Same
+///      layout as 30; a colony save older than 31 is refused ([`SaveError::LifeClock`]), a baseline save loads.
+pub const FORMAT_VERSION: u32 = 31;
 mod cultivation_catalog;
 mod cultivation_validation;
 mod legacy_cultivation_v15;
@@ -140,6 +142,12 @@ pub enum SaveError {
     /// A system's state could not be saved or loaded, or the registered
     /// systems differ from the saved list.
     Systems(String),
+    /// v5 M1b: a colony save from before the life clock (format 31): its ticks and birth ticks count 1,440-tick
+    /// days and calendar-year ages, which this build does not convert.
+    LifeClock {
+        /// The version in the file.
+        found: u32,
+    },
 }
 
 impl fmt::Display for SaveError {
@@ -156,6 +164,10 @@ impl fmt::Display for SaveError {
             Self::Decode(e) => write!(f, "save decode failed: {e}"),
             Self::World(e) => write!(f, "save world: {e}"),
             Self::Systems(e) => write!(f, "save systems: {e}"),
+            Self::LifeClock { found } => write!(
+                f,
+                "colony save format {found} predates the life clock (format {FORMAT_VERSION}: 1,200-tick days, ages in seasons) and cannot be converted; start a new colony"
+            ),
         }
     }
 }
@@ -961,6 +973,12 @@ pub fn load_with(
             .migrate_mining_skills_v22()
             .map_err(SaveError::World)?;
     }
+    // v5 M1b: refuse a pre-life-clock colony save before building anything from it.
+    if source_version < 31 && resources.rules.colony.is_some() {
+        return Err(SaveError::LifeClock {
+            found: source_version,
+        });
+    }
     let mut world = world::build(&body.world).map_err(SaveError::World)?;
     let anchor_boundary = body.current_tick.max(resources.current_tick);
     retention::restore(&world, anchor_boundary, retention_anchors).map_err(SaveError::Decode)?;
@@ -1207,6 +1225,7 @@ fn read_header(bytes: &[u8]) -> Result<&[u8], SaveError> {
         && found != 27
         && found != 28
         && found != 29
+        && found != 30
     {
         return Err(SaveError::Version {
             found,
@@ -1289,6 +1308,35 @@ mod tests {
         );
         let unknown = BTreeMap::from([((7u64, u32::MAX), (9u64, 11u64))]);
         assert!(decode::<Quality>(&encode(&unknown).expect("encode")).is_err());
+    }
+
+    #[test]
+    fn pre_life_clock_colony_saves_are_refused_and_baseline_saves_load() {
+        // v5 M1b: format 31 marks the life clock; a colony save labelled 30 is refused with a clear message.
+        let generated = crate::worldgen::build_world_with(
+            &crate::worldgen::WorldGenConfig::colony(7),
+            sim_core::rules::WorldRules::colony(7),
+        );
+        let mut colony = SimEngine::new(1, 1, sim_core::MaterialRegistry::new());
+        colony.world = generated.world;
+        colony.resources = generated.resources;
+        let mut bytes = save(&mut colony).expect("colony save");
+        assert!(!matches!(
+            load_with(&bytes, |_| {}),
+            Err(SaveError::LifeClock { .. })
+        ));
+        bytes[8..12].copy_from_slice(&30u32.to_le_bytes());
+        let refused = load_with(&bytes, |_| {}).err().expect("refused");
+        assert_eq!(refused, SaveError::LifeClock { found: 30 });
+        assert!(refused.to_string().contains("start a new colony"));
+
+        let mut baseline = SimEngine::new(4, 4, sim_core::MaterialRegistry::new());
+        let mut old = save(&mut baseline).expect("baseline save");
+        old[8..12].copy_from_slice(&30u32.to_le_bytes());
+        assert!(
+            load_with(&old, |_| {}).is_ok(),
+            "a baseline format-30 save still loads"
+        );
     }
 
     #[test]

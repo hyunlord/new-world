@@ -11,7 +11,34 @@ struct Sample {
     phases: [u64; 5],
     candidates: usize,
     visited: usize,
+    rejects: [u32; REJECTS.len()],
 }
+
+/// Why a visited candidate envelope was dropped (profile only).
+pub(super) const REJECTS: [&str; 21] = [
+    "map_edge",
+    "field",
+    "door",
+    "rotation",
+    "terrain_bound",
+    "tree",
+    "border",
+    "inner_node_wall",
+    "inner_no_items",
+    "few_free",
+    "preview",
+    "rooms",
+    "room_pick",
+    "roofs_field",
+    "later",
+    // Per opening / border tile tried (not per envelope): the first failing condition.
+    "door_tile_not_permitted",
+    "door_outside_impassable",
+    "door_outside_not_permitted",
+    "door_unplaceable",
+    "border_not_permitted",
+    "border_unplaceable",
+];
 
 /// A call-local diagnostic; no simulation state or persistent timing cache.
 pub(super) struct HouseProfile(Option<Sample>);
@@ -31,6 +58,7 @@ impl HouseProfile {
             phases: [0; 5],
             candidates: 0,
             visited: 0,
+            rejects: [0; REJECTS.len()],
         }))
     }
 
@@ -45,6 +73,15 @@ impl HouseProfile {
     pub(super) fn candidates(&mut self, count: usize) {
         if let Some(sample) = self.0.as_mut() {
             sample.candidates = count;
+        }
+    }
+
+    /// Count one candidate dropped for `REJECTS[why]`.
+    pub(super) fn reject(&mut self, why: usize) {
+        if let Some(sample) = self.0.as_mut() {
+            if let Some(n) = sample.rejects.get_mut(why) {
+                *n += 1;
+            }
         }
     }
 
@@ -74,9 +111,16 @@ impl Drop for HouseProfile {
         let total =
             u64::try_from(sample.last.duration_since(sample.start).as_nanos()).unwrap_or(u64::MAX);
         eprintln!(
-            "MUX2_HOUSE_PROFILE {{\"tick\":{},\"reserve_only\":{},\"total_ns\":{},\"preflight_ns\":{},\"capacity_ns\":{},\"generation_ns\":{},\"ranking_ns\":{},\"search_ns\":{},\"candidates\":{},\"visited\":{}}}",
+            "MUX2_HOUSE_PROFILE {{\"tick\":{},\"reserve_only\":{},\"total_ns\":{},\"preflight_ns\":{},\"capacity_ns\":{},\"generation_ns\":{},\"ranking_ns\":{},\"search_ns\":{},\"candidates\":{},\"visited\":{},\"rejects\":{{{}}}}}",
             sample.tick, sample.reserve_only, total, sample.phases[0], sample.phases[1],
             sample.phases[2], sample.phases[3], sample.phases[4], sample.candidates, sample.visited,
+            REJECTS
+                .iter()
+                .zip(sample.rejects)
+                .filter(|(_, n)| *n > 0)
+                .map(|(name, n)| format!("\"{name}\":{n}"))
+                .collect::<Vec<_>>()
+                .join(","),
         );
     }
 }

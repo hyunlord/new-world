@@ -35,16 +35,34 @@ pub(super) fn maybe_grow_zones(world: &mut World, res: &mut SimResources) {
         let bootstrap = (rule.category == ZoneUse::Storage
             && res.steward.scope != StewardScope::Housing)
             || (rule.category == ZoneUse::Housing && res.colony.buildings.housing_zones.is_empty());
-        if (requested <= 0 && !bootstrap) || has_free_slot(res, rule) {
-            continue;
-        }
+        // Optional telemetry (WORLDSIM_MUX2_PROFILE=1): why a zone did or did not grow; never read by decisions.
+        let profile = std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1");
+        let free = has_free_slot(res, rule);
         let count = zone_tiles(res, rule).count();
-        if count
-            >= usize::try_from(people.div_ceil(rule.people_per_zone).max(1)).unwrap_or(usize::MAX)
-        {
+        let cap =
+            usize::try_from(people.div_ceil(rule.people_per_zone).max(1)).unwrap_or(usize::MAX);
+        if profile {
+            eprintln!(
+                "MUX2_ZONE_GROW {{\"tick\":{},\"kind\":\"{}\",\"requested\":{requested},\"bootstrap\":{bootstrap},\"free_slot\":{free},\"zones\":{count},\"cap\":{cap}}}",
+                res.current_tick, rule.kind
+            );
+        }
+        if (requested <= 0 && !bootstrap) || free {
             continue;
         }
-        if let Some(tiles) = find_zone_site(res, rule) {
+        if count >= cap {
+            continue;
+        }
+        let site = find_zone_site(res, rule);
+        if profile {
+            eprintln!(
+                "MUX2_ZONE_SITE {{\"tick\":{},\"kind\":\"{}\",\"found\":{}}}",
+                res.current_tick,
+                rule.kind,
+                site.is_some()
+            );
+        }
+        if let Some(tiles) = site {
             lay_out_zone(world, res, rule, tiles, people);
         }
     }
@@ -335,12 +353,16 @@ fn find_zone_site_for_preparation(
         })
         .collect();
     candidates.sort_by_key(|&tile| (distance(tile, hearth), tile.1, tile.0));
+    // Optional telemetry (WORLDSIM_MUX2_PROFILE=1): which check dropped each anchor; never read by decisions.
+    let mut dropped = [0u32; 6];
+    let total = candidates.len();
     // Pure checks, cheapest first: the first passing anchor is the same in any order.
-    candidates.into_iter().find_map(|anchor| {
+    let found = candidates.into_iter().find_map(|anchor| {
         if existing
             .iter()
             .any(|&tile| edge_distance(tile, anchor, rule.size) <= rule.min_spacing)
         {
+            dropped[0] += 1;
             return None;
         }
         let adjacent = match rule.adjacency {
@@ -350,6 +372,7 @@ fn find_zone_site_for_preparation(
             }),
         };
         if !adjacent {
+            dropped[1] += 1;
             return None;
         }
         // Each category can bootstrap at the hearth before people have worn a path.
@@ -370,6 +393,7 @@ fn find_zone_site_for_preparation(
                         .is_some_and(|&stage| stage >= rule.min_path_stage)
             });
             if !near_path {
+                dropped[2] += 1;
                 return None;
             }
         }
@@ -384,13 +408,26 @@ fn find_zone_site_for_preparation(
                         res.current_tick,
                     ))
         }) {
+            let impassable = tiles
+                .iter()
+                .any(|&tile| !crate::runtime::nav::passable(res, tile));
+            dropped[if impassable { 3 } else { 4 }] += 1;
             return None;
         }
         if rule.category == ZoneUse::Storage && !keeps_access(res, anchor, rule.size, hearth) {
+            dropped[5] += 1;
             return None;
         }
         Some(tiles)
-    })
+    });
+    if std::env::var("WORLDSIM_MUX2_PROFILE").as_deref() == Ok("1") {
+        eprintln!(
+            "MUX2_ZONE_SEARCH {{\"tick\":{},\"kind\":\"{}\",\"anchors\":{total},\"spacing\":{},\"adjacency\":{},\"path\":{},\"impassable\":{},\"blocked_other\":{},\"access\":{},\"found\":{}}}",
+            res.current_tick, rule.kind, dropped[0], dropped[1], dropped[2], dropped[3], dropped[4], dropped[5],
+            found.is_some()
+        );
+    }
+    found
 }
 
 /// The storehouse shell is the storage layout's boundary, so walling the layout in must

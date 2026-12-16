@@ -7,6 +7,7 @@ mod colony;
 pub mod data;
 pub mod daylife;
 mod knowledge;
+mod life;
 mod mood;
 mod neighbours;
 mod routine;
@@ -16,6 +17,7 @@ pub use calendar::{CalendarRule, COLONY_TICKS_PER_DAY, MINUTE_DAY};
 pub use colony::{ColonyRule, EconomyRule, SpaceRule};
 pub use daylife::DaylifeRule;
 pub use knowledge::KnowledgeRule;
+pub use life::{daily_from_yearly_ppm, LifeRule, MortalityBand};
 pub use mood::MoodRule;
 pub use neighbours::{
     data as neighbour_data, parse_data as parse_neighbour_data,
@@ -112,6 +114,21 @@ fn rescale_ron_ticks(text: &str, ticks_per_day: u64) -> String {
 }
 
 impl WorldRules {
+    /// Ticks of one year of age: a biological year (one season) under the colony's life clock (v5 M1b), else a
+    /// calendar year.
+    pub fn life_year_ticks(&self) -> u64 {
+        if self.colony.is_some() && LifeRule::get().is_some() {
+            self.calendar.ticks_per_season()
+        } else {
+            self.calendar.ticks_per_year()
+        }
+    }
+
+    /// The life clock in force: the colony's `life.ron` (v5 M1b); `None` for the baseline.
+    pub fn life(&self) -> Option<&'static LifeRule> {
+        self.colony.and(LifeRule::get())
+    }
+
     /// These rules on a day of `ticks_per_day` ticks (v5 M1b): every `*_ticks` count written for the 1,440-tick
     /// day (calendar, clock offset, durations, intervals) is rescaled by [`day_ticks`] so per-day outcomes stay
     /// the same. Identity at 1,440.

@@ -267,7 +267,7 @@ pub fn collect_tech_node(world: &hecs::World, res: &SimResources, node: i64) -> 
         .unwrap_or_default();
     let instruction = gates().apprenticeship();
     let min_years = sim_systems::runtime::knowledge::rule(res).map_or(10, |r| r.learner_min_years);
-    let year = res.rules.calendar.years_to_ticks(1).max(1);
+    let year = res.rules.life_year_ticks().max(1);
     let mut people: Vec<(AgentId, bool, u64, Knowledge)> = world
         .query::<(&Agent, Option<&Child>, Option<&Life>, Option<&Knowledge>)>()
         .iter()

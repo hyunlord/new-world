@@ -101,7 +101,7 @@ pub(crate) fn collect_people_rows(engine: &SimEngine) -> Vec<PeopleRow> {
     let resources = &engine.resources;
     let tick = engine.current_tick();
     let base = collect_agent_snapshot_with_resources(world, resources);
-    let years = collect_agent_ages_years(world, tick, resources.rules.calendar.ticks_per_year());
+    let years = collect_agent_ages_years(world, tick, resources.rules.life_year_ticks());
     let (infants, _) = collect_agent_infancy_and_pregnancy(world, resources, tick);
     let jobs = collect_agent_jobs(world);
     let m5 = collect_agent_m5_columns(world, resources);

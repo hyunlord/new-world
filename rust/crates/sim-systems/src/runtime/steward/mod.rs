@@ -16,6 +16,7 @@ mod livestock;
 pub mod planning;
 mod production;
 mod visitors;
+pub(crate) use visitors::food_plan;
 mod zone_growth;
 use hecs::World;
 use sim_core::colony::{steward::rules, Command};

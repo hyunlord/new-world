@@ -1,5 +1,27 @@
 # Changelog
 
+## v5 M1b — 1,200-tick days and the life clock (2026-12-17)
+
+### Changed
+
+- Colony days are 1,200 ticks (10 Hz, 120 s at 1x); rules and data authored on the 1,440-minute day are rescaled
+  (`WorldRules::on_day`, `cadence_due`, `day_scaled_ticks`, per-minute need rates).
+- Ages count biological years (one 6-day season each, `WorldRules::life_year_ticks`); fertile window, gestation,
+  spacing, elder and adult ages come from `data/colony/life.ron`.
+- Natural deaths follow a per-biological-year mortality table (daily chance `1 - (1 - q)^(1/6)`, integer sixth root)
+  instead of drawn lifespans; conception is scaled by food reserve and bed load multipliers.
+- Adolescents (9-16) work at 0.6x as apprentices (no hunting, still `Child`), learn taught knowledge at 1.6x;
+  elders work at 0.65x and teach at 1.25x.
+- Save format 31: colony saves older than 31 are refused (`SaveError::LifeClock`); baseline saves still load.
+- House planner offers doors on the other sides when the hearth-facing side has no legal opening.
+- Bridge: `ages_years` in biological years; world info `ticks_per_life_year`.
+
+### Added
+
+- `sim_core::rules::{LifeRule, MortalityBand, daily_from_yearly_ppm}`, `rng::STREAM_MORTALITY`; growth-csv fertility
+  columns in the colony probe; env-gated (`WORLDSIM_MUX2_PROFILE=1`) house-planner reject counters and zone-growth
+  telemetry.
+
 ## v5 M1a — determinism tooling and fast smoke gate (2026-12-16)
 
 ### Added

@@ -693,7 +693,7 @@ impl WorldSimNode {
         let years = collect_agent_ages_years(
             &self.engine.world,
             self.engine.current_tick(),
-            self.engine.resources.rules.calendar.ticks_per_year(),
+            self.engine.resources.rules.life_year_ticks(),
         );
         dict.set("ages_years", PackedInt32Array::from(years.as_slice()));
         let (infants, pregnant) = collect_agent_infancy_and_pregnancy(

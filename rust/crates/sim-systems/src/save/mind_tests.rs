@@ -450,91 +450,15 @@ fn switch_load_callback_sees_complete_saved_mind_resources() {
 }
 
 #[test]
-fn switch_v11_colony_migrates_only_the_legacy_decision_slot() {
+fn switch_v11_colony_saves_are_refused_by_the_life_clock() {
+    // v5 M1b (format 31): a pre-life-clock colony save is refused before any system slot is migrated, valid or
+    // malformed (this replaces the v11 decision-slot migration tests, which only ever ran on colony saves).
     let mut engine = switch_fixture(crate::register_default_runtime_systems);
     for _ in 0..3 {
         engine.tick();
     }
-    let tick = engine.current_tick();
     let bytes = switch_v11_bytes(&mut engine);
-    let envelope: Envelope = decode(read_header(&bytes).unwrap()).unwrap();
-    let old: LegacyBodyV11 = decode(&envelope.payload).unwrap();
-    assert!(!old.systems.iter().any(|(name, _)| {
-        matches!(
-            name.as_str(),
-            "FoodDailySystem"
-                | "BuildingTemplateSystem"
-                | "LivestockSystem"
-                | "OreDiscoverySystem"
-                | "PathDaySystem"
-                | "HouseGrowthSystem"
-        )
-    }));
-    let retained: Vec<_> = old
-        .systems
-        .into_iter()
-        .map(|(name, state)| {
-            let name = if name == "AgentDecisionSystem" {
-                "ColonyMindSystem".to_owned()
-            } else {
-                name
-            };
-            (name, state)
-        })
-        .collect();
-    let mut loaded = load(&bytes).unwrap();
-    let restored: Vec<_> = loaded
-        .system_states()
-        .unwrap()
-        .into_iter()
-        .filter(|(name, _)| {
-            !matches!(
-                name.as_str(),
-                "FoodDailySystem"
-                    | "BuildingTemplateSystem"
-                    | "LivestockSystem"
-                    | "OreDiscoverySystem"
-                    | "PathDaySystem"
-                    | "HouseGrowthSystem"
-            )
-        })
-        .collect();
-    assert_eq!(restored, retained, "all original slot bytes stay exact");
-    assert_eq!(
-        loaded
-            .system_states()
-            .unwrap()
-            .iter()
-            .filter(|(name, _)| name == "LivestockSystem")
-            .count(),
-        1,
-        "one authenticated later livestock slot is inserted"
-    );
-    for system in ["PathDaySystem", "HouseGrowthSystem"] {
-        assert_eq!(
-            loaded
-                .system_states()
-                .unwrap()
-                .iter()
-                .filter(|(name, _)| name == system)
-                .count(),
-            1,
-            "one authenticated later {system} slot is inserted"
-        );
-    }
-    assert_eq!(loaded.current_tick(), tick);
-    assert!(loaded.system_names().contains(&"ColonyMindSystem"));
-    assert!(!loaded.system_names().contains(&"AgentDecisionSystem"));
-    assert!(loaded.resources.mind.policy_source.is_some());
-    assert!(loaded.resources.mind.history.is_some());
-    loaded.tick();
-    assert_eq!(loaded.current_tick(), tick + 1);
-}
-
-#[test]
-fn switch_v11_rejects_nonempty_or_misnamed_legacy_decision_state() {
-    let mut engine = switch_fixture(crate::register_default_runtime_systems);
-    let bytes = switch_v11_bytes(&mut engine);
+    assert_eq!(load(&bytes).err(), Some(SaveError::LifeClock { found: 11 }));
     for wrong_name in [false, true] {
         let mut envelope: Envelope = decode(read_header(&bytes).unwrap()).unwrap();
         let mut body: LegacyBodyV11 = decode(&envelope.payload).unwrap();
@@ -552,7 +476,10 @@ fn switch_v11_rejects_nonempty_or_misnamed_legacy_decision_state() {
         let mut malformed = MAGIC.to_vec();
         malformed.extend_from_slice(&11u32.to_le_bytes());
         malformed.extend(encode(&envelope).unwrap());
-        assert!(matches!(load(&malformed), Err(SaveError::Systems(_))));
+        assert_eq!(
+            load(&malformed).err(),
+            Some(SaveError::LifeClock { found: 11 })
+        );
     }
 }
 
