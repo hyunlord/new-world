@@ -1,3 +1,8 @@
+## M1b life-stage display — 2026-12-17
+
+### Fixed
+- Label adolescent children as Apprentice / 견습생 using the configured life-rule boundary; keep authoritative Child state unchanged. Korean age display uses 살. New en/ko key: INSPECTOR_STAGE_APPRENTICE.
+
 ## M1b wall-clock pacing correction — 2026-12-17
 
 ### Fixed

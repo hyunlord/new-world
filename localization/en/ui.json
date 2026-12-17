@@ -118,6 +118,7 @@
   "INSPECTOR_RECORD_FOUNDER_LIFE_FMT": "A founder · died day %d",
   "INSPECTOR_RECORD_LIFE_FMT": "Born day %d · died day %d",
   "INSPECTOR_STAGE_ADULT": "Adult",
+  "INSPECTOR_STAGE_APPRENTICE": "Apprentice",
   "INSPECTOR_STAGE_CHILD": "Child",
   "INSPECTOR_STAGE_ELDER": "Elder",
   "INSPECTOR_STAGE_INFANT": "Infant",

@@ -816,6 +816,8 @@ pub struct WorldInfoSnapshot {
     pub ticks_per_day: u64,
     /// Real-time pacing at 1x, from the bridge time contract.
     pub ticks_per_second_at_1x: u32,
+    /// First apprentice age under the life clock; -1 for baseline worlds.
+    pub apprentice_from_years: i64,
     /// Ticks between agent movement opportunities.
     pub move_interval_ticks: u64,
     /// Display clock offset from elapsed ticks.
@@ -835,6 +837,10 @@ pub fn collect_world_info(resources: &SimResources) -> WorldInfoSnapshot {
         height: resources.tile_grid.height,
         ticks_per_day: resources.ticks_per_day,
         ticks_per_second_at_1x: super::node::ticks_per_second_at_1x(),
+        apprentice_from_years: resources
+            .rules
+            .life()
+            .map_or(-1, |life| i64::from(life.child_until_years)),
         move_interval_ticks: resources.rules.agent.move_interval_ticks,
         clock_offset_ticks: resources.rules.clock_offset_ticks,
         ticks_per_year: resources.rules.calendar.ticks_per_year(),
@@ -852,6 +858,7 @@ pub(super) fn world_info_to_dict(snapshot: WorldInfoSnapshot) -> VarDictionary {
         "ticks_per_second_at_1x",
         snapshot.ticks_per_second_at_1x as i64,
     );
+    dict.set("apprentice_from_years", snapshot.apprentice_from_years);
     dict.set("move_interval_ticks", snapshot.move_interval_ticks as i64);
     dict.set("clock_offset_ticks", snapshot.clock_offset_ticks as i64);
     dict.set("ticks_per_year", snapshot.ticks_per_year as i64);
@@ -990,6 +997,10 @@ mod revitalize_world_snapshot_tests {
         assert_eq!((snapshot.width, snapshot.height), (3, 7));
         assert_eq!(snapshot.ticks_per_day, 120);
         assert_eq!(snapshot.move_interval_ticks, 6);
+        assert_eq!(snapshot.ticks_per_second_at_1x, 10);
+        assert_eq!(snapshot.apprentice_from_years, -1);
+        resources.rules = sim_core::rules::WorldRules::colony(41);
+        assert_eq!(collect_world_info(&resources).apprentice_from_years, 9);
     }
 
     #[test]

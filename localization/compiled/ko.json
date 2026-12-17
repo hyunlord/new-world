@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2209,
+    "active_key_count": 2210,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2209,
+    "key_count": 2210,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -387,7 +387,7 @@
     "HUD_WINTER_HARSH": "혹독한 겨울",
     "HUD_WINTER_MILD": "온화한 겨울",
     "HUD_WINTER_NORMAL": "보통 겨울",
-    "INSPECTOR_AGE_FMT": "%d세",
+    "INSPECTOR_AGE_FMT": "%d살",
     "INSPECTOR_CARRYING_FMT": "식량 %d개 운반 중",
     "INSPECTOR_CARRYING_WOOD_FMT": "장작 %d개 운반 중",
     "INSPECTOR_COLD": "불이 꺼져 추위에 떨고 있음",
@@ -400,6 +400,7 @@
     "INSPECTOR_RECORD_FOUNDER_LIFE_FMT": "첫 주민 · %d일째 세상을 떠남",
     "INSPECTOR_RECORD_LIFE_FMT": "%d일째 태어남 · %d일째 세상을 떠남",
     "INSPECTOR_STAGE_ADULT": "어른",
+    "INSPECTOR_STAGE_APPRENTICE": "견습생",
     "INSPECTOR_STAGE_CHILD": "아이",
     "INSPECTOR_STAGE_ELDER": "노인",
     "INSPECTOR_STAGE_INFANT": "아기",

@@ -1061,7 +1061,24 @@ func _carried_amount_byte(agent_id: int, key: String) -> int:
 	return 0
 
 
-## "어른 · 24세" (M1.5: age in whole years; "아기" under 3 years), plus "· 임신 중 · 12일 남음" while pregnant.
+## Presentation only: Child remains authoritative for apprentice combat/work rules.
+static func age_stage_key(stage: int, age: int, infant: bool, apprentice_from: int) -> String:
+	if age < 0:
+		return ""
+	if stage == 0:
+		return "INSPECTOR_STAGE_ADULT"
+	if stage == 2:
+		return "INSPECTOR_STAGE_ELDER"
+	if stage != 1:
+		return ""
+	if infant:
+		return "INSPECTOR_STAGE_INFANT"
+	if apprentice_from >= 0 and age >= apprentice_from:
+		return "INSPECTOR_STAGE_APPRENTICE"
+	return "INSPECTOR_STAGE_CHILD"
+
+
+## "어른 · 24살" (M1.5: age in whole years; "아기" under 3 years), plus "· 임신 중 · 12일 남음" while pregnant.
 func _age_line(agent_id: int) -> String:
 	if _world_sim == null:
 		return ""
@@ -1076,17 +1093,17 @@ func _age_line(agent_id: int) -> String:
 		return ""
 	var infants: Variant = data.get("infants", null)
 	var pregnant: Variant = data.get("pregnant_days", null)
-	var stage_keys: Array[String] = ["INSPECTOR_STAGE_ADULT", "INSPECTOR_STAGE_CHILD", "INSPECTOR_STAGE_ELDER"]
+	var info: Dictionary = SimReads.read(_world_sim, "get_world_info")
+	var apprentice_from: int = int(info.get("apprentice_from_years", -1))
 	for index: int in mini(ids.size(), mini(ages.size(), stages.size())):
 		if ids[index] != agent_id:
 			continue
 		var age: int = int(ages[index])
 		var stage: int = int(stages[index])
-		if age < 0 or stage >= stage_keys.size():
+		var infant: bool = infants is PackedByteArray and index < infants.size() and infants[index] == 1
+		var stage_key: String = age_stage_key(stage, age, infant, apprentice_from)
+		if stage_key.is_empty():
 			return ""
-		var stage_key: String = stage_keys[stage]
-		if stage == 1 and infants is PackedByteArray and index < infants.size() and infants[index] == 1:
-			stage_key = "INSPECTOR_STAGE_INFANT"
 		var age_format: String = _loc("INSPECTOR_AGE_FMT")
 		var stage_label: String = _loc(stage_key)
 		if age_format == "INSPECTOR_AGE_FMT" or stage_label == stage_key:
