@@ -101,6 +101,14 @@ func _run() -> void:
 	_rig.set_process(false)
 	var world: Node = main.get_node("WorldSim")
 	var before: Dictionary = SimReads.read(world, "get_time_snapshot").duplicate(true)
+	# process_frame resumes before node processing; terrain and people need their initial updates.
+	# Wait for real picker bodies while paused, with a bound so missing render data still fails.
+	var people: Node = _rig.get_parent().get("people")
+	var ready_frames: int = 0
+	while (people.call("bodies", 0) as Array).is_empty() and ready_frames < 120:
+		await process_frame
+		ready_frames += 1
+	print("M1C_FOLLOW_READY frames=%d bodies=%d" % [ready_frames, (people.call("bodies", 0) as Array).size()])
 	# Isolate geometry from terrain: raised-terrain first-hit behavior has its own pending coverage.
 	_rig.set("_terrain", null)
 	_rig.set("_focus", Vector3.ZERO)
