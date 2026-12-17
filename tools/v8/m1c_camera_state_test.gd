@@ -92,11 +92,20 @@ func _test_fit(facade: Camera2D) -> void:
 	_rig.call("set_focus_bounds", Rect2())
 	for yaw: float in [0.0, PI * 0.25, PI * 0.5, PI, PI * 1.5]:
 		_rig.set("_yaw", yaw)
-		for span: float in [1.0, 30.0, 100.0, 250.0]:
+		for span: float in [1.0, 30.0, 100.0, 200.0, 250.0]:
 			var points: Array[Vector3] = [Vector3(96 - span, 0, 96 - span), Vector3(96 + span, 7, 96 - span), Vector3(96 - span, -3, 96 + span), Vector3(96 + span, 0, 96 + span)]
-			_check("perspective fit succeeds", bool(_rig.call("fit_points", points)))
-			for point: Vector3 in points:
-				_check("fitted point projects within margin", safe.has_point(camera.unproject_position(point)))
+			var label: String = "yaw_rad=%.3f span=%.0f" % [yaw, span]
+			var fitted: bool = bool(_rig.call("fit_points", points))
+			# At 45 degrees the 500 m square's near corner projects below the 10% margin
+			# even at 950 m (y=1010.69 at 1080p). Preserve this case as a capped failure.
+			if is_equal_approx(yaw, PI * 0.25) and is_equal_approx(span, 250.0):
+				_check(label + " reports capped fit failure", not fitted)
+				_check(label + " stays at distance cap", is_equal_approx(float(_rig.call("distance_m")), 950.0))
+				_check(label + " corner exceeds bottom margin", camera.unproject_position(points[3]).y > safe.end.y)
+			else:
+				_check(label + " perspective fit succeeds", fitted)
+				for point: Vector3 in points:
+					_check(label + " fitted point projects within margin", safe.has_point(camera.unproject_position(point)))
 			_check("fit mirrors facade", facade.position.is_equal_approx(Vector2(96, 96) * 64.0))
 	var target: Vector3 = _rig.call("target")
 	var distance: float = _rig.call("distance_m")
@@ -119,7 +128,7 @@ func _test_fit(facade: Camera2D) -> void:
 	facade.call("center_on_camp_at", 2.0)
 	_check("explicit capture zoom preserved", is_equal_approx(float(_rig.call("distance_m")), 30.0))
 	facade.call("_cancel_camp_framing")
-	print("M1C_FIT_CASES projection_sets=20 invalid=2 oversized=1 home=1 explicit_zoom=1")
+	print("M1C_FIT_CASES projection_sets=25 expected_fit=24 expected_capped=1 invalid=2 oversized=1 home=1 explicit_zoom=1")
 
 
 func _run() -> void:
