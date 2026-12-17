@@ -397,6 +397,8 @@ func _test_minimap(facade: Camera2D) -> void:
 
 
 func _test_fit(facade: Camera2D) -> void:
+	# Minimap integration sets the real map cap; these independent geometry fixtures span up to 500 m.
+	_rig.call("set_map_size", Vector2.ZERO)
 	var camera: Camera3D = _rig.get("camera")
 	var size: Vector2 = root.get_visible_rect().size
 	var safe: Rect2 = Rect2(size * 0.1 - Vector2.ONE * 0.02, size * 0.8 + Vector2.ONE * 0.04)

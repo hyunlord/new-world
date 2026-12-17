@@ -436,9 +436,11 @@ func _clamp_position() -> void:
 	var margin: float = float(MARGIN_TILES * View.TILE)
 	if perspective_rig != null:
 		# Constrain the focus, not the whole perspective footprint (which may exceed the map).
+		# Updating the cap mirrors the old rig focus into Camera2D; preserve this requested jump first.
+		var requested_focus: Vector2 = position / View.TILE
 		perspective_rig.call("set_map_size", Vector2(w, h) / View.TILE)
 		perspective_rig.call("set_focus_bounds", Rect2(Vector2.ZERO, Vector2(w, h) / View.TILE))
-		perspective_rig.call("set_focus", position / View.TILE)
+		perspective_rig.call("set_focus", requested_focus)
 		return
 	limit_left = int(-margin)
 	limit_top = int(-margin)
