@@ -1,5 +1,5 @@
 //! PLAY0a policy levers (brief PLAY0 §2.1, §2.2, §2.6): every lever is a logged player command, saved in
-//! the format-30 tail (format 29 still loads, with no lever set), refused inside a steward envelope, and changes
+//! the current save tail (pre-life-clock colony saves are refused), refused inside a steward envelope, and changes
 //! what the steward does: reserve days the winter reserve, migrants the answer to a waiting wave, domain levels the
 //! defence/trade counts.
 mod colony_support;
@@ -28,7 +28,7 @@ fn plan() -> FoodPlan {
 }
 
 #[test]
-fn levers_are_logged_saved_and_a_format29_save_loads_without_them() {
+fn levers_are_logged_saved_and_pre_life_clock_colony_saves_are_refused() {
     let mut engine = sim_test::colony_engine(0);
     let v29 = save::save_format29(&mut engine).expect("format 29");
     for cmd in [
@@ -77,13 +77,22 @@ fn levers_are_logged_saved_and_a_format29_save_loads_without_them() {
     let expected = engine.resources.policy.clone();
     assert_eq!(expected.reserve_days, Some(20));
     assert_eq!(expected.reserve_set, Some(0));
-    let bytes = save::save(&mut engine).expect("format 30");
-    assert_eq!(&bytes[8..12], &30u32.to_le_bytes());
+    let bytes = save::save(&mut engine).expect("format 31");
+    assert_eq!(&bytes[8..12], &31u32.to_le_bytes());
     assert_eq!(
         save::load(&bytes).expect("loads").resources.policy,
         expected
     );
-    let old = save::load(&v29).expect("format 29 loads");
+    // M1b refuses pre-life-clock colony saves instead of guessing biological ages.
+    assert!(matches!(
+        save::load(&v29),
+        Err(save::SaveError::LifeClock { found: 29 })
+    ));
+
+    // Baseline worlds remain compatible; format 29 has no policy tail.
+    let mut baseline = sim_test::baseline_engine(0);
+    let legacy = save::save_format29(&mut baseline).expect("baseline format 29");
+    let old = save::load(&legacy).expect("baseline format 29 loads");
     assert_eq!(old.resources.policy, PlayerPolicy::default());
 }
 

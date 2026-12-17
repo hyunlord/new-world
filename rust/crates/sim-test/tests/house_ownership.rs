@@ -98,8 +98,10 @@ fn minute(engine: &SimEngine) -> u64 {
 
 /// Tick to the minute after the next 20:00 bed reassignment (the housing boundary).
 fn after_housing_boundary(engine: &mut SimEngine) {
+    // One tick after 20:00 (bed assignment), on a day of any tick length (1,200 since v5 M1b).
+    let boundary = engine.resources.ticks_per_day * 1_200 / 1_440 + 1;
     engine.tick();
-    while minute(engine) != 1201 {
+    while minute(engine) != boundary {
         engine.tick();
     }
 }
@@ -516,11 +518,20 @@ fn harness_house_legacy_dates_and_replay_are_exact() {
         .min()
         .expect("completion entry");
     assert_eq!(view(&engine, house).first_completed_tick, Some(completed));
-    // A real format25 save (the predecessor layout, no housing tail) migrates by rule 1.
+    // M1b refuses pre-life-clock colony saves, including the format25 housing predecessor.
     let legacy = sim_systems::save::save_format25(&mut engine).expect("format25 save");
     assert_eq!(&legacy[8..12], &25u32.to_le_bytes());
     let entries = engine.resources.chronicle.len();
-    let migrated = sim_systems::save::load(&legacy).expect("format25 loads");
+    assert!(matches!(
+        sim_systems::save::load(&legacy),
+        Err(sim_systems::save::SaveError::LifeClock { found: 25 })
+    ));
+    // Exercise housing reconstruction independently of the obsolete life-clock format.
+    // Start from a supported copy with no housing tail, retaining beds and chronicle evidence.
+    let saved = sim_systems::save::save(&mut engine).expect("current save");
+    let mut migrated = sim_systems::save::load(&saved).expect("current load");
+    migrated.resources.colony.buildings.housing = Default::default();
+    sim_systems::runtime::housing::migrate(&migrated.world, &mut migrated.resources);
     assert_eq!(
         migrated.resources.chronicle.len(),
         entries,
@@ -568,7 +579,8 @@ fn harness_house_legacy_dates_and_replay_are_exact() {
     assert!(expected.is_some(), "the migrated house has residents");
     assert_eq!(state.ownership.get(&HouseId(house)).copied(), expected);
     // Lost history: the same migration over a chronicle without the evidence yields None.
-    let mut lost = sim_systems::save::load(&legacy).expect("format25 loads");
+    let mut lost = sim_systems::save::load(&saved).expect("current load");
+    lost.resources.colony.buildings.housing = Default::default();
     lost.resources.chronicle = Default::default();
     sim_systems::runtime::housing::migrate(&lost.world, &mut lost.resources);
     assert_eq!(
@@ -576,8 +588,7 @@ fn harness_house_legacy_dates_and_replay_are_exact() {
         None
     );
     // Current format: exact round trip, then save/load continuation equals an uninterrupted run.
-    let saved = sim_systems::save::save(&mut engine).expect("format26 save");
-    let mut loaded = sim_systems::save::load(&saved).expect("format26 load");
+    let mut loaded = sim_systems::save::load(&saved).expect("current load");
     assert_eq!(
         sim_systems::save::save(&mut loaded).expect("roundtrip"),
         saved
@@ -627,7 +638,7 @@ fn harness_house_legacy_dates_and_replay_are_exact() {
 
 #[test]
 fn harness_household_ownership_exclusive_and_inherited() {
-    let day = 1_440u64;
+    let day = 1_200u64; // the colony day (v5 M1b)
     let days = 48u64;
     let mut eligible_couples = 0usize;
     let mut couples_claimed = 0usize;
@@ -705,7 +716,8 @@ fn harness_household_ownership_exclusive_and_inherited() {
                 }
                 still
             });
-            if minute(&engine) == 1201 {
+            // one tick after 20:00 on the 1,200-tick colony day (v5 M1b)
+            if minute(&engine) == day * 1_200 / 1_440 + 1 {
                 checks += 1;
                 missed_vacancies += homeless_beside_vacancy(&engine);
                 assert_eq!(residents_match_assignment(&engine), 0, "seed {seed}");
