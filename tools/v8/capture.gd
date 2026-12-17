@@ -88,6 +88,7 @@
 #   and C shows the chronicle filtered to 지식. m55_set.json records each shot's tick and what it shows.
 #   Extra bridge methods: get_neighbours, get_wave, get_caravan, get_story, get_trees, get_chronicle_since (direct); the
 #   dialogs send cmd_trade and cmd_accept_migrants; cmd_add_stockpile, cmd_designate_chop_tiles via SimReads.
+# --camera-path timing|tiles|movie: continuous M1c noon/night path; movie needs --write-movie and --fixed-fps 30.
 # usage: Godot --path . --rendering-driver opengl3 --resolution 1920x1080 \
 #          --script res://tools/v8/capture.gd -- --out <abs dir> [--tick 1440] [--panels] [--zoom 2] [--m1-set]
 #          [--m3-set --load <abs save file>] [--m4-set --load <abs save file>]
@@ -101,8 +102,10 @@ const KnowledgeText = preload("res://scripts/ui/knowledge_text.gd")
 const EconomyText = preload("res://scripts/ui/economy_text.gd")
 const ChronicleText = preload("res://scripts/ui/chronicle_text.gd")
 const NeighbourText = preload("res://scripts/ui/neighbour_text.gd")
+const M1cCameraPath = preload("res://tools/v8/m1c_camera_path.gd")
 const Mart2Shots = preload("res://tools/v8/mart2_shots.gd")
 
+var _camera_path: String = ""
 var _out: String = ""
 var _tick: int = 1440
 var _panels: bool = false
@@ -125,6 +128,8 @@ func _init() -> void:
 	for i: int in args.size():
 		if args[i] == "--out" and i + 1 < args.size():
 			_out = args[i + 1]
+		elif args[i] == "--camera-path" and i + 1 < args.size():
+			_camera_path = args[i + 1]
 		elif args[i] == "--tick" and i + 1 < args.size():
 			_tick = int(args[i + 1])
 		elif args[i] == "--zoom" and i + 1 < args.size():
@@ -173,6 +178,10 @@ func _run() -> void:
 		quit(1)
 		return
 	world.set("process_mode", Node.PROCESS_MODE_DISABLED)
+	if not _camera_path.is_empty():
+		var passed: bool = await M1cCameraPath.new().run(self, main, _out, _camera_path)
+		quit(0 if passed else 1)
+		return
 	if not _weaving_saves.is_empty():
 		await _weaving_shots(main, world, camera)
 		return
