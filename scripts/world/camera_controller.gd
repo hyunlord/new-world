@@ -17,9 +17,10 @@
 #   drafts them (order_tool.gd), so D does not pan then (the arrow keys still do). M5.5: set_paused() lets the
 #   migrant dialog pause the clock when a wave arrives (only at 1×, migrant_panel.gd).
 # Bridge methods: set_sim_speed (direct); via SimReads get_world_info, get_building_snapshot, get_house_snapshot,
-#   get_agent_snapshot; signal world_reset.
+#   get_agent_snapshot, get_settlement_snapshot, get_society_snapshot; signal world_reset.
 extends Camera2D
 
+const Data3D = preload("res://scripts/world3d/data3d.gd")
 const View = preload("res://scripts/world/colony/view.gd")
 const ViewProjection = preload("res://scripts/world/view_projection.gd")
 const ArtData = preload("res://scripts/world/art/art_data.gd")
@@ -80,6 +81,7 @@ var zoom_steps_override: Array[float] = []
 var ground_extents_provider: Callable = Callable()
 ## The perspective rig owns view state; null retains the original 2D controls.
 var perspective_rig: Node3D = null
+var _last_home_seconds: float = -INF
 
 
 ## The zoom ladder (camera zoom factors, ascending) from render_params.json.
@@ -203,7 +205,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			step_zoom(1)
 			get_viewport().set_input_as_handled()
 		elif key.keycode in HOME_KEYS:
-			center_on_camp()
+			home_pressed()
 			get_viewport().set_input_as_handled()
 		elif SPEED_KEYS.has(key.keycode):
 			set_speed(float(SPEED_KEYS[key.keycode]))
@@ -435,6 +437,7 @@ func _clamp_position() -> void:
 	var margin: float = float(MARGIN_TILES * View.TILE)
 	if perspective_rig != null:
 		# Constrain the focus, not the whole perspective footprint (which may exceed the map).
+		perspective_rig.call("set_map_size", Vector2(w, h) / View.TILE)
 		perspective_rig.call("set_focus_bounds", Rect2(Vector2.ZERO, Vector2(w, h) / View.TILE))
 		perspective_rig.call("set_focus", position / View.TILE)
 		return
@@ -463,6 +466,85 @@ func _reach() -> Vector3:
 	return Vector3(half.x, half.y, half.y)
 
 
+## Eligible presentation anchors; excludes dissolved, empty and off-map settlements.
+static func on_map_settlements(snapshot: Dictionary, size: Vector2) -> Dictionary:
+	var out: Dictionary = {}
+	var ids: PackedInt32Array = snapshot.get("settlement_ids", PackedInt32Array())
+	var xs: PackedInt32Array = snapshot.get("formation_xs", PackedInt32Array())
+	var ys: PackedInt32Array = snapshot.get("formation_ys", PackedInt32Array())
+	var counts: PackedInt32Array = snapshot.get("member_counts", PackedInt32Array())
+	for i: int in mini(ids.size(), mini(counts.size(), mini(xs.size(), ys.size()))):
+		var point: Vector2 = Vector2(xs[i], ys[i])
+		if ids[i] >= 0 and counts[i] > 0 and Rect2(Vector2.ZERO, size).has_point(point):
+			out[ids[i]] = point + Vector2.ONE * 0.5
+	return out
+
+
+## Founding-camp placeholder, independent of follow and presentation selection.
+func home_settlement_id() -> int:
+	# TODO(M2): player_tribe_id replaces the lowest eligible settlement ID.
+	var ids: Array = _settlement_anchors().keys()
+	ids.sort()
+	return int(ids[0]) if not ids.is_empty() else -1
+
+
+func _settlement_anchors() -> Dictionary:
+	if _world_sim == null:
+		return {}
+	var info: Dictionary = SimReads.read(_world_sim, "get_world_info")
+	return on_map_settlements(SimReads.read(_world_sim, "get_settlement_snapshot"), Vector2(float(info.get("width", 192)), float(info.get("height", 192))))
+
+
+func home_pressed() -> void:
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var region: bool = now - _last_home_seconds <= float(Data3D.param("camera.home_repeat_seconds", 1.5))
+	_last_home_seconds = -INF if region else now
+	if perspective_rig == null or not region:
+		center_on_camp()
+	else:
+		_fit_settlements(true)
+
+
+## Buildings have no owner read: assign their view footprint to the nearest formation anchor.
+## This is framing only; people retain their actual home membership from the society snapshot.
+func _fit_settlements(region: bool) -> bool:
+	var anchors: Dictionary = _settlement_anchors()
+	var home: int = home_settlement_id()
+	if home < 0:
+		return false
+	_cancel_camp_framing()
+	var points: Array[Vector2] = []
+	var ids: Array = anchors.keys()
+	ids.sort()
+	for id: int in ids:
+		if region or id == home:
+			points.append(anchors[id])
+	for point: Vector2 in camp_points()["houses"]:
+		var tile: Vector2 = point / View.TILE
+		var nearest: int = int(ids[0])
+		for id: int in ids:
+			if tile.distance_squared_to(anchors[id]) < tile.distance_squared_to(anchors[nearest]):
+				nearest = id
+		if region or nearest == home:
+			points.append(tile)
+	var society: Dictionary = SimReads.read(_world_sim, "get_society_snapshot")
+	var members: PackedInt64Array = society.get("home_agent_ids", PackedInt64Array())
+	var homes: PackedInt32Array = society.get("home_settlement_ids", PackedInt32Array())
+	var agents: Dictionary = SimReads.read(_world_sim, "get_agent_snapshot")
+	var agent_ids: PackedInt64Array = agents.get("agent_ids", PackedInt64Array())
+	var xs: PackedInt32Array = agents.get("xs", PackedInt32Array())
+	var ys: PackedInt32Array = agents.get("ys", PackedInt32Array())
+	for i: int in mini(agent_ids.size(), mini(xs.size(), ys.size())):
+		var member: int = members.find(agent_ids[i])
+		if member >= 0 and member < homes.size() and anchors.has(homes[member]) and (region or homes[member] == home):
+			points.append(Vector2(xs[i], ys[i]) + Vector2.ONE * 0.5)
+	var info: Dictionary = SimReads.read(_world_sim, "get_world_info")
+	perspective_rig.call("set_map_size", Vector2(float(info.get("width", 192)), float(info.get("height", 192))))
+	var fitted: bool = bool(perspective_rig.call("fit_ground_points", points))
+	_camp_report = {"status": "placed" if fitted else "capped", "scope": "region" if region else "home", "settlement_id": home, "points": points}
+	return true
+
+
 ## Frame the camp now (the Home/H key; also used by tools).
 func center_on_camp() -> void:
 	center_on_camp_at(0.0)
@@ -481,6 +563,8 @@ func center_on_camp_at(z: float) -> void:
 ## Frame the camp around its hearth (the building whose binding gives light); stays pending until it exists.
 func _center_on_camp() -> void:
 	if _world_sim == null:
+		return
+	if perspective_rig != null and _explicit_zoom <= 0.0 and _fit_settlements(false):
 		return
 	var buildings: Dictionary = SimReads.read(_world_sim, "get_building_snapshot")
 	var kinds: PackedByteArray = buildings.get("kinds", PackedByteArray())
@@ -614,6 +698,7 @@ func center_on_tile(t: Vector2i) -> void:
 
 
 func _on_world_reset() -> void:
+	_last_home_seconds = -INF
 	if perspective_rig != null:
 		perspective_rig.call("stop_follow")
 	_cancel_camp_framing()

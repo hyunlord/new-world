@@ -24,6 +24,8 @@ var ground_picker: Callable = Callable()
 var selected_body: Callable = Callable()
 var _following: bool = false
 var _px_per_tile: float = 64.0
+var _map_size: Vector2 = Vector2.ZERO
+var _effective_max: float = 950.0
 
 
 func setup(camera2d: Camera2D, terrain: Node) -> void:
@@ -90,7 +92,7 @@ func pitch_degrees() -> float:
 
 func set_distance(metres: float, immediate: bool = true) -> void:
 	_log_target = log(clampf(metres, float(Data3D.param("camera.min_distance_m", 15.0)),
-		float(Data3D.param("camera.max_distance_m", 950.0))))
+		max_distance_m()))
 	_anchor_active = false
 	if immediate:
 		_log_distance = _log_target
@@ -124,6 +126,35 @@ func wheel_zoom(direction: int, screen: Vector2) -> void:
 	if ground_picker.is_valid():
 		_anchor_ground = ground_picker.call(screen)
 		_anchor_active = _anchor_ground.is_finite()
+
+
+## Stable map-sized ceiling at north-facing pitch; larger maps retain the configured 950 m ceiling.
+func set_map_size(size: Vector2) -> void:
+	if size == _map_size:
+		return
+	_map_size = size
+	var low: float = float(Data3D.param("camera.min_distance_m", 15.0))
+	var high: float = float(Data3D.param("camera.max_distance_m", 950.0))
+	_effective_max = high
+	if size.x > 0.0 and size.y > 0.0:
+		var span: float = maxf(size.x, size.y)
+		var fraction: float = float(Data3D.param("camera.map_view_height_fraction", 0.8))
+		for _iteration: int in int(Data3D.param("camera.fit_iterations", 24)):
+			var middle: float = (low + high) * 0.5
+			var t: float = clampf(log(middle / float(Data3D.param("camera.min_distance_m", 15.0))) / log(float(Data3D.param("camera.max_distance_m", 950.0)) / float(Data3D.param("camera.min_distance_m", 15.0))), 0.0, 1.0)
+			var pitch: float = deg_to_rad(lerpf(float(Data3D.param("camera.pitch_near_deg", 35.0)), float(Data3D.param("camera.pitch_far_deg", 46.0)), smoothstep(0.0, 1.0, t)))
+			var half_depth: float = span * cos(pitch) * 0.5
+			var projected: float = INF if middle <= half_depth else span * sin(pitch) * middle / ((middle * middle - half_depth * half_depth) * 2.0 * tan(deg_to_rad(camera.fov) * 0.5))
+			if projected > fraction:
+				low = middle
+			else:
+				high = middle
+		_effective_max = high
+	set_distance(minf(exp(_log_target), _effective_max))
+
+
+func max_distance_m() -> float:
+	return minf(_effective_max, float(Data3D.param("camera.max_distance_m", 950.0)))
 
 
 func set_focus_bounds(bounds: Rect2) -> void:
@@ -202,7 +233,7 @@ func fit_points(points: Array[Vector3]) -> bool:
 	var centre: Vector3 = (low_point + high_point) * 0.5
 	set_focus(Vector2(centre.x, centre.z))
 	var low: float = float(Data3D.param("camera.min_distance_m", 15.0))
-	var high: float = float(Data3D.param("camera.max_distance_m", 950.0))
+	var high: float = max_distance_m()
 	set_distance(low)
 	if _points_fit(points):
 		return true

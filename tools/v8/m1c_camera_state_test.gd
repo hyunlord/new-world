@@ -443,6 +443,7 @@ func _test_fit(facade: Camera2D) -> void:
 
 
 func _test_hud_fit(facade: Camera2D) -> void:
+	_rig.call("set_map_size", Vector2.ZERO)
 	var camera: Camera3D = _rig.get("camera")
 	var viewport: Rect2 = root.get_visible_rect()
 	_rig.call("set_focus_bounds", Rect2())
@@ -494,6 +495,8 @@ func _run() -> void:
 		quit(1)
 		return
 	_rig.set_process(false)
+	# Full configured-range geometry remains covered independently of the small-map cap.
+	_rig.call("set_map_size", Vector2.ZERO)
 	var world: Node = main.get_node("WorldSim")
 	var before: Dictionary = SimReads.read(world, "get_time_snapshot").duplicate(true)
 	# process_frame resumes before node processing; terrain and people need their initial updates.
@@ -595,6 +598,64 @@ func _run() -> void:
 	_test_fit(facade)
 	_test_hud_fit(facade)
 	_test_follow(facade)
+	_test_region_policy(facade)
 	_check("clock unchanged", before == SimReads.read(world, "get_time_snapshot"))
 	print("M1C_CAMERA_STATE_DONE failures=%d max_flat_anchor_m=%.8f" % [_failures, worst])
 	quit(1 if _failures else 0)
+
+
+class HomeWorld extends Node:
+	func get_world_info() -> Dictionary:
+		return {"width": 192, "height": 192}
+	func get_settlement_snapshot() -> Dictionary:
+		return {"settlement_ids": PackedInt32Array([9, 2, 1, 0]), "formation_xs": PackedInt32Array([150, 40, 20, -1]), "formation_ys": PackedInt32Array([150, 40, 20, 10]), "member_counts": PackedInt32Array([2, 1, 0, 3])}
+	func get_building_snapshot() -> Dictionary:
+		return {"xs": PackedInt32Array([41, 151]), "ys": PackedInt32Array([40, 150])}
+	func get_house_snapshot() -> Dictionary:
+		return {}
+	func get_agent_snapshot() -> Dictionary:
+		return {"agent_ids": PackedInt64Array([10, 20]), "xs": PackedInt32Array([42, 152]), "ys": PackedInt32Array([40, 150])}
+	func get_society_snapshot() -> Dictionary:
+		return {"home_agent_ids": PackedInt64Array([10, 20]), "home_settlement_ids": PackedInt32Array([2, 9])}
+
+
+func _test_region_policy(facade: Camera2D) -> void:
+	var original_world: Node = facade.get("_world_sim")
+	var fixture: HomeWorld = HomeWorld.new()
+	facade.set("_world_sim", fixture)
+	_rig.call("set_focus_bounds", Rect2())
+	_rig.set("_yaw", 0.0)
+	_check("Home lowest nonempty on-map id", int(facade.call("home_settlement_id")) == 2)
+	_rig.call("set_focus", Vector2(150, 150))
+	_rig.set("_following", true)
+	facade.set("_last_home_seconds", -INF)
+	facade.call("home_pressed")
+	var home: Dictionary = facade.call("camp_framing_report")
+	_check("first Home frames founding camp", home.get("scope") == "home" and int(home.get("settlement_id", -1)) == 2)
+	_check("Home cancels follow", not bool(_rig.call("is_following")))
+	_check("Home excludes other settlement", (home.get("points", []) as Array).size() == 3 and (_rig.call("target") as Vector3).x < 50)
+	facade.call("home_pressed")
+	var region: Dictionary = facade.call("camp_framing_report")
+	_check("second Home frames all eligible settlements", region.get("scope") == "region" and (region.get("points", []) as Array).size() == 6)
+	facade.set("_last_home_seconds", Time.get_ticks_msec() / 1000.0 - 2.0)
+	facade.call("home_pressed")
+	_check("expired Home repeat returns founding camp", (facade.call("camp_framing_report") as Dictionary).get("scope") == "home")
+	facade.set("_world_sim", original_world)
+	fixture.free()
+	_rig.call("set_map_size", Vector2(192, 192))
+	var maximum: float = _rig.call("max_distance_m")
+	_rig.call("set_focus", Vector2(96, 96))
+	_rig.call("set_distance", 950.0)
+	var camera: Camera3D = _rig.get("camera")
+	var a: Vector2 = camera.unproject_position(Vector3(96, 0, 0))
+	var b: Vector2 = camera.unproject_position(Vector3(96, 0, 192))
+	var fraction: float = absf(b.y - a.y) / root.get_visible_rect().size.y
+	_check("map cap fills eighty percent height", absf(fraction - 0.8) < 0.001)
+	_check("small map clamps effective maximum", maximum < 950 and is_equal_approx(float(_rig.call("distance_m")), maximum))
+	_rig.call("wheel_zoom", -1, root.get_visible_rect().size * 0.5)
+	_rig.call("_process", 1.0)
+	_check("wheel respects map ceiling", float(_rig.call("distance_m")) <= maximum + 0.001)
+	_rig.call("set_map_size", Vector2(2000, 2000))
+	_check("large map retains configured ceiling", is_equal_approx(float(_rig.call("max_distance_m")), 950.0))
+	_rig.call("set_map_size", Vector2.ZERO)
+	print("M1C_REGION_POLICY home_cases=6 map_cases=4 effective_max_m=%.6f viewport_height_fraction=%.6f" % [maximum, fraction])

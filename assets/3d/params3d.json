@@ -12,6 +12,8 @@
     "fov_deg": 45.0,
     "min_distance_m": 15.0,
     "max_distance_m": 950.0,
+    "map_view_height_fraction": 0.8,
+    "home_repeat_seconds": 1.5,
     "pitch_near_deg": 35.0,
     "pitch_far_deg": 46.0,
     "distance_by_zoom": [[0.25, 950.0], [0.5, 250.0], [1.0, 60.0], [2.0, 30.0], [4.0, 15.0]],

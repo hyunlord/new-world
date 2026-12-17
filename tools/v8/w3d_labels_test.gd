@@ -138,6 +138,7 @@ func _run() -> void:
 	var node_index: int = _nearest(nxs, nys, hearth)
 	if node_index >= 0:
 		var t: Vector2i = Vector2i(nxs[node_index], nys[node_index])
+		camera.call("center_on_tile", t)
 		labels.set("hover_tile", t)
 		await _frames(2)
 		var row: Dictionary = ArtData.binding("nodes", nkinds[node_index])
@@ -151,6 +152,7 @@ func _run() -> void:
 	var item_index: int = _nearest(ixs, iys, hearth)
 	if item_index >= 0:
 		var t: Vector2i = Vector2i(ixs[item_index], iys[item_index])
+		camera.call("center_on_tile", t)
 		labels.set("hover_tile", t)
 		await _frames(2)
 		var kinds: PackedInt64Array = overlay.get("item_kinds", PackedInt64Array())
@@ -161,6 +163,7 @@ func _run() -> void:
 	else:
 		print("W3D_LABELS INFO no item stack at tick 1; stack text covered by tile_text in the room check")
 	labels.set("hover_tile", Vector2i(-1, -1))
+	camera.call("center_on_tile", hearth)
 	# 4 a room label while the overlay is shown (a room row injected into RoomIndex, as get_rooms would index it).
 	var rooms: Node = main.get_node("RoomIndex")
 	var info: Dictionary = {"id": 7, "role": 2, "overridden": false, "tiles": 12, "beds": 0, "roofed": true, "dug": false, "doors": 1, "centre": hearth + Vector2i(1, 1)}

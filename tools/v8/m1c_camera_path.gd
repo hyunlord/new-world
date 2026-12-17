@@ -13,6 +13,7 @@ var tree: SceneTree
 var world: Node
 var rig: Node
 var out: String
+var maximum: float
 
 
 func run(p_tree: SceneTree, main: Node, p_out: String, mode: String) -> bool:
@@ -50,6 +51,7 @@ func run(p_tree: SceneTree, main: Node, p_out: String, mode: String) -> bool:
 			push_error("M1C path clock mismatch: " + str(clock))
 			return false
 		camera.call("center_on_camp")
+		maximum = float(rig.call("max_distance_m"))
 		rig.call("set_distance", DISTANCES[0])
 		var passed: bool
 		if mode == "tiles":
@@ -71,7 +73,7 @@ func _distance(fraction: float) -> float:
 	# Equal log-speed on each leg, with smooth turnarounds and exact endpoints.
 	var leg: float = 1.0 - absf(2.0 * fraction - 1.0)
 	var eased: float = leg * leg * (3.0 - 2.0 * leg)
-	return exp(lerpf(log(DISTANCES[0]), log(DISTANCES[-1]), eased))
+	return exp(lerpf(log(DISTANCES[0]), log(maximum), eased))
 
 
 func _path(label: String, clock: Dictionary, movie: bool) -> bool:
@@ -119,7 +121,7 @@ func _tiles(label: String, clock: Dictionary) -> bool:
 		if image == null or image.save_png(out.path_join(filename)) != OK:
 			push_error("M1C tile save failed: " + filename)
 			return false
-		shots.append({"file": filename, "distance_m": distance,
+		shots.append({"file": filename, "requested_distance_m": distance, "distance_m": float(rig.call("distance_m")),
 			"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			"labels": rig.get_parent().get_node("LabelLayer/Labels").call("drawn").duplicate(true)})
 	if clock != world.call("get_time_snapshot"):
@@ -134,7 +136,7 @@ func _metadata(clock: Dictionary) -> Dictionary:
 	return {"seed": 0, "paused": true, "time_snapshot": clock, "viewport": [1920, 1080],
 		"people": (SimReads.read(world, "get_agent_snapshot").get("ids", PackedInt64Array()) as PackedInt64Array).size(),
 		"settlements": SimReads.read(world, "get_settlement_snapshot"),
-		"vsync": "disabled", "max_fps": 0, "focus": str(rig.call("target"))}
+		"effective_max_distance_m": maximum, "vsync": "disabled", "max_fps": 0, "focus": str(rig.call("target"))}
 
 
 func _write(filename: String, data: Dictionary) -> bool:
