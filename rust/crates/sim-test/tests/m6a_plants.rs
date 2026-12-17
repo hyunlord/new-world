@@ -164,8 +164,9 @@ fn harvest_respects_reservation_and_creates_each_yield_exactly_once() {
         radius: 0,
     };
     let job = harvest::pick(res, &mut index, query).expect("ripe marked plant");
-    assert_eq!(harvest::work_ticks(res, tile, KnowledgeMask::MAX), 40);
-    assert_eq!(harvest::work_ticks(res, tile, KnowledgeMask::ZERO), 60);
+    // 40 and 60 minutes authored, in ticks of the 1,200-tick colony day (v5 M1b)
+    assert_eq!(harvest::work_ticks(res, tile, KnowledgeMask::MAX), 34);
+    assert_eq!(harvest::work_ticks(res, tile, KnowledgeMask::ZERO), 50);
     res.colony.reservations.insert(ReserveKey::Plant(tile), 999);
     assert!(harvest::pick(res, &mut index, query).is_none());
     res.colony.reservations.remove(&ReserveKey::Plant(tile));

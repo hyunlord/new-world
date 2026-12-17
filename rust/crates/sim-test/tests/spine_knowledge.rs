@@ -155,12 +155,14 @@ fn spine_era_steps_down_only_after_a_full_practice_window_below() {
             if works {
                 let mut k = engine.world.get::<&mut Knowledge>(*entity).expect("k");
                 for id in &neolithic {
-                    k.touch(*id, day * 1440);
+                    k.touch(*id, day * knowledge::DAY_TICKS);
                 }
             }
         }
         for slot in 0..6 {
-            engine.resources.current_tick = day * 1440 + slot * 240;
+            // six samples a day on the 1,200-tick colony day (v5 M1b)
+            engine.resources.current_tick =
+                day * knowledge::DAY_TICKS + slot * (knowledge::DAY_TICKS / 6);
             let (next, events) = compute(&engine.world, &engine.resources, &tech);
             let progress = u64::from(next.era_progress[1]);
             if progress < transition {
@@ -184,8 +186,12 @@ fn spine_era_steps_down_only_after_a_full_practice_window_below() {
     let (tick, value, cause, since) = changes[1];
     assert_eq!((value, cause), (0, 2), "{changes:?}");
     let since = since.expect("below when it falls");
-    assert_eq!(since, (last_day + window + 1) * 1440, "{changes:?}");
-    assert_eq!(tick, since + window * 1440, "{changes:?}");
+    assert_eq!(
+        since,
+        (last_day + window + 1) * knowledge::DAY_TICKS,
+        "{changes:?}"
+    );
+    assert_eq!(tick, since + window * knowledge::DAY_TICKS, "{changes:?}");
 }
 
 #[test]

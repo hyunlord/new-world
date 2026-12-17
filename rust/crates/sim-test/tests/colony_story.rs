@@ -15,6 +15,9 @@ use sim_core::rules::StoryRule;
 use sim_engine::{RuntimeSystem, SimEngine};
 use sim_systems::runtime::story::{self, simulate_schedule, StorytellerSystem};
 
+/// The colony day in ticks (v5 M1b).
+const DAY: u64 = 1_200;
+
 const DAYS: u32 = 48;
 
 fn schedule(seed: u64) -> Vec<sim_core::colony::story::Pressure> {
@@ -116,7 +119,7 @@ fn every_two_year_world_meets_a_cold_snap_and_beasts() {
 fn storyteller_days(engine: &mut SimEngine, days: u32) {
     let mut system = StorytellerSystem;
     for day in 0..days {
-        engine.resources.current_tick = u64::from(day) * 1_440;
+        engine.resources.current_tick = u64::from(day) * DAY;
         system.tick(&mut engine.world, &mut engine.resources);
     }
 }
@@ -190,8 +193,11 @@ fn winter_night(engine: &mut SimEngine) -> u64 {
         .society
         .firewood
         .expect("firewood rule");
+    let ticks_per_day = engine.resources.ticks_per_day;
+    let clock_offset_ticks = engine.resources.rules.clock_offset_ticks;
     (0..64u64)
-        .map(|k| 960 + k * 1_440)
+        // minute 0 (midnight) of each display day: one day minus the clock offset (08:00 start), in ticks
+        .map(|k| (k + 1) * ticks_per_day - clock_offset_ticks)
         .find(|t| {
             engine.resources.current_tick = *t;
             sim_systems::runtime::settlement::firewood::night_season(&engine.resources, &rule) == 3
@@ -346,7 +352,7 @@ fn a_drought_slows_forage_regrowth_for_its_days() {
                 next_regrow_day: 8,
             },
         );
-        engine.resources.current_tick = 6 * 1_440;
+        engine.resources.current_tick = 6 * DAY;
         if drought {
             story::try_force(
                 &mut engine.world,
@@ -433,10 +439,10 @@ fn illness_passes_only_to_those_sleeping_in_the_same_bedroom() {
         engine.resources.bed_of.insert(*id, inside[i]);
     }
     // The illness strikes the first roommate.
-    engine.resources.current_tick = 20 * 1_440;
+    engine.resources.current_tick = 20 * DAY;
     let (first, first_e) = *roommates[0].1;
     // A long illness, so it has many nights to pass on (the rule's 3 days are tested by recovery).
-    let until = engine.resources.current_tick + 15 * 1_440;
+    let until = engine.resources.current_tick + 15 * DAY;
     let _ = engine.world.insert_one(first_e, Sick { until });
     story::force(
         &mut engine.world,
@@ -451,7 +457,7 @@ fn illness_passes_only_to_those_sleeping_in_the_same_bedroom() {
     let mut system = StorytellerSystem;
     engine.resources.colony.story.next_check_day = 21;
     for day in 21..40u64 {
-        engine.resources.current_tick = day * 1_440;
+        engine.resources.current_tick = day * DAY;
         system.tick(&mut engine.world, &mut engine.resources);
     }
     let ever_sick: std::collections::BTreeSet<u64> = engine
@@ -509,7 +515,7 @@ fn an_illness_in_a_big_bedroom_strikes_each_sleeper_once_and_ends() {
             .bed_of
             .insert(*id, inside[i % inside.len()]);
     }
-    engine.resources.current_tick = 20 * 1_440;
+    engine.resources.current_tick = 20 * DAY;
     story::force(
         &mut engine.world,
         &mut engine.resources,
@@ -520,7 +526,7 @@ fn an_illness_in_a_big_bedroom_strikes_each_sleeper_once_and_ends() {
     engine.resources.colony.story.next_check_day = 21;
     let mut ended_on = None;
     for day in 21..120u64 {
-        engine.resources.current_tick = day * 1_440;
+        engine.resources.current_tick = day * DAY;
         system.tick(&mut engine.world, &mut engine.resources);
         if ended_on.is_none()
             && !engine
@@ -535,7 +541,7 @@ fn an_illness_in_a_big_bedroom_strikes_each_sleeper_once_and_ends() {
     let mut onsets: std::collections::BTreeMap<u64, u32> = std::collections::BTreeMap::new();
     let first_end = ended_on.expect("the illness ends");
     for e in engine.resources.chronicle.entries() {
-        if e.kind == ChronicleKind::Sick && e.tick < first_end * 1_440 {
+        if e.kind == ChronicleKind::Sick && e.tick < first_end * DAY {
             *onsets.entry(e.subject.unwrap_or(u64::MAX)).or_default() += 1;
         }
     }
@@ -608,7 +614,7 @@ fn a_major_waits_while_two_people_are_sick() {
         let _ = engine.world.insert_one(*e, Sick { until: u64::MAX });
     }
     let mut system = StorytellerSystem;
-    engine.resources.current_tick = u64::from(day) * 1_440;
+    engine.resources.current_tick = u64::from(day) * DAY;
     system.tick(&mut engine.world, &mut engine.resources);
     let story = &engine.resources.colony.story;
     assert!(
@@ -621,7 +627,7 @@ fn a_major_waits_while_two_people_are_sick() {
     );
     // One recovers: the drought begins the next day.
     let _ = engine.world.remove_one::<Sick>(sick[0]);
-    engine.resources.current_tick = u64::from(day + 1) * 1_440;
+    engine.resources.current_tick = u64::from(day + 1) * DAY;
     system.tick(&mut engine.world, &mut engine.resources);
     assert!(
         engine
@@ -652,7 +658,7 @@ fn a_major_waits_while_two_people_are_sick() {
     for (_, e) in adults(&m5).iter().take(2) {
         let _ = m5.world.insert_one(*e, Sick { until: u64::MAX });
     }
-    m5.resources.current_tick = u64::from(day) * 1_440;
+    m5.resources.current_tick = u64::from(day) * DAY;
     system.tick(&mut m5.world, &mut m5.resources);
     assert!(m5.resources.colony.story.is_active(PressureKind::Drought));
 }

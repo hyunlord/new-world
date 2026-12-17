@@ -64,7 +64,8 @@ pub fn sample(
             recipe.work_ticks,
             recipe.quality_add
         ),
-        (0, "knap_blade", 45, 0)
+        // 45 minutes authored, 38 ticks of the 1,200-tick colony day (v5 M1b)
+        (0, "knap_blade", 38, 0)
     );
     assert_eq!(recipe.inputs, vec![(ItemKind::Flint, 1)]);
     assert_eq!(recipe.output, (ItemKind::FlintBlade, 1));

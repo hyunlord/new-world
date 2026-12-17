@@ -242,9 +242,10 @@ fn quiet_sixty_ticks_releases_distant_pack_then_rearms_when_it_enters_radius() {
     }
     defence_tick(&mut engine, 10);
     assert_eq!(engine.resources.steward.defence.owned_ids.len(), 4);
-    defence_tick(&mut engine, 69);
+    // The 60-minute quiet window is 50 ticks of the 1,200-tick colony day (v5 M1b).
+    defence_tick(&mut engine, 59);
     assert_eq!(engine.resources.steward.defence.owned_ids.len(), 4);
-    defence_tick(&mut engine, 70);
+    defence_tick(&mut engine, 60);
     assert!(engine.resources.steward.defence.owned_ids.is_empty());
     defence_tick(&mut engine, 71);
     assert!(
@@ -319,12 +320,12 @@ fn distant_hunting_pack_keeps_first_response_until_it_approaches_without_redraft
         .filter(|e| e.kind == sim_core::chronicle::ChronicleKind::StewardDefence)
         .count();
     assert_eq!(batches, 1, "draft -> release -> re-draft");
-    // And once it has approached, 60 quiet ticks beyond the radius still release.
+    // And once it has approached, 60 quiet minutes (50 ticks of the 1,200-tick day) beyond the radius still release.
     place(&mut engine, hearth.0 + 25);
     defence_tick(&mut engine, 202);
-    defence_tick(&mut engine, 261);
+    defence_tick(&mut engine, 251);
     assert_eq!(engine.resources.steward.defence.owned_ids, first);
-    defence_tick(&mut engine, 262);
+    defence_tick(&mut engine, 252);
     assert!(engine.resources.steward.defence.owned_ids.is_empty());
 }
 
@@ -1136,9 +1137,10 @@ fn selected_retired_pack_near_outdoor_resident_rearms_without_replacing_defender
         p.y = hearth.1;
     }
     defence_tick(&mut engine, 141);
-    defence_tick(&mut engine, 200);
+    // 50 quiet ticks (60 minutes of the 1,200-tick colony day, v5 M1b)
+    defence_tick(&mut engine, 190);
     assert_eq!(engine.resources.steward.defence.owned_ids.len(), 2);
-    defence_tick(&mut engine, 201);
+    defence_tick(&mut engine, 191);
     assert!(engine.resources.steward.defence.owned_ids.is_empty());
 }
 

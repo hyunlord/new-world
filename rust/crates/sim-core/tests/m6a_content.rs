@@ -109,7 +109,8 @@ fn seasonal_species_preserve_frozen_supply_and_category_fallback() {
     let def = c.plant(root).expect("definition");
     assert_eq!(
         (def.yield_count, def.regrow_days, def.harvest_ticks),
-        (5, 2, 60)
+        // harvest authored as 60 minutes; the colony's 1,200-tick day (v5 M1b) makes it 50 ticks
+        (5, 2, 50)
     );
     assert_eq!(
         def.phases,

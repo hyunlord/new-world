@@ -83,7 +83,7 @@ pub fn ids_of(mask: KnowledgeMask) -> impl Iterator<Item = KnowledgeId> {
     (0..=u8::MAX).filter(move |i| mask & bit(*i) != 0)
 }
 
-/// Ticks per day of the knowledge clock (1 tick = 1 minute in every world).
+/// Ticks per day of the knowledge clock: the colony day (1,200 ticks since v5 M1b).
 pub const DAY_TICKS: u64 = crate::rules::COLONY_TICKS_PER_DAY;
 
 /// The day index of `tick` as an entry stores it (saturating).

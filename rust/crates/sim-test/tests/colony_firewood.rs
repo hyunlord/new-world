@@ -66,7 +66,8 @@ fn hearth_feed_turns_items_into_wood_one_for_one() {
     let (x0, y0, x1, y1) = stockpile_block(&engine, 4, 3).expect("stockpile");
     assert!(submit(&mut engine, Command::AddStockpile { x0, y0, x1, y1 }).accepted);
     // Evening of day 0 (18:00 → the burn window): empty the hearth, stock 30 firewood.
-    for _ in 0..1_000 {
+    // 1,000 minutes of the 1,440-minute display day (the colony day is 1,200 ticks since v5 M1b).
+    for _ in 0..1_000 * engine.resources.ticks_per_day / 1_440 {
         engine.tick();
     }
     for s in engine.resources.settlements.values_mut() {

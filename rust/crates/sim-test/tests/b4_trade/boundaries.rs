@@ -38,7 +38,7 @@ fn t_generation_counts_future_use_saturated_days_and_missing_components() {
         .as_mut()
         .expect("knowledge rule")
         .practice_days = 0;
-    e.resources.current_tick = (u64::from(u16::MAX) + 10) * 1440;
+    e.resources.current_tick = (u64::from(u16::MAX) + 10) * knowledge::DAY_TICKS;
     holder(&mut e, node, threshold, u16::MAX, false, true);
     holder(&mut e, node, threshold, u16::MAX - 1, false, true);
     assert_eq!(knowledge::day_of(e.resources.current_tick), u16::MAX);

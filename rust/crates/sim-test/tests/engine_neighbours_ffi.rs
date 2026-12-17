@@ -6,7 +6,7 @@ use sim_core::colony::knowledge::defs;
 use sim_core::colony::neighbours::VisitState;
 use sim_engine::SimEngine;
 
-const DAY: u64 = 1_440;
+const DAY: u64 = 1_200;
 
 #[test]
 fn caravan_available_stock_obeys_native_admission_without_changing_world() {
@@ -223,7 +223,8 @@ fn wave_initial_food_demand_scales_with_people_and_calendar_without_mutation() {
         joined: Vec::new(),
     });
     let commands = res.colony.command_log.clone();
-    for (ticks_per_day, expected) in [(1_440, 9.6), (720, 4.8)] {
+    // Need rates are per minute (v5 M1b): a day of any tick length needs the same food.
+    for (ticks_per_day, expected) in [(1_440, 9.6), (720, 9.6)] {
         res.ticks_per_day = ticks_per_day;
         let waves = res.colony.neighbours.waves.clone();
         let view = collect_wave(&res, 7);

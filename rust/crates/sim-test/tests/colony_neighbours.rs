@@ -22,7 +22,7 @@ use sim_systems::runtime::jobs::invariants::{self, ledger_of};
 use sim_systems::runtime::neighbours::{self, trade, NeighbourSystem};
 use sim_systems::runtime::story::StorytellerSystem;
 
-const DAY: u64 = 1_440;
+const DAY: u64 = 1_200;
 
 fn people(engine: &SimEngine) -> usize {
     engine.world.query::<&Agent>().iter().count()

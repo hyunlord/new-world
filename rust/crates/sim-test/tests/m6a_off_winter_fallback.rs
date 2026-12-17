@@ -88,8 +88,8 @@ fn run_to_first_winter(seed: u64) -> WinterStart {
 fn off_colony_without_orders_stores_food_at_the_hearth_before_winter() {
     for seed in [0, 1, 2] {
         let w = run_to_first_winter(seed);
-        // Display day 18 = raw tick 18 × 1440 − clock offset 480.
-        assert_eq!(w.tick, 25_440, "seed {seed}: winter start");
+        // Display day 18 = raw tick 18 × 1200 − clock offset 400 (1,200-tick colony day, v5 M1b).
+        assert_eq!(w.tick, 21_200, "seed {seed}: winter start");
         assert!(
             w.stock_choice_ticks > 0,
             "seed {seed}: no R2-1C stock_* node ran"

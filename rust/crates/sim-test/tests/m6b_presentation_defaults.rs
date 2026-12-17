@@ -37,13 +37,17 @@ fn stage1_policy_changes_are_explicit_against_published_base() {
     }
     let mut defence = base.rules.iter().find(|r| r.id == 7).unwrap().clone();
     let Action::Defence {
-        protect_residents, ..
+        protect_residents,
+        release_ticks,
+        ..
     } = &mut defence.action
     else {
         panic!("BASE rule 7 remains defence");
     };
     assert!(!*protect_residents);
     *protect_residents = true;
+    // The loaded rules hold tick spans of the 1,200-tick colony day (authored minutes x 1200/1440, v5 M1b).
+    *release_ticks = *release_ticks * 1_200 / 1_440;
     assert_eq!(current.rules.iter().find(|r| r.id == 7), Some(&defence));
     assert!(base
         .rules

@@ -53,7 +53,12 @@ fn c1_recipes_resolve() {
             !recipe.food_requirements.knowledge_any.is_empty(),
             "{name} gated"
         );
-        assert!((45..=120).contains(&recipe.work_ticks));
+        // 45-120 minutes authored = 38-100 ticks of the 1,200-tick colony day (v5 M1b)
+        assert!(
+            (38..=100).contains(&recipe.work_ticks),
+            "{name} {}",
+            recipe.work_ticks
+        );
     }
 }
 

@@ -628,7 +628,13 @@ fn an_unused_skill_fades_below_its_threshold_and_a_rusty_worker_can_craft() {
     let mut engine = knowledge_world(5, &["decay"]);
     let w = worker(&mut engine, 5, 5);
     know(&mut engine, w, &["hafting", "firewood_splitting"], 470);
-    for _ in 0..162 * 1440 + 1 {
+    // M1b converts 162 colony days from 233,280 to 194,400 ticks.
+    // This isolated fixture retains the baseline 1,440-tick clock, so use
+    // the colony calendar for the elapsed span, not the fixture's day length.
+    let colony_day_ticks = sim_core::rules::WorldRules::colony(5)
+        .calendar
+        .ticks_per_day;
+    for _ in 0..162 * colony_day_ticks + 1 {
         tick_checked(&mut engine);
     }
     let k = engine

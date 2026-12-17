@@ -63,7 +63,8 @@ fn player_cancellation_blocks_the_rule_for_two_days_and_scope_is_saved() {
         panic!("stockpile");
     };
     assert!(submit(&mut engine, Command::RemoveZoneArea { x0, y0, x1, y1 }).accepted);
-    assert!(engine.resources.steward.cooldowns[&order.0] >= 2880);
+    // two colony days (1,200 ticks each, v5 M1b)
+    assert!(engine.resources.steward.cooldowns[&order.0] >= 2 * 1_200);
     for _ in 0..360 {
         engine.tick();
     }

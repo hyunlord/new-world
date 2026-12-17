@@ -41,7 +41,7 @@ pub(super) fn fixture(seed: u64, node: u8, progress: u16) -> SimEngine {
         n.known = knowledge::bit(node);
         n.attitude = 100;
     }
-    e.resources.current_tick = u64::from(TODAY) * 1440;
+    e.resources.current_tick = u64::from(TODAY) * knowledge::DAY_TICKS;
     e.resources.colony.tech.progress_permille = progress;
     e.resources.colony.tech.states.clear();
     assert!(e.resources.colony.neighbours.caravans.is_empty());
