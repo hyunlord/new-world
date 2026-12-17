@@ -175,6 +175,69 @@ func _move_focus(point: Vector2) -> void:
 	_focus.z = point.y
 
 
+## Frame tile centres with their ground footprint; heights come from the existing terrain surface.
+func fit_ground_points(points: Array[Vector2]) -> bool:
+	var corners: Array[Vector3] = []
+	var radius: float = float(Data3D.param("camera.fit_tile_radius_m", 0.5))
+	for point: Vector2 in points:
+		for offset: Vector2 in [Vector2(-radius, -radius), Vector2(radius, -radius), Vector2(-radius, radius), Vector2(radius, radius)]:
+			var corner: Vector2 = point + offset
+			var height: float = float(_terrain.call("height_at", corner.x, corner.y)) if _terrain != null else 0.0
+			corners.append(Vector3(corner.x, height, corner.y))
+	return fit_points(corners)
+
+
+## Bounded perspective fit, including pitch easing, yaw, terrain elevation and clipping.
+## False means no input or no fit within the authored distance range; an oversized set stays at max distance.
+func fit_points(points: Array[Vector3]) -> bool:
+	if points.is_empty():
+		return false
+	var low_point: Vector3 = points[0]
+	var high_point: Vector3 = points[0]
+	for point: Vector3 in points:
+		if not point.is_finite():
+			return false
+		low_point = low_point.min(point)
+		high_point = high_point.max(point)
+	var centre: Vector3 = (low_point + high_point) * 0.5
+	set_focus(Vector2(centre.x, centre.z))
+	var low: float = float(Data3D.param("camera.min_distance_m", 15.0))
+	var high: float = float(Data3D.param("camera.max_distance_m", 950.0))
+	set_distance(low)
+	if _points_fit(points):
+		return true
+	set_distance(high)
+	if not _points_fit(points):
+		return false
+	# Keep the passing upper bound even when floating point resolution prevents further progress.
+	for _iteration: int in int(Data3D.param("camera.fit_iterations", 24)):
+		var middle: float = (low + high) * 0.5
+		set_distance(middle)
+		if _points_fit(points):
+			high = middle
+		else:
+			low = middle
+	set_distance(high)
+	return _points_fit(points)
+
+
+func _points_fit(points: Array[Vector3]) -> bool:
+	var size: Vector2 = get_viewport().get_visible_rect().size
+	var margin: float = float(Data3D.param("camera.fit_margin_fraction", 0.1))
+	var vertical: float = tan(deg_to_rad(camera.fov) * 0.5) * (1.0 - 2.0 * margin)
+	var horizontal: float = vertical * size.x / size.y
+	var pitch: float = deg_to_rad(pitch_degrees())
+	for point: Vector3 in points:
+		var relative: Vector3 = point - _focus
+		var side: float = cos(_yaw) * relative.x - sin(_yaw) * relative.z
+		var back: float = sin(_yaw) * relative.x + cos(_yaw) * relative.z
+		var up: float = cos(pitch) * relative.y - sin(pitch) * back
+		var depth: float = distance_m() - cos(pitch) * back - sin(pitch) * relative.y
+		if depth < camera.near or depth > camera.far or absf(side) > depth * horizontal or absf(up) > depth * vertical:
+			return false
+	return true
+
+
 func pan_screen(pixels: Vector2) -> void:
 	set_focus(Vector2(_focus.x, _focus.z) - (pixels / (zoom() * _px_per_tile)).rotated(-_yaw))
 

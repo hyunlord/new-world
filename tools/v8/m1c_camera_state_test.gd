@@ -85,6 +85,43 @@ func _test_follow(facade: Camera2D) -> void:
 	_rig.set("selected_body", provider)
 
 
+func _test_fit(facade: Camera2D) -> void:
+	var camera: Camera3D = _rig.get("camera")
+	var size: Vector2 = root.get_visible_rect().size
+	var safe: Rect2 = Rect2(size * 0.1 - Vector2.ONE * 0.02, size * 0.8 + Vector2.ONE * 0.04)
+	_rig.call("set_focus_bounds", Rect2())
+	for yaw: float in [0.0, PI * 0.25, PI * 0.5, PI, PI * 1.5]:
+		_rig.set("_yaw", yaw)
+		for span: float in [1.0, 30.0, 100.0, 250.0]:
+			var points: Array[Vector3] = [Vector3(96 - span, 0, 96 - span), Vector3(96 + span, 7, 96 - span), Vector3(96 - span, -3, 96 + span), Vector3(96 + span, 0, 96 + span)]
+			_check("perspective fit succeeds", bool(_rig.call("fit_points", points)))
+			for point: Vector3 in points:
+				_check("fitted point projects within margin", safe.has_point(camera.unproject_position(point)))
+			_check("fit mirrors facade", facade.position.is_equal_approx(Vector2(96, 96) * 64.0))
+	var target: Vector3 = _rig.call("target")
+	var distance: float = _rig.call("distance_m")
+	var empty: Array[Vector3] = []
+	_check("empty fit rejected", not bool(_rig.call("fit_points", empty)))
+	var invalid: Array[Vector3] = [Vector3(INF, 0, 0)]
+	_check("invalid fit rejected", not bool(_rig.call("fit_points", invalid)))
+	_check("invalid fit leaves state intact", target == _rig.call("target") and is_equal_approx(distance, float(_rig.call("distance_m"))))
+	var huge: Array[Vector3] = [Vector3(-10000, 0, -10000), Vector3(10000, 0, 10000)]
+	_check("oversized fit reports failure", not bool(_rig.call("fit_points", huge)))
+	_check("oversized fit respects distance cap", is_equal_approx(float(_rig.call("distance_m")), 950.0))
+	var tiny: Array[Vector3] = [Vector3(96, 0, 96)]
+	_check("single point fits", bool(_rig.call("fit_points", tiny)))
+	_check("small fit respects minimum", is_equal_approx(float(_rig.call("distance_m")), 15.0))
+	_rig.set("_yaw", 0.0)
+	facade.call("center_on_camp")
+	var camp: Dictionary = facade.call("camp_points")
+	for point: Vector2 in camp["houses"] + camp["people"]:
+		_check("Home routes through perspective fit", safe.has_point(camera.unproject_position(Vector3(point.x / 64.0, 0, point.y / 64.0))))
+	facade.call("center_on_camp_at", 2.0)
+	_check("explicit capture zoom preserved", is_equal_approx(float(_rig.call("distance_m")), 30.0))
+	facade.call("_cancel_camp_framing")
+	print("M1C_FIT_CASES projection_sets=20 invalid=2 oversized=1 home=1 explicit_zoom=1")
+
+
 func _run() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -191,6 +228,7 @@ func _run() -> void:
 		_rig.call("set_distance", 15.0)
 		sky.call("_apply_camera_fog")
 		_check("close fog restored", is_equal_approx(environment.fog_density, near_density))
+	_test_fit(facade)
 	_test_follow(facade)
 	_check("clock unchanged", before == SimReads.read(world, "get_time_snapshot"))
 	print("M1C_CAMERA_STATE_DONE failures=%d max_flat_anchor_m=%.8f" % [_failures, worst])

@@ -537,6 +537,12 @@ func _fit_camp(hearth: Vector2) -> void:
 	var people: Array[Vector2] = points["people"]
 	if houses.is_empty() and people.is_empty():
 		return
+	if perspective_rig != null and _explicit_zoom <= 0.0:
+		var ground_points: Array[Vector2] = []
+		for point: Vector2 in houses + people:
+			ground_points.append(point / View.TILE)
+		perspective_rig.call("fit_ground_points", ground_points)
+		return
 	people.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(hearth) < b.distance_squared_to(hearth))
 	# PLAY0c2: Home starts from the default zoom each time, so it steps back in when the village draws together again.
 	_set_frame_zoom(_explicit_zoom if _explicit_zoom > 0.0 else float(ArtData.param("camera.default_zoom", 1.0)))
