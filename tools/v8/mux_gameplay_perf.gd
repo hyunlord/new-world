@@ -141,7 +141,7 @@ func _phase(enabled: bool, speed: int, settings_dir: String) -> void:
 	var samples: Array[Dictionary] = []
 	var intervals: Array[float] = []
 	var boundaries: Array[Dictionary] = []
-	var phase: Dictionary = {"label": label, "steward_enabled": enabled, "speed": speed, "expected_ticks_per_second": 12 * speed, "world": info, "view": stable_view, "population_start": _population(), "start_tick": 0, "raw_samples": samples, "planning_boundary_frames": boundaries, "complete": false}
+	var phase: Dictionary = {"label": label, "steward_enabled": enabled, "speed": speed, "expected_ticks_per_second": int(info["ticks_per_second_at_1x"]) * speed, "world": info, "view": stable_view, "population_start": _population(), "start_tick": 0, "raw_samples": samples, "planning_boundary_frames": boundaries, "complete": false}
 	phases.append(phase)
 	var previous_tick: int = 0
 	var previous_draw: int = Time.get_ticks_usec()
@@ -172,7 +172,7 @@ func _phase(enabled: bool, speed: int, settings_dir: String) -> void:
 	phase["end_tick"] = _tick()
 	phase["wall_seconds"] = wall_seconds
 	phase["observed_ticks_per_second"] = float(previous_tick) / wall_seconds if wall_seconds > 0.0 else 0.0
-	phase["cadence_fraction_of_expected"] = float(phase["observed_ticks_per_second"]) / float(12 * speed)
+	phase["cadence_fraction_of_expected"] = float(phase["observed_ticks_per_second"]) / float(int(info["ticks_per_second_at_1x"]) * speed)
 	phase["population_end"] = _population()
 	phase["frame_interval_ms"] = _summary(intervals)
 	var summary: Dictionary = phase["frame_interval_ms"]

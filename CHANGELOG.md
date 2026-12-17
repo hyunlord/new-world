@@ -1,3 +1,8 @@
+## M1b wall-clock pacing correction — 2026-12-17
+
+### Fixed
+- Drive the live bridge at the configured 10 Hz (40 ticks/s at 4x), matching 1,200-tick days to 120 real seconds at 1x. The camera and gameplay measurement read the same bridge metadata; headless tick rules are unchanged.
+
 # Changelog
 
 ## v5 M1b — 1,200-tick days and the life clock (2026-12-17)

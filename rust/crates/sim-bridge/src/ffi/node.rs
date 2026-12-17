@@ -126,7 +126,7 @@ pub struct WorldSimNode {
     /// accumulator so 0.25× genuinely quarters the tick rate (true continuous
     /// scaling, not process-gating stutter). Clamped to `0.0..=4.0` via
     /// [`clamp_sim_speed`]. Determinism is unaffected — only how much
-    /// wall-time feeds the fixed-timestep loop changes, never `FIXED_DT`.
+    /// wall-time feeds the fixed-timestep loop changes, never `fixed_dt`.
     sim_speed: f64,
     mux2_profile: Option<Mux2Profile>,
     visible_action_revision_base: i64,
@@ -192,24 +192,39 @@ impl WorldSimNode {
     }
 }
 
-/// Ticks fed per real second at 1× (ADR 0004, M1): one tick is one simulated
-/// minute, so a simulated day (1,440 ticks) lasts 120 s at 1×; 2×/3×/4× feed
-/// 24/36/48 ticks per second.
-pub const TICKS_PER_SECOND_AT_1X: f64 = 12.0;
-/// Fixed simulation timestep of the Gaffer accumulator.
-const FIXED_DT: f64 = 1.0 / TICKS_PER_SECOND_AT_1X;
-/// Spiral-of-death cap: at most this many ticks per frame; a larger backlog
-/// is dropped (4× = 48 ticks/s needs ≥ 6 frames per second).
+/// Real-time pacing is bridge configuration, separate from authoritative tick state.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TimeContract {
+    ticks_per_second_at_1x: u32,
+}
+
+static TIME_CONTRACT: std::sync::LazyLock<TimeContract> = std::sync::LazyLock::new(|| {
+    let contract: TimeContract = ron::from_str(include_str!("../../data/time.ron"))
+        .expect("embedded bridge time contract must parse");
+    assert!(
+        contract.ticks_per_second_at_1x > 0,
+        "tick rate must be positive"
+    );
+    contract
+});
+
+/// Ticks fed per real second at 1x, shared with the camera through world metadata.
+pub fn ticks_per_second_at_1x() -> u32 {
+    TIME_CONTRACT.ticks_per_second_at_1x
+}
+
+/// Spiral-of-death cap: at most this many ticks per frame; a larger backlog is dropped.
 pub const MAX_TICKS_PER_FRAME: u32 = 8;
 const MAX_ITERS_PER_FRAME: u32 = MAX_TICKS_PER_FRAME;
 
-/// Real seconds one simulated day lasts at speed `speed` (0 = never).
+/// Real seconds one colony day lasts at speed `speed` (0 = never).
 pub fn seconds_per_day(speed: f64) -> f64 {
     let speed = clamp_sim_speed(speed);
     if speed <= 0.0 {
         f64::INFINITY
     } else {
-        1440.0 / (TICKS_PER_SECOND_AT_1X * speed)
+        sim_core::rules::COLONY_TICKS_PER_DAY as f64 / (f64::from(ticks_per_second_at_1x()) * speed)
     }
 }
 
@@ -233,7 +248,7 @@ impl INode for WorldSimNode {
     /// time on a slow frame.
     fn process(&mut self, delta: f64) {
         // V7 Section 16-γ — scale wall-time by `sim_speed` before feeding the
-        // accumulator. Only the INPUT to the Gaffer loop is scaled; FIXED_DT
+        // accumulator. Only the INPUT to the Gaffer loop is scaled; fixed_dt
         // and the MAX_ITERS_PER_FRAME guard below are unchanged, so per-tick
         // determinism is preserved.
         let process_start = self
@@ -254,9 +269,10 @@ impl INode for WorldSimNode {
             profile.tick.tick_us.clear();
             profile.tick.ticks = 0;
         }
+        let fixed_dt = 1.0 / f64::from(ticks_per_second_at_1x());
         self.accumulator += delta * self.sim_speed;
         let mut iters: u32 = 0;
-        while self.accumulator >= FIXED_DT && iters < MAX_ITERS_PER_FRAME {
+        while self.accumulator >= fixed_dt && iters < MAX_ITERS_PER_FRAME {
             if let Some(profile) = self.mux2_profile.as_mut() {
                 let tick_start = std::time::Instant::now();
                 self.engine.tick_profiled(&mut profile.tick);
@@ -266,11 +282,11 @@ impl INode for WorldSimNode {
             } else {
                 self.engine.tick();
             }
-            self.accumulator -= FIXED_DT;
+            self.accumulator -= fixed_dt;
             iters += 1;
         }
-        if self.accumulator > FIXED_DT * MAX_ITERS_PER_FRAME as f64 {
-            self.accumulator = FIXED_DT;
+        if self.accumulator > fixed_dt * MAX_ITERS_PER_FRAME as f64 {
+            self.accumulator = fixed_dt;
         }
         if let (Some(profile), Some(start)) = (self.mux2_profile.as_mut(), process_start) {
             profile.process_ns = profile.process_ns.saturating_add(mux2_elapsed_ns(start));
@@ -1951,4 +1967,20 @@ pub fn enqueue_building_placed(resources: &mut SimResources, x: i32, y: i32, rad
             radius: radius as u32,
         });
     true
+}
+
+#[cfg(test)]
+mod time_contract_tests {
+    use super::*;
+
+    #[test]
+    fn colony_wall_clock_contract() {
+        // M1b: dt=0.1s, 1,200 ticks/day, pause/1x/2x/4x.
+        assert_eq!(ticks_per_second_at_1x(), 10);
+        assert!(seconds_per_day(0.0).is_infinite());
+        for (speed, seconds, ticks) in [(1.0, 120.0, 10.0), (2.0, 60.0, 20.0), (4.0, 30.0, 40.0)] {
+            assert_eq!(seconds_per_day(speed), seconds);
+            assert_eq!(f64::from(ticks_per_second_at_1x()) * speed, ticks);
+        }
+    }
 }

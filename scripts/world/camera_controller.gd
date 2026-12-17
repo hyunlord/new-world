@@ -28,7 +28,6 @@ const MARGIN_TILES: int = 4
 const SPEED_KEYS: Dictionary = {KEY_1: 1.0, KEY_2: 2.0, KEY_3: 3.0, KEY_4: 4.0}
 # Centre on the camp: Home, or H for keyboards without a Home key (C opens the chronicle).
 const HOME_KEYS: Array[Key] = [KEY_HOME, KEY_H]
-const TICKS_PER_SECOND_AT_1X: int = 12
 ## M2: Space pauses (P became the priority table).
 const PAUSE_KEYS: Array[Key] = [KEY_SPACE, KEY_PAUSE]
 const ZOOM_SECONDS: float = 0.12
@@ -121,7 +120,9 @@ func is_paused() -> bool:
 
 ## Ticks fed per real second at the current speed (0 when paused).
 func ticks_per_second() -> int:
-	return 0 if _paused else int(_speed) * TICKS_PER_SECOND_AT_1X
+	if _paused or _world_sim == null:
+		return 0
+	return int(_speed) * int(SimReads.read(_world_sim, "get_world_info").get("ticks_per_second_at_1x", 0))
 
 
 ## Godot 4.6 dispatches a gesture twice; viewport transforms create new objects

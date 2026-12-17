@@ -109,7 +109,7 @@ pub use engine_build::{
 };
 pub use node::enqueue_building_placed;
 pub use node::WorldSimNode;
-pub use node::{clamp_sim_speed, seconds_per_day, MAX_TICKS_PER_FRAME, TICKS_PER_SECOND_AT_1X};
+pub use node::{clamp_sim_speed, seconds_per_day, ticks_per_second_at_1x, MAX_TICKS_PER_FRAME};
 pub use reads_agent::{collect_agent_detail, AgentDetailRow, AGENT_DETAIL_DICT_KEYS};
 pub use reads_agent::{collect_relationship_snapshot, RelationshipSnapshotRow};
 pub use reads_settlement::{

@@ -209,6 +209,7 @@ buildings are independent from their reserved automatic-growth zone definitions.
 | `width` | int | map width in tiles (colony: 192) |
 | `height` | int | map height in tiles (colony: 192) |
 | `ticks_per_day` | int | ticks per day |
+| `ticks_per_second_at_1x` | int | Real-time tick rate from `sim-bridge/data/time.ron`; 10 for M1b |
 | `move_interval_ticks` | int | ticks between movement steps (the view tweens a step over this) |
 | `clock_offset_ticks` | int | display clock offset (colony: 480 = 08:00) |
 | `ticks_per_year` | int | M1.5: `CalendarRule::ticks_per_year` (calendar years) |

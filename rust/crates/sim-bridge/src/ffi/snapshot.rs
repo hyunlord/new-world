@@ -814,6 +814,8 @@ pub struct WorldInfoSnapshot {
     pub height: u32,
     /// Simulation ticks per day.
     pub ticks_per_day: u64,
+    /// Real-time pacing at 1x, from the bridge time contract.
+    pub ticks_per_second_at_1x: u32,
     /// Ticks between agent movement opportunities.
     pub move_interval_ticks: u64,
     /// Display clock offset from elapsed ticks.
@@ -832,6 +834,7 @@ pub fn collect_world_info(resources: &SimResources) -> WorldInfoSnapshot {
         width: resources.tile_grid.width,
         height: resources.tile_grid.height,
         ticks_per_day: resources.ticks_per_day,
+        ticks_per_second_at_1x: super::node::ticks_per_second_at_1x(),
         move_interval_ticks: resources.rules.agent.move_interval_ticks,
         clock_offset_ticks: resources.rules.clock_offset_ticks,
         ticks_per_year: resources.rules.calendar.ticks_per_year(),
@@ -845,6 +848,10 @@ pub(super) fn world_info_to_dict(snapshot: WorldInfoSnapshot) -> VarDictionary {
     dict.set("width", snapshot.width as i64);
     dict.set("height", snapshot.height as i64);
     dict.set("ticks_per_day", snapshot.ticks_per_day as i64);
+    dict.set(
+        "ticks_per_second_at_1x",
+        snapshot.ticks_per_second_at_1x as i64,
+    );
     dict.set("move_interval_ticks", snapshot.move_interval_ticks as i64);
     dict.set("clock_offset_ticks", snapshot.clock_offset_ticks as i64);
     dict.set("ticks_per_year", snapshot.ticks_per_year as i64);
