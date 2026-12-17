@@ -28,6 +28,70 @@ func _selected_body() -> Dictionary:
 	return _follow_body
 
 
+## Exercise the installed picker and real height field before isolating flat-plane geometry.
+## Surface/reprojection checks do not prove first-hit correctness at cliffs or roof occlusion.
+func _test_terrain_picker() -> void:
+	var view: Node = _rig.get_parent()
+	var terrain: Node = view.get("terrain")
+	var picker: Callable = _rig.get("ground_picker")
+	var camera: Camera3D = _rig.get("camera")
+	_check("real terrain provider installed", terrain != null and picker.is_valid())
+	if terrain == null or not picker.is_valid():
+		return
+	var width: int = int(terrain.get("width"))
+	var height: int = int(terrain.get("height"))
+	_check("terrain dimensions ready", width > 0 and height > 0)
+	if width <= 0 or height <= 0:
+		return
+	var original_focus: Vector3 = _rig.call("target")
+	var original_yaw: float = float(_rig.get("_yaw"))
+	var original_distance: float = float(_rig.call("distance_m"))
+	var original_bounds: Rect2 = _rig.get("_focus_bounds")
+	_rig.call("set_focus_bounds", Rect2())
+	var low: Vector3 = Vector3(0, INF, 0)
+	var high: Vector3 = Vector3(0, -INF, 0)
+	for x: int in range(0, width, 8):
+		for z: int in range(0, height, 8):
+			var point: Vector3 = Vector3(x + 0.5, float(terrain.call("height_at", x + 0.5, z + 0.5)), z + 0.5)
+			if point.y < low.y:
+				low = point
+			if point.y > high.y:
+				high = point
+	_check("terrain coverage is not flat", high.y - low.y > 0.01)
+	var surface_error: float = 0.0
+	var projection_error: float = 0.0
+	var anchor_error: float = 0.0
+	var cases: int = 0
+	var screen: Vector2 = root.get_visible_rect().size * 0.5
+	for point: Vector3 in [low, high]:
+		for yaw: float in [0.0, PI * 0.5, PI, PI * 1.5]:
+			_rig.set("_yaw", yaw)
+			for distance: float in [15.0, 60.0, 250.0, 950.0]:
+				_rig.call("set_focus", Vector2(point.x, point.z))
+				_rig.call("set_distance", distance)
+				var hit: Vector3 = picker.call(screen)
+				_check("terrain hit finite", hit.is_finite())
+				surface_error = maxf(surface_error, absf(hit.y - float(terrain.call("height_at", hit.x, hit.z))))
+				projection_error = maxf(projection_error, camera.unproject_position(hit).distance_to(screen))
+				_check("terrain hit in front", not camera.is_position_behind(hit))
+				# Move inward at the far cap and outward elsewhere so every case actually zooms.
+				_rig.call("wheel_zoom", 1 if distance == 950.0 else -1, screen)
+				for _frame: int in 90:
+					_rig.call("_process", 1.0 / 60.0)
+					var moved: Vector3 = picker.call(screen)
+					anchor_error = maxf(anchor_error, Vector2(moved.x - hit.x, moved.z - hit.z).length())
+				_check("terrain zoom changed distance", absf(float(_rig.call("distance_m")) - distance) > 1.0)
+				cases += 1
+	_check("terrain surface residual under 2 mm", surface_error < 0.002)
+	_check("terrain ray reprojection under 0.02 px", projection_error < 0.02)
+	_check("terrain anchor residual under 2 mm", anchor_error < 0.002)
+	print("M1C_TERRAIN_CASES cases=%d height_span_m=%.6f surface_m=%.8f projection_px=%.8f anchor_m=%.8f" % [cases, high.y - low.y, surface_error, projection_error, anchor_error])
+	_rig.set("_yaw", original_yaw)
+	_rig.call("set_focus_bounds", original_bounds)
+	_rig.call("set_focus", Vector2(original_focus.x, original_focus.z))
+	_rig.call("set_distance", original_distance)
+
+
 func _test_follow(facade: Camera2D) -> void:
 	var provider: Callable = _rig.get("selected_body")
 	_check("selected body provider installed", provider.is_valid())
@@ -234,7 +298,8 @@ func _run() -> void:
 		await process_frame
 		ready_frames += 1
 	print("M1C_FOLLOW_READY frames=%d bodies=%d" % [ready_frames, (people.call("bodies", 0) as Array).size()])
-	# Isolate geometry from terrain: raised-terrain first-hit behavior has its own pending coverage.
+	_test_terrain_picker()
+	# Isolate the remaining geometry tests from terrain; cliff first-hit coverage is still pending.
 	_rig.set("_terrain", null)
 	_rig.set("_focus", Vector3.ZERO)
 	_rig.set("ground_picker", _flat_hit)
