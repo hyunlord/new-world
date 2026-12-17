@@ -238,6 +238,21 @@ func _points_fit(points: Array[Vector3]) -> bool:
 	return true
 
 
+## Move the focus-plane point at screen centre by a requested HUD translation.
+## Callers must reproject their geometry: perspective bodies do not share one screen-space shift.
+func shift_focus_on_screen(pixels: Vector2) -> bool:
+	if not pixels.is_finite():
+		return false
+	var screen: Vector2 = get_viewport().get_visible_rect().size * 0.5 + pixels
+	var origin: Vector3 = camera.project_ray_origin(screen)
+	var ray: Vector3 = camera.project_ray_normal(screen)
+	if ray.y >= 0.0:
+		return false
+	var hit: Vector3 = origin + ray * ((_focus.y - origin.y) / ray.y)
+	set_focus(Vector2(2.0 * _focus.x - hit.x, 2.0 * _focus.z - hit.z))
+	return true
+
+
 func pan_screen(pixels: Vector2) -> void:
 	set_focus(Vector2(_focus.x, _focus.z) - (pixels / (zoom() * _px_per_tile)).rotated(-_yaw))
 

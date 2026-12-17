@@ -131,6 +131,44 @@ func _test_fit(facade: Camera2D) -> void:
 	print("M1C_FIT_CASES projection_sets=25 expected_fit=24 expected_capped=1 invalid=2 oversized=1 home=1 explicit_zoom=1")
 
 
+func _test_hud_fit(facade: Camera2D) -> void:
+	var camera: Camera3D = _rig.get("camera")
+	var viewport: Rect2 = root.get_visible_rect()
+	_rig.call("set_focus_bounds", Rect2())
+	for yaw: float in [0.0, PI * 0.25, PI * 0.5, PI]:
+		_rig.set("_yaw", yaw)
+		for distance: float in [15.0, 60.0, 250.0, 950.0]:
+			_rig.call("set_focus", Vector2(96, 96))
+			_rig.call("set_distance", distance)
+			var focus: Vector3 = _rig.call("target")
+			var shift: Vector2 = Vector2(70, -40)
+			_check("HUD focus shift accepted", bool(_rig.call("shift_focus_on_screen", shift)))
+			_check("HUD focus projects to requested screen point", camera.unproject_position(focus).distance_to(viewport.size * 0.5 + shift) < 0.02)
+	_rig.set("_yaw", 0.0)
+	facade.call("center_on_camp")
+	facade.call("_cancel_camp_framing")
+	var bodies: Array = _rig.get_parent().get("people").call("bodies", 0)
+	var ids: Array[int] = []
+	for body: Dictionary in bodies:
+		ids.append(int(body["id"]))
+	var houses: Array[Vector2] = []
+	var clear: Array[Rect2] = []
+	_check("HUD real bodies available", not ids.is_empty())
+	_check("HUD accepts actual clear bounds", bool(facade.call("_place_perspective_camp", Vector2(20, 10), ids, houses, clear, viewport)))
+	var original: Vector3 = _rig.call("target")
+	var blocked: Array[Rect2] = [viewport]
+	_check("HUD rejects obstructed reprojection", not bool(facade.call("_place_perspective_camp", Vector2(20, 10), ids, houses, blocked, viewport)))
+	_check("HUD rejection restores focus", original.is_equal_approx(_rig.call("target")))
+	_check("HUD rejection restores mirror", facade.position.is_equal_approx(Vector2(original.x, original.z) * 64.0))
+	var missing: Array[int] = [-1]
+	_check("HUD rejects missing body", not bool(facade.call("_place_perspective_camp", Vector2.ZERO, missing, houses, clear, viewport)))
+	_rig.call("set_focus_bounds", Rect2(Vector2(original.x, original.z), Vector2.ONE))
+	_check("HUD clamp cannot fake success", not bool(facade.call("_place_perspective_camp", Vector2(200, 100), ids, houses, blocked, viewport)))
+	_rig.call("set_focus_bounds", Rect2())
+	_check("HUD rejects nonfinite shift", not bool(_rig.call("shift_focus_on_screen", Vector2(INF, 0))))
+	print("M1C_HUD_CASES focus_projections=16 actual_bodies=%d rejection_restore=1 missing_body=1 clamped=1" % ids.size())
+
+
 func _run() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -238,6 +276,7 @@ func _run() -> void:
 		sky.call("_apply_camera_fog")
 		_check("close fog restored", is_equal_approx(environment.fog_density, near_density))
 	_test_fit(facade)
+	_test_hud_fit(facade)
 	_test_follow(facade)
 	_check("clock unchanged", before == SimReads.read(world, "get_time_snapshot"))
 	print("M1C_CAMERA_STATE_DONE failures=%d max_flat_anchor_m=%.8f" % [_failures, worst])

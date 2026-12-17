@@ -683,16 +683,23 @@ func _frame_camp() -> void:
 		else:
 			outside.append(bits)
 	_frame_camp_pending = false
+	var included_houses: Array[Vector2] = []
 	# PLAY0c: houses on screen stay on screen (and clear of panels) through the shift.
 	for point: Vector2 in camp_points()["houses"]:
 		var house: Rect2 = Rect2(ViewProjection.world_to_screen(point) - Vector2(4, 4), Vector2(8, 8))
 		if viewport.encloses(house):
 			bodies.append(house)
+			included_houses.append(point)
 	var result: Dictionary = MarkerLayout.frame_translation(bodies, obstacles, viewport)
 	_camp_report = {"status": "no_fit", "ids": included, "outside_ids": outside, "bodies": bodies, "obstacles": obstacles, "translation": Vector2.ZERO}
 	if not bool(result["found"]):
 		return
 	var shift: Vector2 = result["translation"]
+	if perspective_rig != null:
+		var placed: bool = _place_perspective_camp(shift, included, included_houses, obstacles, viewport)
+		_camp_report["status"] = "placed" if placed else "no_perspective_fit"
+		_camp_report["requested_translation"] = shift
+		return
 	var original: Vector2 = position
 	position -= (shift / zoom.x).rotated(screen_rotation)
 	_clamp_position()
@@ -704,3 +711,24 @@ func _frame_camp() -> void:
 		return
 	_camp_report["status"] = "placed"
 	_camp_report["translation"] = achieved
+
+
+## Accept only actual reprojected bounds, restoring focus when the proposed HUD shift cannot fit.
+func _place_perspective_camp(shift: Vector2, ids: Array[int], houses: Array[Vector2], obstacles: Array[Rect2], viewport: Rect2) -> bool:
+	var original: Vector3 = perspective_rig.call("target")
+	if not bool(perspective_rig.call("shift_focus_on_screen", shift)):
+		return false
+	var projected: Array[Rect2] = []
+	for bits: int in ids:
+		var body: Rect2 = ViewProjection.person_rect(bits)
+		if not body.has_area():
+			perspective_rig.call("set_focus", Vector2(original.x, original.z))
+			return false
+		projected.append(body)
+	for point: Vector2 in houses:
+		projected.append(Rect2(ViewProjection.world_to_screen(point) - Vector2(4, 4), Vector2(8, 8)))
+	if not MarkerLayout.frame_translation_clear(projected, obstacles, viewport, Vector2.ZERO):
+		perspective_rig.call("set_focus", Vector2(original.x, original.z))
+		return false
+	_camp_report["bodies"] = projected
+	return true
