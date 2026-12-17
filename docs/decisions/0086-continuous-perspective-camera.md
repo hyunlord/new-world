@@ -2,7 +2,7 @@
 
 ## Date
 
-2026-12-17. Status: implemented locally in v8/v5-m1c; performance acceptance and planner landing pending.
+2026-12-17. Status: implemented locally in v8/v5-m1c; performance accepted 2026-12-18; planner review/landing pending.
 
 ## Context
 

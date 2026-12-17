@@ -34,7 +34,7 @@
   columns in the colony probe; env-gated (`WORLDSIM_MUX2_PROFILE=1`) house-planner reject counters and zone-growth
   telemetry.
 
-## v5 M1c — continuous perspective camera (2026-12-17, local; acceptance pending)
+## v5 M1c — continuous perspective camera (2026-12-18, local; review ready)
 
 ### Added
 
@@ -45,7 +45,7 @@
 
 - Camera2D mirrors the 3D rig; legacy zoom shortcuts request configured distances. Perspective pitch and fog ease with distance.
 - Small maps cap distance at an 80% viewport-height ground span; 950 m remains the configured ceiling. Region labels and fractional zoom readouts stay readable.
-- [M1c decisions](docs/v8/m1c/DECISIONS.md) distinguish verified geometry/video from pending performance; genuine three-settlement acceptance is deferred to M3 by planner D-V5M1C-7. No simulation, bridge or localization changes.
+- [M1c decisions](docs/v8/m1c/DECISIONS.md) record verified geometry/video and native interleaved/live performance (all ten phases: zero frames >33 ms); genuine three-settlement acceptance is deferred to M3 by planner D-V5M1C-7. No simulation, bridge or localization changes.
 
 ## v5 M1a — determinism tooling and fast smoke gate (2026-12-16)
 
