@@ -10,10 +10,11 @@
 # tick plus the final whole-state digest, and asserts every line identical across the two builds. On a mismatch it
 # prints the first differing line and the tools/v8/first_divergence.sh command that localises it.
 # Env: SMOKE_SEEDS (0..3), SMOKE_DAYS (60), SMOKE_EVERY (sampled tick period), SMOKE_JOBS (cargo -j, 10).
+# D-V5M1-11: sample once per M1b day (1,200 ticks); use SMOKE_EVERY=60 for dense divergence diagnosis.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 LOG="${1:-$(mktemp -d)}"; mkdir -p "$LOG"; LOG="$(cd "$LOG" && pwd -P)"
-SEEDS="${SMOKE_SEEDS:-0..3}" DAYS="${SMOKE_DAYS:-60}" EVERY="${SMOKE_EVERY:-60}" JOBS="${SMOKE_JOBS:-10}"
+SEEDS="${SMOKE_SEEDS:-0..3}" DAYS="${SMOKE_DAYS:-60}" EVERY="${SMOKE_EVERY:-1200}" JOBS="${SMOKE_JOBS:-10}"
 T0=$(date +%s)
 cd "$ROOT/rust" || exit 2
 build() { # name env...
