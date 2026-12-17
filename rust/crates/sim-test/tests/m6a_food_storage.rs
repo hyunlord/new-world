@@ -217,9 +217,11 @@ fn a_missing_birth_record_is_an_invariant_failure_not_fresh_food() {
 fn maintenance_is_scheduled_on_the_world_calendar_boundary() {
     let (_, res) = scene();
     let system = food::FoodDailySystem::new(&res);
-    assert_eq!(system.tick_interval(), res.ticks_per_day);
+    // Schedules are in minutes; the engine rescales them to the world's day (v5 M1b).
+    let (interval, offset) = res.schedule_ticks(system.tick_interval(), system.tick_offset(&res));
+    assert_eq!(interval, res.ticks_per_day);
     assert_eq!(
-        (system.tick_offset(&res) + res.rules.clock_offset_ticks) % res.ticks_per_day,
+        (offset + res.rules.clock_offset_ticks) % res.ticks_per_day,
         0
     );
     assert_eq!(system.priority(), 119);

@@ -36,10 +36,16 @@ pub struct FoodDailySystem {
     interval: u64,
 }
 impl FoodDailySystem {
-    /// Match this world's calendar; no per-system evolving state is persisted.
+    /// Once a day: schedules are written in minutes of the 1,440-minute day and the engine rescales them to this
+    /// world's day (v5 M1b; `ticks_per_day` here ran it every 1,000 ticks on the 1,200-tick day). A stopped clock
+    /// keeps interval 1. No per-system evolving state is persisted.
     pub fn new(res: &SimResources) -> Self {
         Self {
-            interval: res.ticks_per_day.max(1),
+            interval: if res.ticks_per_day == 0 {
+                1
+            } else {
+                sim_engine::MINUTES_PER_DAY
+            },
         }
     }
 }
