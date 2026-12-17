@@ -99,7 +99,7 @@ fn deer_live_in_reachable_forest_far_from_the_hearth_and_are_born_again() {
             .animals
             .retain(|id, _| *id == keep);
         for (day, expect) in [(4u64, 2usize), (5, 2), (8, 3)] {
-            engine.resources.current_tick = day * 1_440;
+            engine.resources.current_tick = day * engine.resources.ticks_per_day;
             animals.tick(&mut engine.world, &mut engine.resources);
             assert_eq!(
                 engine
@@ -739,21 +739,39 @@ fn an_undrafted_person_near_a_wolf_runs_for_a_roofed_room_and_a_drafted_one_stan
             ),
         )
         .expect("controlled gather job");
+    // M1b: the authored 3-minute cadence is 3 * 1200 / 1440 = 2.5 ticks.
+    // From fixture tick 10, flight now starts immediately (formerly tick 12).
+    // Check ownership before flight, not after an assumed idle first tick.
+    assert!(engine.world.get::<&Fleeing>(runner).is_err());
+    let flee_system = wildlife::flee::FleeSystem;
+    let first_flee_run = (1..=30u64)
+        .find(|k| {
+            engine.resources.system_due(
+                engine.current_tick() + k - 1,
+                flee_system.tick_interval(),
+                flee_system.tick_offset(&engine.resources),
+            )
+        })
+        .expect("a scheduled flight check within the response bound");
     let d0 = start.0.abs_diff(wolf_at.0).max(start.1.abs_diff(wolf_at.1));
     let mut fled_at = None;
     for k in 1..=30u64 {
-        tick_checked(&mut engine);
-        if k == 1 {
+        if fled_at.is_none() {
             assert!(
                 engine.world.get::<&Job>(runner).is_ok(),
-                "real job held before flight"
+                "real job held before flight at response tick {k}"
             );
         }
+        tick_checked(&mut engine);
         if fled_at.is_none() && engine.world.get::<&Fleeing>(runner).is_ok() {
             fled_at = Some(k);
         }
     }
     let k = fled_at.expect("the undrafted person fled");
+    assert_eq!(
+        k, first_flee_run,
+        "flight begins on the first scheduled run"
+    );
     assert!(
         k <= 3,
         "the flight began at the first FleeSystem run (tick {k})"
