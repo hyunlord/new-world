@@ -115,6 +115,7 @@ func _run() -> void:
 	rig.call("set_distance", 950.0)
 	await _frames(2)
 	_check("region_site_detail_hidden", _texts(labels, "site").is_empty())
+	_check("region_settlement_named", _texts(labels, "settlement") == ["1번 마을"])
 	labels.set("hover_tile", hut_at)
 	await _frames(2)
 	_check("region_site_hover_readable", _texts(labels, "site").has(hut_text))
@@ -122,6 +123,7 @@ func _run() -> void:
 	rig.call("set_distance", saved_distance)
 	await _frames(2)
 	_check("near_site_detail_restored", _texts(labels, "site").size() == unhovered)
+	_check("near_settlement_label_hidden", _texts(labels, "settlement").is_empty())
 	# 2 hover a wall site.
 	if not wall_sites.is_empty():
 		labels.set("hover_tile", wall_sites[0]["tile"])

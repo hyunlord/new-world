@@ -1,4 +1,4 @@
-# Continuous close-region-close capture, called by capture.gd --camera-path timing|tiles|movie.
+# Continuous close-region-close capture, called by capture.gd --camera-path timing|live|tiles|movie.
 # Bridge: reset_world, advance_ticks, get_time_snapshot, get_agent_snapshot, get_settlement_snapshot.
 # Timing uses uncapped post-draw intervals; offline movie frames are never performance evidence.
 extends RefCounted
@@ -13,6 +13,7 @@ var tree: SceneTree
 var world: Node
 var rig: Node
 var out: String
+var live: bool = false
 var maximum: float
 
 
@@ -21,8 +22,9 @@ func run(p_tree: SceneTree, main: Node, p_out: String, mode: String) -> bool:
 	world = main.get_node("WorldSim")
 	rig = main.get_node("World3D/CameraRig")
 	out = p_out
-	if mode not in ["timing", "tiles", "movie"] or tree.root.size != Vector2i(1920, 1080):
-		push_error("M1C path requires timing|tiles|movie and actual 1920x1080 viewport")
+	live = mode == "live"
+	if mode not in ["timing", "live", "tiles", "movie"] or tree.root.size != Vector2i(1920, 1080):
+		push_error("M1C path requires timing|live|tiles|movie and actual 1920x1080 viewport")
 		return false
 	var movie: bool = not Engine.get_write_movie_path().is_empty()
 	if movie != (mode == "movie"):
@@ -43,6 +45,9 @@ func run(p_tree: SceneTree, main: Node, p_out: String, mode: String) -> bool:
 	SimReads.mutate(world, "reset_world", [0])
 	await _frames(5)
 	for fixture: Array in [["noon", 240, 12.0], ["night", 900, 23.0]]:
+		world.process_mode = Node.PROCESS_MODE_DISABLED
+		SimReads.mutate(world, "reset_world", [0])
+		await _frames(5)
 		var now: int = int((world.call("get_time_snapshot") as Dictionary)["tick"])
 		world.call("advance_ticks", int(fixture[1]) - now)
 		await _frames(30)
@@ -60,7 +65,7 @@ func run(p_tree: SceneTree, main: Node, p_out: String, mode: String) -> bool:
 			passed = await _path(str(fixture[0]), clock, movie)
 		if not passed:
 			return false
-	print("M1C_CAMERA_PATH_DONE mode=%s phases=2 paused=true" % mode)
+	print("M1C_CAMERA_PATH_DONE mode=%s phases=2 paused=%s" % [mode, not live])
 	return true
 
 
@@ -81,6 +86,8 @@ func _path(label: String, clock: Dictionary, movie: bool) -> bool:
 		var warm_start: int = Time.get_ticks_usec()
 		while Time.get_ticks_usec() - warm_start < int(WARMUP_SECONDS * 1e6):
 			await RenderingServer.frame_post_draw
+	if live:
+		world.process_mode = Node.PROCESS_MODE_INHERIT
 	var rows: Array[Array] = []
 	var start: int = Time.get_ticks_usec()
 	var previous: int = start
@@ -98,11 +105,13 @@ func _path(label: String, clock: Dictionary, movie: bool) -> bool:
 		previous = now
 	rig.call("set_distance", DISTANCES[0])
 	await RenderingServer.frame_post_draw
-	if clock != world.call("get_time_snapshot") or rows.is_empty():
+	var end_clock: Dictionary = world.call("get_time_snapshot")
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	if (not live and clock != end_clock) or (live and int(end_clock["tick"]) <= int(clock["tick"])) or rows.is_empty():
 		push_error("M1C path changed simulation clock or recorded no frames")
 		return false
 	var metadata: Dictionary = _metadata(clock)
-	metadata.merge({"mode": "movie" if movie else "timing", "seconds": seconds,
+	metadata.merge({"mode": "movie" if movie else ("live" if live else "timing"), "seconds": seconds, "time_snapshot_end": end_clock,
 		"warmup_seconds": 0.0 if movie else WARMUP_SECONDS, "recording": movie,
 		"metric": "offline frames, not performance" if movie else "post-draw callback interval, not GPU/presentation time",
 		"columns": ["elapsed_us", "interval_us", "distance_m", "draw_calls"], "rows": rows})
@@ -133,7 +142,7 @@ func _tiles(label: String, clock: Dictionary) -> bool:
 
 
 func _metadata(clock: Dictionary) -> Dictionary:
-	return {"seed": 0, "paused": true, "time_snapshot": clock, "viewport": [1920, 1080],
+	return {"seed": 0, "paused": not live, "time_snapshot": clock, "viewport": [1920, 1080],
 		"people": (SimReads.read(world, "get_agent_snapshot").get("ids", PackedInt64Array()) as PackedInt64Array).size(),
 		"settlements": SimReads.read(world, "get_settlement_snapshot"),
 		"effective_max_distance_m": maximum, "vsync": "disabled", "max_fps": 0, "focus": str(rig.call("target"))}

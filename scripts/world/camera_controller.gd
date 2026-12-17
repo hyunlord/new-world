@@ -8,10 +8,9 @@
 #   Click actions are deferred until release so panning never selects, cancels or submits a draft order.
 #   In debug builds F12 re-reads render_params.json (ArtData.reload_params) and shows the toast
 #   "렌더 설정 다시 읽음" (UI_RENDER_PARAMS_RELOADED) for two seconds; at start and after a load it frames the camp, and Home
-#   or H frames it again (C is the chronicle; PLAY0c: the bounding box of every building and house cell and the people
-#   nearest the hearth — all of them, or at least 80 % when they do not fit — grown by 15 % a side, at the current zoom and
-#   its tilt, the look target placed so the tilted view's ground reach holds the box;
-#   order_bar.gd shows the hint); bounds = the map plus a 4-tile margin. Keys 1–4 set
+#   or H frames the founding camp in 3D. A second press within the configured interval fits all eligible settlements.
+#   Before M2 ownership, founding camp means the lowest nonempty on-map settlement ID; follow never redefines it.
+#   The 2D fallback retains its original camp framing. Bounds = the map plus a 4-tile margin. Keys 1–4 set
 #   the speed 1×–4× (12/24/36/48 ticks per second, ADR 0004); Space (or Pause) pauses by disabling the WorldSim
 #   node (M2: P opens the work-priority table, priority_panel.gd). M5: while the inspector shows a living person, D
 #   drafts them (order_tool.gd), so D does not pan then (the arrow keys still do). M5.5: set_paused() lets the

@@ -25,7 +25,7 @@ var selected_body: Callable = Callable()
 var _following: bool = false
 var _px_per_tile: float = 64.0
 var _map_size: Vector2 = Vector2.ZERO
-var _effective_max: float = 950.0
+var _effective_max: float = INF
 
 
 func setup(camera2d: Camera2D, terrain: Node) -> void:

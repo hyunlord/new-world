@@ -26,10 +26,11 @@
 #   for tests; `follow_mouse = false` lets a tool set
 #   `hover_tile` and `hover_screen` itself.
 # Bridge methods called: via SimReads get_colony_versions, get_colony_overlay, get_agent_snapshot, get_animals,
-#   get_livestock, get_outcrops, get_neighbours (the per-tick reads again after any command, SimReads
+#   get_livestock, get_outcrops, get_neighbours, get_world_info, get_settlement_snapshot (the per-tick reads again after any command, SimReads
 #   snapshots_invalidated); signal world_reset.
 extends Control
 
+const CameraController = preload("res://scripts/world/camera_controller.gd")
 const ArtData = preload("res://scripts/world/art/art_data.gd")
 const Data3D = preload("res://scripts/world3d/data3d.gd")
 const EconomyText = preload("res://scripts/ui/economy_text.gd")
@@ -76,6 +77,7 @@ var _animals: Dictionary = {}
 var _livestock: Dictionary = {}
 var _outcrops: Dictionary = {}
 var _people: Dictionary = {}
+var _settlements: Dictionary = {}
 var _drawn: Array[Dictionary] = []
 
 
@@ -110,6 +112,8 @@ func _process(_delta: float) -> void:
 		_livestock = SimReads.read(_world_sim, "get_livestock")
 		_outcrops = SimReads.read(_world_sim, "get_outcrops")
 		_people = SimReads.read(_world_sim, "get_agent_snapshot")
+		var info: Dictionary = SimReads.read(_world_sim, "get_world_info")
+		_settlements = CameraController.on_map_settlements(SimReads.read(_world_sim, "get_settlement_snapshot"), Vector2(float(info.get("width", 192)), float(info.get("height", 192))))
 	if follow_mouse:
 		hover_screen = get_viewport().get_mouse_position()
 		hover_tile = View.world_to_tile(ViewProjection.screen_to_world(hover_screen))
@@ -280,6 +284,7 @@ func _draw() -> void:
 	var locale: Node = get_node_or_null("/root/Locale")
 	var rooms: Node = get_node_or_null("/root/Main/RoomIndex")
 	var view: Rect2 = get_viewport_rect()
+	_draw_settlements(locale, view)
 	_draw_sites(locale, view)
 	if rooms != null and bool(rooms.call("is_shown")):
 		_draw_rooms(rooms, locale, view)
@@ -287,6 +292,19 @@ func _draw() -> void:
 	_draw_people(view)
 	_draw_hunt_marks(view)
 	_draw_hover(rooms, locale, view)
+
+
+## Region labels name only real, nonempty on-map settlements; reuse the en/ko village label.
+func _draw_settlements(locale: Node, view: Rect2) -> void:
+	var rig: Node = _world3d.get_node("CameraRig")
+	if float(rig.call("distance_m")) < float(Data3D.param("labels.settlement_min_distance_m", 120.0)):
+		return
+	var ids: Array = _settlements.keys()
+	ids.sort()
+	for id: int in ids:
+		var at: Array = _project(_settlements[id], 0.0)
+		if bool(at[1]):
+			_label(str(locale.call("ltr", "SETTLEMENT_LABEL_FMT")) % id, at[0], view, "settlement")
 
 
 func _draw_sites(locale: Node, view: Rect2) -> void:
