@@ -32,7 +32,6 @@ pub const AGING_INTERVAL: u64 = 60;
 /// Range of the founder top-up drawn when a founder would die too soon (two days).
 const FOUNDER_TOP_UP_TICKS: u64 = 2880;
 
-/// The aging stream of `agent_id` in a world generated from `world_seed`.
 /// v5 M1b: `entity`'s age in biological years under the life clock; `None` without it or without a `Life`.
 pub fn life_years(world: &World, res: &SimResources, entity: hecs::Entity) -> Option<u64> {
     res.rules.life()?;
@@ -69,6 +68,7 @@ pub fn stage_work_ticks_permille(world: &World, res: &SimResources, entity: hecs
     (1_000_000 / speed.max(1)).max(1)
 }
 
+/// The aging stream of `agent_id` in a world generated from `world_seed`.
 pub fn aging_stream(world_seed: u64, agent_id: u64) -> MovementRng {
     MovementRng::new(
         world_seed

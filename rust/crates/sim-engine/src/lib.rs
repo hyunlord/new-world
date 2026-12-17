@@ -917,7 +917,7 @@ impl SimResources {
         if interval > 1
             && tpd != 0
             && tpd != MINUTES_PER_DAY
-            && (interval * tpd) % MINUTES_PER_DAY != 0
+            && !(interval * tpd).is_multiple_of(MINUTES_PER_DAY)
         {
             // A cadence the day does not divide (3 -> 2.5 ticks): rational, from the rescaled offset.
             let start = offset * tpd / MINUTES_PER_DAY;
@@ -939,7 +939,7 @@ impl SimResources {
         if tpd == 0
             || tpd == MINUTES_PER_DAY
             || interval <= 1
-            || (interval * tpd) % MINUTES_PER_DAY != 0
+            || !(interval * tpd).is_multiple_of(MINUTES_PER_DAY)
         {
             return (interval, offset);
         }
