@@ -147,8 +147,10 @@ fn a_breakdown_refuses_jobs_for_a_day_and_names_three_modifiers() {
 fn quarrel_until(engine: &mut SimEngine, checks: u64) -> Option<u32> {
     let start = engine.resources.current_tick;
     let before = engine.resources.chronicle.len();
+    // One quarrel slice apart (6 minutes, day-scaled since v5 M1b) so every slice is visited.
+    let step = engine.resources.day_scaled_ticks(6);
     for k in 1..=checks * 5 {
-        engine.resources.current_tick = start + 6 * k;
+        engine.resources.current_tick = start + step * k;
         QuarrelSystem.tick(&mut engine.world, &mut engine.resources);
         let found = engine.resources.chronicle.entries()[before..]
             .iter()
@@ -221,7 +223,11 @@ fn hungry_neighbours_on_bad_terms_quarrel_over_hunger_and_the_why_chain_resolves
     assert_eq!((s.agent, s.tick), (q.subject.expect("initiator"), q.tick));
     assert!(s.hunger >= 500, "hungry at the quarrel: {}", s.hunger);
     assert_eq!(
-        sim_systems::runtime::mood::check_cause(&engine.resources.chronicle, index, 2 * 1_440),
+        sim_systems::runtime::mood::check_cause(
+            &engine.resources.chronicle,
+            index,
+            2 * engine.resources.ticks_per_day
+        ),
         Ok(())
     );
     let chain = why_chain(&engine.resources.chronicle, index);
@@ -459,17 +465,26 @@ fn hand_overs(
     engine: &mut SimEngine,
     end: u64,
     counts: &mut std::collections::BTreeMap<(u64, u64), u32>,
+    morning_people: &mut std::collections::BTreeMap<u64, Vec<u64>>,
 ) {
     let offset = engine.resources.rules.clock_offset_ticks;
     let mut before = nights(engine);
     while engine.resources.current_tick < end {
         engine.tick();
         let after = nights(engine);
-        let day = (engine.resources.current_tick + offset) / 1_440;
+        let day = (engine.resources.current_tick + offset) / engine.resources.ticks_per_day;
+        let tick = engine.resources.current_tick;
+        // Snapshot membership independently of whether any hand-over was detected.
+        if engine.resources.minute_of_day(tick) / 60 == 8 {
+            morning_people
+                .entry(day)
+                .or_insert_with(|| after.keys().copied().collect());
+        }
         for (id, new) in &after {
             let Some(old) = before.get(id) else { continue };
             let moved = new & 7 == old >> 3 && new >> 3 == 0;
             if moved && (old >> 3 != 0 || old & 7 != 0) {
+                assert_eq!(engine.resources.minute_of_day(tick) / 60, 8);
                 *counts.entry((day, *id)).or_default() += 1;
             }
         }
@@ -483,30 +498,47 @@ fn the_morning_hand_over_runs_once_a_day_across_a_save_at_0830() {
     let mut continuous = sim_test::colony_engine(3);
     let offset = continuous.resources.rules.clock_offset_ticks;
     let day = continuous.resources.ticks_per_day;
-    // 08:30 of display day 2: (tick + offset) % day == 510.
-    let save_at = 2 * day + 510 - offset;
-    let end = 5 * day + 600 - offset;
+    // 08:30 of display day 2: minute 510 of the 1,440-minute display day, scaled to the tick day (v5 M1b).
+    let save_at = 2 * day + 510 * day / 1_440 - offset;
+    let end = 5 * day + 600 * day / 1_440 - offset;
     let mut before_save = std::collections::BTreeMap::new();
-    hand_overs(&mut continuous, save_at, &mut before_save);
+    let mut morning_people = std::collections::BTreeMap::new();
+    hand_overs(
+        &mut continuous,
+        save_at,
+        &mut before_save,
+        &mut morning_people,
+    );
     let bytes = sim_systems::save::save(&mut continuous).expect("save");
     let mut loaded = sim_systems::save::load(&bytes).expect("load");
     let (mut a, mut b) = (before_save.clone(), before_save.clone());
-    hand_overs(&mut continuous, end, &mut a);
-    hand_overs(&mut loaded, end, &mut b);
+    let mut loaded_people = morning_people.clone();
+    hand_overs(&mut continuous, end, &mut a, &mut morning_people);
+    hand_overs(&mut loaded, end, &mut b, &mut loaded_people);
+    assert_eq!(morning_people, loaded_people);
     assert_eq!(
         a, b,
         "the loaded copy hands over exactly as the continuous run"
     );
     assert_eq!(nights(&continuous), nights(&loaded));
-    // Every hand-over is in the 8 o'clock hour's run: one a person a day, and every person with a mood
-    // is handed over on each full day (seed 3: 10 of 10 on days 2, 3 and 4; a second run in the 9
-    // o'clock hour makes every count 2 and fails the first assert).
+    // Compare each morning's membership, not the final population: M1b seed 3 loses
+    // agent 8 at tick 3200, after day 2's hand-over. The old fixed-population
+    // assumption compared 10 historical hand-overs with 9 survivors (D-V5M1-7, P).
     assert!(a.values().all(|n| *n == 1), "one a day: {a:?}");
     let people = nights(&continuous).len() as u64;
     assert!(people >= 8, "{people} people with a mood");
     for d in 2..=4u64 {
-        let on_day = a.keys().filter(|(day, _)| *day == d).count() as u64;
-        assert_eq!(on_day, people, "day {d}: {on_day} of {people} handed over");
+        let expected = morning_people.get(&d).expect("morning sampled");
+        assert!(expected.len() >= 8, "day {d}: {expected:?}");
+        let actual: Vec<_> = a
+            .keys()
+            .filter(|(day, _)| *day == d)
+            .map(|(_, id)| *id)
+            .collect();
+        assert_eq!(
+            &actual, expected,
+            "day {d}: every morning person handed over"
+        );
     }
     // No hand-over after the save on day 2 (08:30 is after the 08:07 run).
     let after_save_day2 = b.keys().filter(|(d, _)| *d == 2).count();
