@@ -23,21 +23,22 @@ func run(p_tree: SceneTree, main: Node, p_out: String, mode: String) -> bool:
 	if mode not in ["timing", "tiles", "movie"] or tree.root.size != Vector2i(1920, 1080):
 		push_error("M1C path requires timing|tiles|movie and actual 1920x1080 viewport")
 		return false
-	var movie: bool = OS.get_cmdline_args().has("--write-movie")
+	var movie: bool = not Engine.get_write_movie_path().is_empty()
 	if movie != (mode == "movie"):
 		push_error("M1C movie mode requires --write-movie; timing/tiles must not record")
 		return false
-	if movie:
-		var args: PackedStringArray = OS.get_cmdline_args()
-		var fps_arg: int = args.find("--fixed-fps")
-		if fps_arg < 0 or fps_arg + 1 >= args.size() or int(args[fps_arg + 1]) != MOVIE_FPS:
-			push_error("M1C movie requires --fixed-fps 30")
-			return false
+	if movie and not is_equal_approx(rig.get_process_delta_time(), 1.0 / MOVIE_FPS):
+		push_error("M1C movie requires actual fixed process delta of 1/30 second")
+		return false
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	var camera: Camera2D = main.get_node("Camera2D")
 	camera.set_process(false)
+	var labels: Node = main.get_node("World3D/LabelLayer/Labels")
+	labels.set("follow_mouse", false)
+	labels.set("hover_tile", Vector2i(-1, -1))
+	labels.set("hover_screen", Vector2(-1, -1))
 	SimReads.mutate(world, "reset_world", [0])
 	await _frames(5)
 	for fixture: Array in [["noon", 240, 12.0], ["night", 900, 23.0]]:
@@ -119,7 +120,8 @@ func _tiles(label: String, clock: Dictionary) -> bool:
 			push_error("M1C tile save failed: " + filename)
 			return false
 		shots.append({"file": filename, "distance_m": distance,
-			"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)})
+			"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			"labels": rig.get_parent().get_node("LabelLayer/Labels").call("drawn").duplicate(true)})
 	if clock != world.call("get_time_snapshot"):
 		push_error("M1C tiles changed simulation clock")
 		return false

@@ -300,6 +300,9 @@ func _draw_sites(locale: Node, view: Rect2) -> void:
 		var inset: float = 0.125 if space else 0.0625
 		var bl: Array = _project(Vector2(t.x + inset, t.y + size.y - (inset if space else 0.0)), 0.0)
 		var br: Array = _project(Vector2(t.x + size.x - inset, t.y + size.y - (inset if space else 0.0)), 0.0)
+		# At region scale, fixed-size detail obscures the settlement; explicit hover still reveals it.
+		if not hovered and bool(bl[1]) and bool(br[1]) and (bl[0] as Vector2).distance_to(br[0]) < float(Data3D.param("labels.site_min_width_px", 24.0)):
+			continue
 		if bool(bl[1]) and bool(br[1]) and (not space or int(site["delivered"]) > 0 or hovered):
 			var a: Vector2 = bl[0]
 			var b: Vector2 = br[0]

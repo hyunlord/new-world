@@ -109,6 +109,19 @@ func _run() -> void:
 		"want %s; drawn %s" % [hut_text, _texts(labels, "site")])
 	var unhovered: int = _texts(labels, "site").size()
 	_check("space_site_no_label_unhovered", wall_sites.size() == 2 and unhovered == 1 + other_sites, "%d wall sites, %d other sites, drawn %s" % [wall_sites.size(), other_sites, _texts(labels, "site")])
+	# Continuous region zoom must not cover a tiny settlement with construction detail.
+	var rig: Node = w3d.get_node("CameraRig")
+	var saved_distance: float = float(rig.call("distance_m"))
+	rig.call("set_distance", 950.0)
+	await _frames(2)
+	_check("region_site_detail_hidden", _texts(labels, "site").is_empty())
+	labels.set("hover_tile", hut_at)
+	await _frames(2)
+	_check("region_site_hover_readable", _texts(labels, "site").has(hut_text))
+	labels.set("hover_tile", Vector2i(-1, -1))
+	rig.call("set_distance", saved_distance)
+	await _frames(2)
+	_check("near_site_detail_restored", _texts(labels, "site").size() == unhovered)
 	# 2 hover a wall site.
 	if not wall_sites.is_empty():
 		labels.set("hover_tile", wall_sites[0]["tile"])

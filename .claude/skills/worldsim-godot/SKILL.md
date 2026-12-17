@@ -335,3 +335,7 @@ outline) made a forest read as green dots that hid the people and 34 logs read a
 | 2026-11-16 | A texture adapter's synthetic material test passed while every real static GLB was skipped | imported materials were double-sided (`CULL_DISABLED`), unlike a new StandardMaterial3D's default back culling | preserve the double-sided shader/normal path and test a mapped surface loaded through Data3D.mesh | `scripts/world3d/textures3d.gd`; `tools/v8/world3d_texture_test.gd` |
 
 | 2026-12-18 | Headless 1,200-tick days passed while the live game still ran 100-second days at 1x | The bridge accumulator retained 12Hz and camera/perf consumers duplicated that rate | Read pacing from the shared bridge time contract; after rebuilding the bridge, measure actual tick deltas at 1x/2x/4x as well as headless calendar assertions | `345b97d74`; `rust/crates/sim-bridge/data/time.ron`; `rust/crates/sim-bridge/src/ffi/node.rs` |
+
+### Movie capture state (M1c)
+
+Engine-consumed flags such as `--write-movie` may be absent from `OS.get_cmdline_args()`. Use `Engine.get_write_movie_path()` to distinguish recording from live timing; verify the actual process delta for a fixed-FPS path. Preserve failed recording output and never classify offline frame intervals as performance evidence. Source: `tools/v8/m1c_camera_path.gd`.
