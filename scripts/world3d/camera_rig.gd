@@ -20,6 +20,9 @@ var _anchor_ground: Vector3 = Vector3.ZERO
 var _anchor_active: bool = false
 var _focus_bounds: Rect2 = Rect2()
 var ground_picker: Callable = Callable()
+## Rendered selected-person body, supplied by World3D; no simulation reads in the rig.
+var selected_body: Callable = Callable()
+var _following: bool = false
 var _px_per_tile: float = 64.0
 
 
@@ -114,6 +117,7 @@ func legacy_zoom() -> float:
 
 
 func wheel_zoom(direction: int, screen: Vector2) -> void:
+	stop_follow()
 	var requested: float = exp(_log_target) / pow(float(Data3D.param("camera.wheel_step_factor", 1.12)), direction)
 	set_distance(requested, false)
 	_anchor_screen = screen
@@ -127,9 +131,41 @@ func set_focus_bounds(bounds: Rect2) -> void:
 
 
 func set_focus(point: Vector2) -> void:
+	stop_follow()
 	_anchor_active = false
 	_move_focus(point)
 	update_camera()
+
+
+## Toggle tracking of the selected person's drawn feet; absent/dead selections cannot start follow.
+func toggle_follow() -> bool:
+	if _following:
+		stop_follow()
+	else:
+		_following = selected_body.is_valid()
+		_anchor_active = false
+		_update_follow()
+		update_camera()
+	return _following
+
+
+func stop_follow() -> void:
+	_following = false
+
+
+func is_following() -> bool:
+	return _following
+
+
+func _update_follow() -> void:
+	if not _following:
+		return
+	var body: Dictionary = selected_body.call() if selected_body.is_valid() else {}
+	var feet: Vector3 = body.get("feet", Vector3(INF, INF, INF))
+	if not feet.is_finite():
+		stop_follow()
+		return
+	_move_focus(Vector2(feet.x, feet.z))
 
 
 func _move_focus(point: Vector2) -> void:
@@ -196,6 +232,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_follow()
 	var epsilon: float = float(Data3D.param("camera.zoom_log_epsilon", 0.00001))
 	_log_distance = _log_target + (_log_distance - _log_target) * exp(-delta / float(Data3D.param("camera.zoom_smoothing_seconds", 0.12)))
 	if absf(_log_target - _log_distance) <= epsilon:

@@ -2,7 +2,7 @@
 #   view (M3D-1; M3D-SWITCH E2 deleted the 2D one). The HUD and panels (UI CanvasLayer) draw over this view unchanged.
 # Purpose: builds the 3D layers in code (Terrain, Flora, Structures, Props, People, Animals, Visitors, Overlay, Sky —
 #   each its own script under scripts/world3d/), the screen-space map labels (Labels, labels3d.gd, in a CanvasLayer
-#   under the HUD) and the CameraRig that follows the 2D camera, and installs itself as
+#   under the HUD) and the authoritative perspective CameraRig, and installs itself as
 #   the ViewProjection provider: `screen_to_world` turns a screen point into the colony world pixel under it (a ray
 #   marched against the terrain heights, stopped by a roof), `world_to_screen` projects a world pixel's ground point to
 #   the screen, `pick` / `pick_world` name the visitor group, person or animal whose body is under a screen point / at a
@@ -104,6 +104,7 @@ func _ready() -> void:
 	rig = _layer("CameraRig", RigScript)
 	rig.call("setup", camera2d, terrain)
 	rig.set("ground_picker", ground_hit)
+	rig.set("selected_body", selected_person_body)
 	sky.set("camera_distance_fraction", Callable(rig, "distance_fraction"))
 	if Data3D.style2():
 		for layer: Node3D in [terrain, structures, flora, props]:
@@ -195,6 +196,15 @@ func screen_to_world(screen: Vector2) -> Vector2:
 	if t_roof < origin.distance_to(p):
 		p = origin + dir * t_roof
 	return Vector2(p.x, p.z) * _px()
+
+
+## Reuse the renderer's interpolated feet and entity-bit lookup, never snapshot row indices.
+func selected_person_body() -> Dictionary:
+	var inspector: Control = get_node_or_null("/root/Main/UI/AgentInspectorPanel") as Control
+	if inspector == null or not inspector.is_visible_in_tree() or people == null:
+		return {}
+	var bits: int = int(inspector.call("get_selected_entity_bits"))
+	return people.call("body_of", bits) if bits >= 0 else {}
 
 
 func untemplated_room_at(tile: Vector2i) -> int:

@@ -2,7 +2,8 @@
 # M-ART2: zoom steps from assets/v8art/render_params.json `camera.zooms` (¼×, ½×, 1×, 2×; default `camera.default_zoom`
 #   1×) with the wheel, `-` and `=` (the 3D rig owns perspective state; M1c); pan with
 #   WASD / arrows (`camera.pan_px_per_second` screen pixels a second, so the same screen speed at every zoom) and a
-#   middle-button drag; M-UX adds trackpad pan/pinch, cursor-anchored 120 ms zoom (anchored on the 3D view's ground,
+#   middle-button drag; plain F toggles following the selected person in 3D. M-UX adds trackpad pan/pinch,
+#   cursor-anchored 120 ms zoom (anchored on the 3D view's ground,
 #   ViewProjection), left map drag and right drag.
 #   Click actions are deferred until release so panning never selects, cancels or submits a draft order.
 #   In debug builds F12 re-reads render_params.json (ArtData.reload_params) and shows the toast
@@ -186,6 +187,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key: InputEventKey = event
 		if key.keycode == KEY_F and key.ctrl_pressed and key.meta_pressed:
 			toggle_fullscreen()
+			get_viewport().set_input_as_handled()
+		elif key.keycode == KEY_F and not (key.ctrl_pressed or key.meta_pressed or key.alt_pressed or key.shift_pressed) and perspective_rig != null:
+			_cancel_camp_framing()
+			perspective_rig.call("toggle_follow")
+			camera_activity.emit("follow")
 			get_viewport().set_input_as_handled()
 		elif key.keycode in PAUSE_KEYS:
 			_toggle_pause()
@@ -464,6 +470,8 @@ func center_on_camp() -> void:
 
 ## STEP39FIX: frame the camp at zoom `z` exactly (no step-out); `z` <= 0 is Home (see center_on_camp).
 func center_on_camp_at(z: float) -> void:
+	if perspective_rig != null:
+		perspective_rig.call("stop_follow")
 	_cancel_camp_framing()
 	_explicit_zoom = z
 	_center_pending = true
@@ -600,6 +608,8 @@ func center_on_tile(t: Vector2i) -> void:
 
 
 func _on_world_reset() -> void:
+	if perspective_rig != null:
+		perspective_rig.call("stop_follow")
 	_cancel_camp_framing()
 	_center_pending = true
 	if _world_sim != null:

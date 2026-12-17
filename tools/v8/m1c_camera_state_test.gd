@@ -4,6 +4,7 @@ extends SceneTree
 
 var _failures: int = 0
 var _rig: Node3D
+var _follow_body: Dictionary = {}
 
 
 func _initialize() -> void:
@@ -21,6 +22,67 @@ func _flat_hit(screen: Vector2) -> Vector3:
 	var origin: Vector3 = camera.project_ray_origin(screen)
 	var ray: Vector3 = camera.project_ray_normal(screen)
 	return origin + ray * (-origin.y / ray.y)
+
+
+func _selected_body() -> Dictionary:
+	return _follow_body
+
+
+func _test_follow(facade: Camera2D) -> void:
+	var provider: Callable = _rig.get("selected_body")
+	_check("selected body provider installed", provider.is_valid())
+	var inspector: Control = current_scene.get_node("UI/AgentInspectorPanel")
+	var people: Node = _rig.get_parent().get("people")
+	var bodies: Array = people.call("bodies", 0)
+	_check("real people available for follow", not bodies.is_empty())
+	if not bodies.is_empty():
+		var bits: int = int(inspector.get("_selected_entity_bits"))
+		var was_visible: bool = inspector.visible
+		inspector.set("_selected_entity_bits", int(bodies[0]["id"]))
+		inspector.visible = true
+		var selected: Dictionary = provider.call()
+		_check("provider resolves entity bits to drawn body", selected.get("feet") == bodies[0]["feet"])
+		inspector.visible = false
+		_check("hidden inspector has no follow target", (provider.call() as Dictionary).is_empty())
+		inspector.set("_selected_entity_bits", bits)
+		inspector.visible = was_visible
+	_rig.set("selected_body", _selected_body)
+	_check("no selection cannot follow", not bool(_rig.call("toggle_follow")))
+	_follow_body = {"feet": Vector3(30, 2, 40)}
+	var key: InputEventKey = InputEventKey.new()
+	key.keycode = KEY_F
+	key.pressed = true
+	facade.call("_unhandled_input", key)
+	_check("F enables follow", bool(_rig.call("is_following")))
+	var focus: Vector3 = _rig.call("target")
+	_check("follow uses drawn feet", Vector2(focus.x, focus.z).is_equal_approx(Vector2(30, 40)))
+	_follow_body = {"feet": Vector3(31.25, 2, 42.75)}
+	_rig.call("_process", 1.0 / 60.0)
+	focus = _rig.call("target")
+	_check("follow tracks movement", Vector2(focus.x, focus.z).is_equal_approx(Vector2(31.25, 42.75)))
+	_check("follow mirrors facade", facade.position.is_equal_approx(Vector2(31.25, 42.75) * 64.0))
+	key.ctrl_pressed = true
+	facade.call("_unhandled_input", key)
+	_check("modified F leaves follow alone", bool(_rig.call("is_following")))
+	key.ctrl_pressed = false
+	facade.call("_unhandled_input", key)
+	_check("F disables follow", not bool(_rig.call("is_following")))
+	for action: String in ["pan_screen", "pan_direction", "set_focus", "wheel_zoom", "home", "reset", "selection_lost"]:
+		_follow_body = {"feet": Vector3(30, 2, 40)}
+		_rig.call("toggle_follow")
+		match action:
+			"pan_screen": facade.call("pan_screen", Vector2(10, 0))
+			"pan_direction": _rig.call("pan_direction", Vector2.RIGHT, 0.1)
+			"set_focus": _rig.call("set_focus", Vector2(50, 50))
+			"wheel_zoom": _rig.call("wheel_zoom", 1, root.get_visible_rect().size * 0.5)
+			"home": facade.call("center_on_camp")
+			"reset": facade.call("_on_world_reset")
+			"selection_lost":
+				_follow_body = {}
+				_rig.call("_process", 1.0 / 60.0)
+		_check(action + " releases follow", not bool(_rig.call("is_following")))
+	facade.call("_cancel_camp_framing")
+	_rig.set("selected_body", provider)
 
 
 func _run() -> void:
@@ -121,6 +183,7 @@ func _run() -> void:
 		_rig.call("set_distance", 15.0)
 		sky.call("_apply_camera_fog")
 		_check("close fog restored", is_equal_approx(environment.fog_density, near_density))
+	_test_follow(facade)
 	_check("clock unchanged", before == SimReads.read(world, "get_time_snapshot"))
 	print("M1C_CAMERA_STATE_DONE failures=%d max_flat_anchor_m=%.8f" % [_failures, worst])
 	quit(1 if _failures else 0)
