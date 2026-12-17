@@ -10,7 +10,7 @@ The effective distance ceiling solves the north-facing ground-span perspective p
 
 D-V5M1C-7 defers genuine three-settlement readability to M3. Current seed 0 has one camp and 10 people. No entities are fabricated for visual evidence. Synthetic settlement dictionaries are confined to policy unit tests.
 
-Validation pending: current strict/camera/label/smoke batch; clamped-max day/night visuals; 60–90-second video; interleaved before/after performance. Historical baseline used native Metal Forward+, whereas initial candidate images used OpenGL Compatibility. Do not compare those timings or claim native-renderer acceptance from Compatibility captures.
+Validation pending: interleaved before/after performance and unpaused live-path timing. Implementation checks, clamped-max visuals and the day/night video passed at the checkpoints below. Historical baseline used native Metal Forward+, whereas initial candidate images used OpenGL Compatibility. Do not compare those timings or claim native-renderer acceptance from Compatibility captures.
 
 References: /Users/rexxa/work/art-img-data/v5m1c/REFERENCES.md. No external code reused. Tunables use the existing params3d.json loader (the brief's RON wording does not match this view's existing data format).
 
@@ -22,3 +22,9 @@ Strict checks passed 99 scripts plus four tool scripts (98 FFI calls). Camera fa
 Eight native Metal/Forward+ tiles show readable terrain and the real village label at the cap without fog white-out. Requests for 250/950 m are recorded as requested distances; their actual distance is 219.594504 m on this map. The uncut day/night MP4 is 74.866667 seconds, 1920×1080, 30 fps, 2,246 frames. Evidence: `/Users/rexxa/work/v5m1c-data/camera-region-jump-fix-20261217-220031/`.
 
 Visual review found an integer-only map zoom label displaying 0×; the next checkpoint reuses the existing HUD formatter. Night close-up lighting/material artifacts remain outside M1c. Native before/after and live timing are still unmeasured: host load never met the <8 admission condition during the completed capture batch. No review-ready marker is justified yet.
+
+## Final capture checkpoint 6b966205a (2026-12-17)
+
+After waiting for mux2, the final batch passed strict 99+5, camera failures=0, labels 17/17 and minimap controls 35/35, including the continuous fractional zoom regression. Reusing the HUD formatter makes the region readout 0.53×. Four final close/max tiles were inspected against the preceding eight-tile checkpoint; camera-scoped visual verdict 92/pass. This does not certify night art quality.
+
+All eight native tiles and the replacement 74.866667-second 1080p/30fps MP4 completed at `/Users/rexxa/work/v5m1c-data/camera-readout-final-20261217-221356/`. Snapshot draw calls at 15/60/effective-max m: noon 564/871/949–953; night 608/957/955–957. These are tile counters, not steady timing measurements. All 50 pressure samples were normal; minimum available disk 420 GiB. `completion-audit.json` records source integrity, tests, tile metadata and ffprobe evidence. No jobs remain from this run. Performance admission remains outstanding; fixed-rate video is not frame-time evidence.
