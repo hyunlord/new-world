@@ -85,6 +85,47 @@ func _test_follow(facade: Camera2D) -> void:
 	_rig.set("selected_body", provider)
 
 
+func _test_minimap(facade: Camera2D) -> void:
+	var map: PanelContainer = load("res://scripts/ui/mux/minimap.gd").new()
+	map.set("_camera", facade)
+	map.set("_size", Vector2i(192, 192))
+	var rect: Rect2 = Rect2(10, 20, 200, 200)
+	var camera: Camera3D = _rig.get("camera")
+	var size: Vector2 = root.get_visible_rect().size
+	var corners: Array[Vector2] = [Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]
+	_rig.call("set_focus_bounds", Rect2())
+	for yaw: float in [0.0, PI * 0.25, PI * 0.5, PI]:
+		_rig.set("_yaw", yaw)
+		for distance: float in [15.0, 60.0, 250.0, 950.0]:
+			_rig.call("set_focus", Vector2(96, 96))
+			_rig.call("set_distance", distance)
+			var footprint: PackedVector2Array = _rig.call("minimap_footprint")
+			_check("minimap four corners", footprint.size() == 4)
+			for index: int in footprint.size():
+				var point: Vector2 = footprint[index] / 64.0
+				var projected: Vector2 = camera.unproject_position(Vector3(point.x, 0, point.y))
+				_check("minimap corner reprojection", projected.distance_to(corners[index]) < 0.02)
+			var clipped: Array = map.call("camera_footprint", rect)
+			_check("minimap footprint overlaps map", not clipped.is_empty())
+			for polygon: PackedVector2Array in clipped:
+				for point: Vector2 in polygon:
+					_check("minimap clipped to letterbox", rect.grow(0.001).has_point(point))
+	_rig.call("set_focus", Vector2(-10000, -10000))
+	_rig.call("set_distance", 15.0)
+	_check("off-map footprint empty", (map.call("camera_footprint", rect) as Array).is_empty())
+	_rig.call("set_focus_bounds", Rect2(Vector2.ZERO, Vector2(192, 192)))
+	map.call("jump_to_fraction", Vector2(0.25, 0.75))
+	var target: Vector3 = _rig.call("target")
+	_check("minimap jump reaches rig", Vector2(target.x, target.z).is_equal_approx(Vector2(48.5, 144.5)))
+	_check("minimap jump mirrors facade", facade.position.is_equal_approx(Vector2(target.x, target.z) * 64.0))
+	facade.set("perspective_rig", null)
+	_check("legacy minimap footprint available", not (map.call("camera_footprint", rect) as Array).is_empty())
+	facade.set("perspective_rig", _rig)
+	map.free()
+	_rig.call("set_focus_bounds", Rect2())
+	print("M1C_MINIMAP_CASES projections=16 clipping=16 off_map=1 jump=1 legacy=1")
+
+
 func _test_fit(facade: Camera2D) -> void:
 	var camera: Camera3D = _rig.get("camera")
 	var size: Vector2 = root.get_visible_rect().size
@@ -275,6 +316,7 @@ func _run() -> void:
 		_rig.call("set_distance", 15.0)
 		sky.call("_apply_camera_fog")
 		_check("close fog restored", is_equal_approx(environment.fog_density, near_density))
+	_test_minimap(facade)
 	_test_fit(facade)
 	_test_hud_fit(facade)
 	_test_follow(facade)

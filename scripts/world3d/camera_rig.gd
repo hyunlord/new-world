@@ -262,6 +262,28 @@ func pan_direction(direction: Vector2, delta: float) -> void:
 	set_focus(Vector2(_focus.x, _focus.z) + movement)
 
 
+## Minimap footprint on the focus-height plane, in colony world pixels.
+## This is a bounded four-ray approximation, not a terrain visibility/occlusion query.
+func minimap_footprint() -> PackedVector2Array:
+	var points: PackedVector2Array = PackedVector2Array()
+	if camera == null:
+		return points
+	var size: Vector2 = get_viewport().get_visible_rect().size
+	for screen: Vector2 in [Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]:
+		var origin: Vector3 = camera.project_ray_origin(screen)
+		var ray: Vector3 = camera.project_ray_normal(screen)
+		if is_zero_approx(ray.y):
+			return PackedVector2Array()
+		var travel: float = (_focus.y - origin.y) / ray.y
+		if travel <= 0.0:
+			return PackedVector2Array()
+		var hit: Vector3 = origin + ray * travel
+		if not hit.is_finite():
+			return PackedVector2Array()
+		points.append(Vector2(hit.x, hit.z) * _px_per_tile)
+	return points
+
+
 ## How far the view reaches on flat ground from the look target, in 2D world pixels at the current zoom and pitch:
 ## (half width at the target, ahead to the top screen edge, back to the bottom screen edge).
 func screen_ground_extents() -> Vector3:

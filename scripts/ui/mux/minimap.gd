@@ -1,4 +1,4 @@
-# minimap.gd — cached terrain, rooms, walls and household/animal dots with a live camera rectangle.
+# minimap.gd — cached terrain, rooms, walls and household/animal dots with a live camera footprint.
 # Bridge methods via SimReads: get_terrain_snapshot, get_colony_versions, get_rooms, get_space, get_agent_snapshot, get_animals.
 # Refresh starts at most twice per second; pixel work is spread over frames, with measured work time.
 extends PanelContainer
@@ -213,12 +213,30 @@ func draw_map(canvas: Control) -> void:
 	if _camera == null:
 		_max_draw_usec = maxi(_max_draw_usec, Time.get_ticks_usec() - start)
 		return
-	var world_size: Vector2 = Vector2(_size) * View.TILE
-	var extent: Vector2 = _camera.get_viewport_rect().size / _camera.zoom
-	var visible_world: Rect2 = Rect2(_camera.get_screen_center_position() - extent * 0.5, extent)
-	var view: Rect2 = Rect2(rect.position + visible_world.position / world_size * rect.size, visible_world.size / world_size * rect.size)
-	canvas.draw_rect(view.intersection(rect), get_theme_color("font_color", "Label"), false, 1.0)
+	for polygon: PackedVector2Array in camera_footprint(rect):
+		for index: int in polygon.size():
+			canvas.draw_line(polygon[index], polygon[(index + 1) % polygon.size()], get_theme_color("font_color", "Label"), 1.0)
 	_max_draw_usec = maxi(_max_draw_usec, Time.get_ticks_usec() - start)
+
+## Clip the perspective footprint (or legacy 2D rectangle) to the actual map, including letterboxing.
+func camera_footprint(rect: Rect2) -> Array[PackedVector2Array]:
+	if _camera == null or _size.x <= 0 or _size.y <= 0 or not rect.has_area():
+		return []
+	var points: PackedVector2Array = PackedVector2Array()
+	var rig: Node = _camera.get("perspective_rig") if "perspective_rig" in _camera else null
+	if is_instance_valid(rig):
+		points = rig.call("minimap_footprint")
+	else:
+		var extent: Vector2 = _camera.get_viewport_rect().size / _camera.zoom
+		var view: Rect2 = Rect2(_camera.get_screen_center_position() - extent * 0.5, extent)
+		points = PackedVector2Array([view.position, Vector2(view.end.x, view.position.y), view.end, Vector2(view.position.x, view.end.y)])
+	if points.size() < 3:
+		return []
+	var world_size: Vector2 = Vector2(_size) * View.TILE
+	for index: int in points.size():
+		points[index] = rect.position + points[index] / world_size * rect.size
+	var bounds: PackedVector2Array = PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])
+	return Geometry2D.intersect_polygons(points, bounds)
 
 func _map_rect() -> Rect2:
 	if _size.x <= 0 or _size.y <= 0: return Rect2()
