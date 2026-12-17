@@ -339,3 +339,8 @@ outline) made a forest read as green dots that hid the people and 34 logs read a
 ### Movie capture state (M1c)
 
 Engine-consumed flags such as `--write-movie` may be absent from `OS.get_cmdline_args()`. Use `Engine.get_write_movie_path()` to distinguish recording from live timing; verify the actual process delta for a fixed-FPS path. Preserve failed recording output and never classify offline frame intervals as performance evidence. Source: `tools/v8/m1c_camera_path.gd`.
+
+
+### Authoritative camera mirroring (M1c)
+
+A rig distance/cap update synchronously mirrors the old focus into Camera2D. Preserve a requested minimap destination before updating the cap, then submit that saved destination to the rig. Keep full-range geometry fixtures independent of map-sized integration caps, without changing their tolerances. Reuse the HUD decimal zoom formatter for continuous zoom; integer-only labels can display zero. Sources: `scripts/world/camera_controller.gd`, `tools/v8/m1c_camera_state_test.gd`, `scripts/ui/mux/map_controls.gd`.

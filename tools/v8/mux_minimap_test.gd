@@ -70,6 +70,9 @@ func _run() -> void:
 	controls.button_for("zoom_in").pressed.emit()
 	check(camera.zoom.x == 1.0, "zoom in")
 	check((controls.get("_zoom_label") as Label).text == "1×", "integer zoom readout uses supported formatter")
+	camera.zoom = Vector2.ONE * 0.53
+	controls.refresh_state()
+	check((controls.get("_zoom_label") as Label).text == "0.53×", "continuous region zoom remains nonzero")
 	controls.button_for("home").pressed.emit()
 	check(camera.camp_count == 1, "camp button")
 	check(controls.button_for("home").tooltip_text == "shortcut:home", "catalog tooltip")

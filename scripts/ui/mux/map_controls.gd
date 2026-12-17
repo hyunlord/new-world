@@ -4,6 +4,7 @@ extends PanelContainer
 
 signal action_used(action: String)
 
+const HUD = preload("res://scripts/ui/hud/hud_topbar.gd")
 const THEME = preload("res://assets/ui/worldsim_theme.tres")
 
 var _camera: Camera2D = null
@@ -88,7 +89,7 @@ func refresh_state() -> void:
 		if button.toggle_mode:
 			button.set_pressed_no_signal(paused if action == "pause" else not paused and action == "speed_%d" % speed)
 	var level: float = float(_camera.call("get_zoom_level")) if _camera.has_method("get_zoom_level") else _camera.zoom.x
-	_zoom_label.text = "¼×" if is_equal_approx(level, 0.25) else ("½×" if is_equal_approx(level, 0.5) else "%d×" % int(level))
+	_zoom_label.text = HUD.zoom_word(level)
 
 func button_for(action: String) -> Button:
 	return _buttons.get(action) as Button
