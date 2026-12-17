@@ -401,10 +401,11 @@
          debt: None, threshold: 300, prereqs: ["prospecting", "barter"], difficulty: 3,
          discover: [Trades(1), Knows("prospecting", 300)], gates: [Recipe("smelt_tin")], marker_weight: 0,
          seed: None, name_key: "KNOWLEDGE_TIN_SOURCING"),
+        // D-V5M1-6: cumulative copper production; stocked smelters legitimately stop, so recent practice deadlocks discovery.
         // Knowing the alloy opens the tin request; requiring tin here would make that first request circular.
         (id: "bronze_alloy", lane: "heat", era: "bronze", tier: 4, status: Connected, retention: Physical,
          debt: None, threshold: 300, prereqs: ["mould_casting", "tin_sourcing"], difficulty: 3,
-         discover: [Practice(job_kind: "craft", count: 5), PracticedWithin(item: "copper_ingot", n: 3, days: 8)], gates: [Recipe("alloy_bronze"), Recipe("cast_bronze_axe"), Recipe("cast_bronze_sickle"), Recipe("cast_bronze_hoe")], marker_weight: 3,
+         discover: [Practice(job_kind: "craft", count: 5), Made("copper_ingot", 3)], gates: [Recipe("alloy_bronze"), Recipe("cast_bronze_axe"), Recipe("cast_bronze_sickle"), Recipe("cast_bronze_hoe")], marker_weight: 3,
          seed: None, name_key: "KNOWLEDGE_BRONZE_ALLOY"),
         (id: "annealing", lane: "heat", era: "bronze", tier: 4, status: Inert,
          debt: Some("M-BAL: reheating and cooling do not yet alter an existing tool durability."), threshold: 300, prereqs: ["bronze_alloy"], difficulty: 3,

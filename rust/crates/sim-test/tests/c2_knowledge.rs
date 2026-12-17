@@ -208,10 +208,18 @@ fn c2_alloy_discovery_can_precede_its_first_tin_request() {
     let copper = ItemKind::from_name("copper_ingot").expect("copper ingot");
     let tin = ItemKind::from_name("tin_ingot").expect("tin ingot");
     res.colony.zone_of_tile.insert((2, 2), 0);
-    sim_systems::runtime::jobs::items::put_items(&mut res, (2, 2), ItemSpec::raw(copper, None), 3);
-    // CONTENT1: the alloy condition counts ingots made lately (MadeWithin, by whoever smelted them), not
-    // ones still stockpiled.
+    // D-V5M1-6: two ingots are insufficient; the third remains evidence after the old eight-day window.
+    // Placement moves items; production must also be recorded in the cumulative ledger.
+    sim_systems::runtime::jobs::items::put_items(&mut res, (2, 2), ItemSpec::raw(copper, None), 2);
+    res.colony.item_ledger.create(copper, 2);
+    assert!(!holds(&world, &res, Cond::Made(copper, 3)));
+    assert!(!alloy.discover.iter().all(|c| holds(&world, &res, *c)));
+    sim_systems::runtime::jobs::items::put_items(&mut res, (2, 2), ItemSpec::raw(copper, None), 1);
+    res.colony.item_ledger.create(copper, 1);
     res.colony.made_by.insert(1, vec![(0, copper, 3, 0)]);
+    res.current_tick = 9 * knowledge::DAY_TICKS;
+    assert!(holds(&world, &res, Cond::Made(copper, 3)));
+    assert!(!holds(&world, &res, Cond::PracticedWithin(copper, 3, 8, 1)));
     assert!(!holds(&world, &res, Cond::Stockpile(tin, 1)));
     assert!(
         alloy.discover.iter().all(|c| holds(&world, &res, *c)),

@@ -15,6 +15,8 @@
 - Save format 31: colony saves older than 31 are refused (`SaveError::LifeClock`); baseline saves still load.
 - House planner offers doors on the other sides when the hearth-facing side has no legal opening.
 - Bridge: `ages_years` in biological years; world info `ticks_per_life_year`.
+- Bronze alloy discovery uses cumulative copper production (`Made("copper_ingot", 3)`) instead of an eight-day
+  practice window (D-V5M1-6): stocked smelters can stop without permanently blocking bronze discovery.
 
 ### Added
 
