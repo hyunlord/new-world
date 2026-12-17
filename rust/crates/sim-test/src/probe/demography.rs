@@ -164,6 +164,9 @@ impl Demography {
         let r = &engine.resources;
         let cal = r.rules.calendar;
         let tpy = cal.ticks_per_year().max(1);
+        // Person ages use biological years; annual statistics keep calendar years.
+        let life_year = r.rules.life_year_ticks().max(1);
+        let age_years = |ticks: i64| ticks.max(0) as u64 / life_year;
         let now = engine.current_tick();
         let births = r.tallies.births;
         let woman_years = self.woman_days as f64 / cal.days_per_year().max(1) as f64;
@@ -183,7 +186,7 @@ impl Demography {
                 }
                 (ChronicleKind::Died, Some(id)) if e.cause == 3 => old_age.push(json!({
                     "agent": id, "tick": e.tick, "founder": self.founders.contains(&id),
-                    "age_years": cal.whole_years(e.value), "age_ticks": e.value,
+                    "age_years": age_years(e.value), "age_ticks": e.value,
                 })),
                 _ => {}
             }
@@ -196,7 +199,7 @@ impl Demography {
                 let coa = came_of_age.get(id).copied();
                 json!({"agent": id, "born_tick": t, "came_of_age_tick": coa,
                        "age_ticks_at_coming_of_age": coa.map(|c| c - t),
-                       "age_years_at_coming_of_age": coa.map(|c| cal.whole_years((c - t) as i64)),
+                       "age_years_at_coming_of_age": coa.map(|c| age_years((c - t) as i64)),
                        "reached_child_age_in_run": t + child_ticks <= now})
             })
             .collect();
@@ -211,7 +214,7 @@ impl Demography {
             .world
             .query::<&Life>()
             .iter()
-            .map(|(_, l)| cal.whole_years(l.age_ticks(now)))
+            .map(|(_, l)| age_years(l.age_ticks(now)))
             .collect();
         ages.sort_unstable();
         json!({
@@ -232,5 +235,55 @@ impl Demography {
             "ages_years_end": ages,
             "pregnant_end": engine.world.query::<&sim_core::components::Pregnant>().iter().count(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sim_core::{chronicle::ChronicleEntry, rules::WorldRules, MaterialRegistry};
+
+    #[test]
+    fn report_uses_life_years_for_ages_and_calendar_years_for_births() {
+        // Literal year lengths independently pin colony, converted colony and baseline.
+        for (rules, year, calendar_year) in [
+            (WorldRules::colony(0), 7_200_i64, 28_800_u64),
+            // on_day rescales the original 1,440-tick rules, not the 1,200-tick colony.
+            (WorldRules::colony_minutes(0).on_day(720), 4_320, 17_280),
+            (WorldRules::baseline(0), 40_320, 40_320),
+        ] {
+            assert_eq!(rules.life_year_ticks(), year as u64);
+            assert_eq!(rules.calendar.ticks_per_year(), calendar_year);
+            let mut engine = SimEngine::new(8, 8, MaterialRegistry::new());
+            engine.resources.rules = rules;
+            for age in [-1, 0, year - 1, year, 75 * year + 800] {
+                engine.world.spawn((Life {
+                    born_tick: -age,
+                    lifespan_ticks: 100 * year as u64,
+                },));
+            }
+            let observer = Demography::new(&engine);
+            for entry in [
+                ChronicleEntry::new(0, ChronicleKind::Born).subject(1),
+                ChronicleEntry::new(16 * year as u64, ChronicleKind::CameOfAge).subject(1),
+                ChronicleEntry::new(calendar_year, ChronicleKind::Born).subject(2),
+                ChronicleEntry::new(1, ChronicleKind::Died)
+                    .subject(3)
+                    .cause(3)
+                    .value(75 * year + 800),
+            ] {
+                engine.resources.chronicle.push(entry);
+            }
+            let report = observer.report(&engine);
+            assert_eq!(report["old_age_deaths"][0]["age_years"], 75);
+            assert_eq!(report["old_age_deaths"][0]["age_ticks"], 75 * year + 800);
+            assert_eq!(report["year_one_children"].as_array().unwrap().len(), 1);
+            assert_eq!(
+                report["year_one_children"][0]["age_years_at_coming_of_age"],
+                16
+            );
+            assert_eq!(report["ages_years_end"], json!([0, 0, 0, 1, 75]));
+            assert_eq!(report["births_by_year"], json!({"0": 1, "1": 1}));
+        }
     }
 }
