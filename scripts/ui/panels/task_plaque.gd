@@ -227,7 +227,7 @@ func _view_pressed() -> void:
 		return
 	if camera.has_method("set_auto_track"):
 		camera.call("set_auto_track", false)
-	camera.position = Vector2(_marker_tile) * TILE + Vector2(32, 32)
+	camera.call("center_on_tile", _marker_tile)
 
 
 func _loc(key: String) -> String:

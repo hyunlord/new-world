@@ -1,6 +1,6 @@
 # camera_controller.gd (Camera2D in scenes/main.tscn): the colony camera and the simulation speed keys.
 # M-ART2: zoom steps from assets/v8art/render_params.json `camera.zooms` (¼×, ½×, 1×, 2×; default `camera.default_zoom`
-#   1×) with the wheel, `-` and `=` (the 3D camera rig follows this camera; M3D-1); pan with
+#   1×) with the wheel, `-` and `=` (the 3D rig owns perspective state; M1c); pan with
 #   WASD / arrows (`camera.pan_px_per_second` screen pixels a second, so the same screen speed at every zoom) and a
 #   middle-button drag; M-UX adds trackpad pan/pinch, cursor-anchored 120 ms zoom (anchored on the 3D view's ground,
 #   ViewProjection), left map drag and right drag.
@@ -77,6 +77,8 @@ var screen_rotation: float = 0.0
 var zoom_steps_override: Array[float] = []
 ## INTEG1: the 3D rig's tilted ground reach (half width, ahead, behind in world pixels); unset = the flat 2D view.
 var ground_extents_provider: Callable = Callable()
+## The perspective rig owns view state; null retains the original 2D controls.
+var perspective_rig: Node3D = null
 
 
 ## The zoom ladder (camera zoom factors, ascending) from render_params.json.
@@ -246,6 +248,10 @@ func _release_pointer() -> void:
 ## A screen-space drag; settings affect gestures, not keyboard direction.
 func pan_screen(distance: Vector2) -> void:
 	_cancel_camp_framing()
+	if perspective_rig != null:
+		perspective_rig.call("pan_screen", distance * (-1.0 if _invert_pan else 1.0))
+		camera_activity.emit("pan")
+		return
 	var world_distance: Vector2 = (distance * (-1.0 if _invert_pan else 1.0) / zoom.x).rotated(screen_rotation)
 	position -= world_distance
 	_zoom_anchor_world -= world_distance
@@ -321,6 +327,11 @@ func set_speed(speed: float) -> void:
 ## Step the zoom ladder by `direction` (+1 in, -1 out; 0 snaps to the nearest step).
 func step_zoom(direction: int, screen_anchor: Vector2 = Vector2(-1, -1)) -> void:
 	_cancel_camp_framing()
+	if perspective_rig != null:
+		var anchor: Vector2 = get_viewport().get_mouse_position() if screen_anchor.x < 0 else screen_anchor
+		perspective_rig.call("wheel_zoom", direction, anchor)
+		camera_activity.emit("zoom")
+		return
 	var steps: Array[float] = zoom_steps()
 	var reference: float = _zoom_target if _zoom_elapsed < ZOOM_SECONDS else zoom.x
 	var index: int = 0
@@ -338,10 +349,14 @@ func step_zoom(direction: int, screen_anchor: Vector2 = Vector2(-1, -1)) -> void
 
 ## The selected ladder level, including while the camera animates toward it.
 func get_zoom_level() -> float:
+	if perspective_rig != null:
+		return float(perspective_rig.call("legacy_zoom"))
 	return _zoom_target if _zoom_elapsed < ZOOM_SECONDS else zoom.x
 
 
 func _animate_zoom(delta: float) -> void:
+	if perspective_rig != null:
+		return
 	if _zoom_elapsed >= ZOOM_SECONDS:
 		return
 	_zoom_elapsed = minf(ZOOM_SECONDS, _zoom_elapsed + delta)
@@ -394,10 +409,13 @@ func _process(delta: float) -> void:
 			direction += Vector2(float(cursor.x > viewport_size.x - EDGE_PAN_MARGIN) - float(cursor.x < EDGE_PAN_MARGIN), float(cursor.y > viewport_size.y - EDGE_PAN_MARGIN) - float(cursor.y < EDGE_PAN_MARGIN))
 	if direction != Vector2.ZERO:
 		_cancel_camp_framing()
-		var movement: Vector2 = (direction * float(ArtData.param("camera.pan_px_per_second", 900.0)) * delta / zoom.x).rotated(screen_rotation)
-		position += movement
-		_zoom_anchor_world += movement
-		_clamp_position()
+		if perspective_rig != null:
+			perspective_rig.call("pan_direction", direction, delta)
+		else:
+			var movement: Vector2 = (direction * float(ArtData.param("camera.pan_px_per_second", 900.0)) * delta / zoom.x).rotated(screen_rotation)
+			position += movement
+			_zoom_anchor_world += movement
+			_clamp_position()
 		camera_activity.emit("pan")
 	if _frame_camp_pending:
 		_frame_camp()
@@ -409,6 +427,11 @@ func _clamp_position() -> void:
 	var w: float = float(int(world_info.get("width", 192)) * View.TILE)
 	var h: float = float(int(world_info.get("height", 192)) * View.TILE)
 	var margin: float = float(MARGIN_TILES * View.TILE)
+	if perspective_rig != null:
+		# Constrain the focus, not the whole perspective footprint (which may exceed the map).
+		perspective_rig.call("set_focus_bounds", Rect2(Vector2.ZERO, Vector2(w, h) / View.TILE))
+		perspective_rig.call("set_focus", position / View.TILE)
+		return
 	limit_left = int(-margin)
 	limit_top = int(-margin)
 	limit_right = int(w + margin)
@@ -526,7 +549,7 @@ func _fit_camp(hearth: Vector2) -> void:
 		# PLAY0c2: a grown village no longer fits at this zoom: step out the ladder until every house and the people share fit.
 		var lower: float = -1.0
 		for z: float in zoom_steps():
-			if z < zoom.x - 0.001:
+			if z < get_zoom_level() - 0.001:
 				lower = z
 		if lower <= 0.0:
 			break
@@ -540,13 +563,18 @@ func _fit_camp(hearth: Vector2) -> void:
 	_clamp_position()
 
 
-func _set_frame_zoom(z: float) -> void:
-	zoom = Vector2.ONE * z
+## Explicit legacy zoom request for captures and framing, not a write to the mirrored Camera2D.
+func set_legacy_zoom(z: float) -> void:
 	_zoom_target = z
 	_zoom_elapsed = ZOOM_SECONDS
-	var rig: Object = ViewProjection.provider.get("rig") if ViewProjection.active() else null
-	if rig != null:
-		rig.call("update_camera")
+	if perspective_rig != null:
+		perspective_rig.call("set_legacy_zoom", z)
+	else:
+		zoom = Vector2.ONE * z
+
+
+func _set_frame_zoom(z: float) -> void:
+	set_legacy_zoom(z)
 
 
 ## The screen-aligned box of `points` (tile centres grown to whole tiles), grown by FRAME_MARGIN of its size a side.
@@ -655,6 +683,7 @@ func _frame_camp() -> void:
 	var achieved: Vector2 = ((original - position) * zoom.x).rotated(-screen_rotation)
 	if not MarkerLayout.frame_translation_clear(bodies, obstacles, viewport, achieved):
 		position = original
+		_clamp_position()
 		_camp_report["status"] = "clamped"
 		return
 	_camp_report["status"] = "placed"

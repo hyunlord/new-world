@@ -228,8 +228,8 @@ func _hearth(world: Node) -> Vector2i:
 
 func _frame(camera: Camera2D, tile: Vector2, zoom: float) -> void:
 	camera.set_process(false)
-	camera.zoom = Vector2.ONE * zoom
-	camera.position = tile * TILE + Vector2(8, 8)
+	camera.call("set_legacy_zoom", zoom)
+	camera.call("center_on_tile", Vector2i(tile))
 	camera.reset_smoothing()
 	camera.force_update_scroll()
 
@@ -404,7 +404,7 @@ func _advance_to(world: Node, tick: int) -> void:
 
 
 func _near(camera: Camera2D, tile: Vector2i, zoom: float = 2.0) -> void:
-	camera.zoom = Vector2.ONE * zoom
+	camera.call("set_legacy_zoom", zoom)
 	camera.call("center_on_tile", tile)
 	camera.reset_smoothing()
 	camera.force_update_scroll()

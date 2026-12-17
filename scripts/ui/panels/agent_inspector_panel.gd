@@ -1363,8 +1363,7 @@ func _follow_link(meta: Variant) -> void:
 		var tile: Vector2i = SettlementSelection.formation_for(id)
 		var camera: Camera2D = get_node_or_null("/root/Main/Camera2D") as Camera2D
 		if camera != null and tile.x >= 0 and not SettlementSelection.is_abandoned(id):
-			camera.call("set_auto_track", false)
-			camera.position = Vector2(448, 28) + Vector2(tile) * 16.0 + Vector2(8, 8)
+			camera.call("center_on_tile", tile)
 			SettlementSelection.select(id)
 
 
