@@ -16,13 +16,21 @@ use sim_core::MaterialRegistry;
 use sim_engine::{RuntimeSystem, SimEngine, SimResources};
 use sim_systems::runtime::agent::{FertilitySystem, MaturationSystem};
 
-const DAY: u64 = 1_440;
+const DAY: u64 = 1_200;
 
 #[test]
 fn calendar_derivations() {
     let colony = WorldRules::colony(0);
     let baseline = WorldRules::baseline(0);
-    assert_eq!(colony.calendar.ticks_per_year(), 34_560);
+    let minutes = WorldRules::colony_minutes(0);
+    eprintln!(
+        "M1B_CALENDAR tick=0 authored_day={} day={} authored_aging={:?} aging={:?}",
+        minutes.calendar.ticks_per_day,
+        colony.calendar.ticks_per_day,
+        minutes.society.aging,
+        colony.society.aging
+    );
+    assert_eq!(colony.calendar.ticks_per_year(), 28_800);
     assert_eq!(baseline.calendar.ticks_per_year(), 40_320);
     assert_eq!(colony.calendar.days_per_year(), 24);
     assert_eq!(colony.season_days(), 6);
@@ -36,26 +44,36 @@ fn calendar_derivations() {
     for engine in [sim_test::colony_engine(0), sim_test::baseline_engine(0)] {
         let day = engine.resources.rules.calendar.ticks_per_day;
         assert_eq!(engine.resources.ticks_per_day, day);
+        // Schedules are in minutes of the 1,440-minute day; the engine rescales them (v5 M1b).
         assert_eq!(
-            sim_systems::runtime::agent::fertility::FERTILITY_INTERVAL,
+            engine
+                .resources
+                .schedule_ticks(
+                    sim_systems::runtime::agent::fertility::FERTILITY_INTERVAL,
+                    0
+                )
+                .0,
             day
         );
     }
-    // The colony's ages are years of its calendar.
+    // The colony's life-stage ages are biological years (M1b: one 6-day season, 7,200 ticks; life.ron);
+    // the drawn-lifespan fields stay in calendar years but the life clock's mortality table replaces them.
+    const BIO: u64 = 7_200;
+    assert_eq!(colony.life_year_ticks(), BIO);
     let aging = colony.society.aging.expect("colony aging");
-    assert_eq!(aging.elder_age_ticks, 50 * 34_560);
-    assert_eq!(aging.lifespan_mean_ticks, 62 * 34_560);
-    assert_eq!(aging.lifespan_spread_ticks, 8 * 34_560);
-    assert_eq!(aging.founder_age_min_ticks, 16 * 34_560);
-    assert_eq!(aging.founder_age_max_ticks, 40 * 34_560);
-    assert_eq!(aging.founder_min_remaining_ticks, 10 * 34_560);
+    assert_eq!(aging.elder_age_ticks, 60 * BIO);
+    assert_eq!(aging.lifespan_mean_ticks, 62 * 28_800);
+    assert_eq!(aging.lifespan_spread_ticks, 8 * 28_800);
+    assert_eq!(aging.founder_age_min_ticks, 16 * BIO);
+    assert_eq!(aging.founder_age_max_ticks, 30 * BIO);
+    assert_eq!(aging.founder_min_remaining_ticks, 10 * 28_800);
     assert_eq!(
         aging.lifespan_bounds_ticks,
-        Some((40 * 34_560, 85 * 34_560))
+        Some((40 * 28_800, 85 * 28_800))
     );
     let stage = colony.society.life_stage.expect("colony life stage");
-    assert_eq!(stage.child_ticks, 15 * 34_560);
-    assert_eq!(stage.infant_ticks, Some(3 * 34_560));
+    assert_eq!(stage.child_ticks, 16 * BIO);
+    assert_eq!(stage.infant_ticks, Some(3 * BIO));
     assert!(matches!(colony.society.birth, BirthRule::Fertility { .. }));
     // Baseline keeps its V7 values.
     assert!(matches!(
@@ -71,8 +89,8 @@ fn calendar_derivations() {
 
 #[test]
 fn ages_in_years() {
-    // A child born at tick t is an adult (no `Child`) once 15 colony years have
-    // passed; one maturation pass (every 60 ticks) earlier it is still a child.
+    // A child born at tick t is an adult (no `Child`) once 16 biological years (life.ron, one season each)
+    // have passed; one maturation pass (every 60 ticks) earlier it is still a child.
     let rules = WorldRules::colony(0);
     let child_ticks = rules.society.life_stage.expect("stage").child_ticks;
     let mut world = hecs::World::new();
@@ -84,7 +102,7 @@ fn ages_in_years() {
         Child { born_tick: born },
         Life {
             born_tick: born as i64,
-            lifespan_ticks: 62 * 34_560,
+            lifespan_ticks: 62 * 28_800,
         },
         Hunger::new(0.0, 0.03),
         Thirst::new(0.0, 0.048),
@@ -94,41 +112,59 @@ fn ages_in_years() {
     system.tick(&mut world, &mut resources);
     assert!(
         world.get::<&Child>(entity).is_ok(),
-        "still a child at 15 years − 1 hour"
+        "still a child at 16 years − 1 hour"
     );
     let child = *world.get::<&Child>(entity).expect("child");
     assert!(!child.is_infant(
         resources.current_tick,
         rules.society.life_stage.and_then(|s| s.infant_ticks)
     ));
-    assert!(child.is_infant(born + 3 * 34_560 - 1, Some(3 * 34_560)));
+    let bio = rules.life_year_ticks();
+    assert!(child.is_infant(born + 3 * bio - 1, Some(3 * bio)));
     resources.current_tick = born + child_ticks;
     system.tick(&mut world, &mut resources);
-    assert!(world.get::<&Child>(entity).is_err(), "an adult at 15 years");
+    assert!(world.get::<&Child>(entity).is_err(), "an adult at 16 years");
     let life = *world.get::<&Life>(entity).expect("life");
-    assert_eq!(
-        rules
-            .calendar
-            .whole_years(life.age_ticks(born + child_ticks)),
-        15
-    );
-    assert_eq!(
-        rules
-            .calendar
-            .whole_years(life.age_ticks(born + child_ticks - 1)),
-        14
-    );
+    let bio_years = |tick: u64| life.age_ticks(tick) / bio as i64;
+    assert_eq!(bio_years(born + child_ticks), 16);
+    assert_eq!(bio_years(born + child_ticks - 1), 15);
+    // 16 biological years are 96 colony days (M1b bar: a newborn comes of age at 90-100 days).
+    assert_eq!(child_ticks, 96 * DAY);
 }
 
 /// A synthetic colony: `women` women aged 20 (each paired with a man aged
 /// 22 when `partners`), all members of settlement 1, with `hunger` and
-/// thirst 0. Returns the world, the resources (colony rules) and the women.
+/// thirst 0, three bedrolls per woman, and supplied food stocks. The isolated
+/// fertility samples hold food freshness constant; harvesting, eating and spoilage
+/// are not run here. Returns the world, resources and women.
 fn synthetic(women: u64, partners: bool, hunger: f32) -> (hecs::World, SimResources, Vec<Entity>) {
     let mut world = hecs::World::new();
-    let mut resources = SimResources::new(8, 8, MaterialRegistry::new());
+    let mut resources = SimResources::new(32, 32, MaterialRegistry::new());
     resources.rules = WorldRules::colony(0);
+    resources.ticks_per_day = resources.rules.calendar.ticks_per_day;
     resources.world_seed = 11;
-    let year = resources.rules.calendar.ticks_per_year() as i64;
+    // Two 30-piece dried-food stacks per resident exceed the 12-day full-reserve
+    // threshold at the authored 2.4 units/person/day. Real owners and ages let
+    // the production forecast compute the multiplier (assistant OFF still has a plan).
+    let food = sim_core::colony::ItemKind::from_name("dried_meat").expect("fixture food");
+    for i in 0..4 * women {
+        sim_systems::runtime::food::items::create_ground(
+            &mut resources,
+            ((i % 32) as u32, (i / 32) as u32),
+            sim_core::colony::ItemSpec::raw(food, None),
+            30,
+            0,
+            sim_systems::runtime::food::items::FoodSource::Debug,
+        )
+        .expect("supplied fixture food");
+    }
+    let year = resources.rules.life_year_ticks() as i64;
+    for i in 0..3 * women {
+        resources
+            .colony
+            .beds
+            .insert((i as u32, 100), sim_core::colony::materials::OAK);
+    }
     let mut settlement = Settlement::new_with_id(1, 0);
     let mut out = Vec::new();
     for i in 0..women {
@@ -179,16 +215,32 @@ fn synthetic(women: u64, partners: bool, hunger: f32) -> (hecs::World, SimResour
     (world, resources, out)
 }
 
+/// Keep the isolated fertility experiment's supplied-food condition constant.
+fn supplied_fertility_tick(world: &mut hecs::World, resources: &mut SimResources) {
+    let day = sim_systems::runtime::food::day(resources);
+    for age in resources.food.ages.values_mut() {
+        age.born_day = day;
+    }
+    let life = resources.rules.life().expect("colony life rule");
+    assert_eq!(
+        sim_systems::runtime::agent::fertility::life_multiplier_permille(world, resources, life),
+        1_000,
+        "supplied food and spare beds at tick {}",
+        resources.current_tick
+    );
+    FertilitySystem.tick(world, resources);
+}
+
 /// Run `FertilitySystem` at 12:00 of days `0..days`; every queued birth sets
 /// the mother's last birth one tick later, as `SettlementSystem` does when it
 /// spawns the child on the next tick. Returns the births.
 fn run_days(world: &mut hecs::World, resources: &mut SimResources, days: u64) -> u64 {
-    let mut system = FertilitySystem;
+    let system = FertilitySystem;
     let midday = system.tick_offset(resources);
     let mut births = 0;
     for day in 0..days {
         resources.current_tick = day * DAY + midday;
-        system.tick(world, resources);
+        supplied_fertility_tick(world, resources);
         for birth in std::mem::take(&mut resources.due_births) {
             births += 1;
             for (_, (agent, kin)) in world.query_mut::<(&Agent, &mut Kin)>() {
@@ -233,9 +285,14 @@ fn fertility_rate_matches_rule() {
     else {
         panic!("the colony births by fertility");
     };
-    // 100 women × 240 days = 1,000 woman-years of the 24-day colony year.
-    let (women, days) = (100u64, 240u64);
+    // 100 women × 120 days (20 biological years: ages 20-40, inside the fertile window).
+    let (women, days) = (100u64, 120u64);
     let (mut world, mut resources, _) = synthetic(women, true, 0.0);
+    let life = resources.rules.life().expect("colony life rule");
+    assert_eq!(
+        sim_systems::runtime::agent::fertility::life_multiplier_permille(&world, &resources, life),
+        1_000
+    );
     let births = run_days(&mut world, &mut resources, days);
     let per_woman = expected_births(
         f64::from(conception_per_day_permille) / 1000.0,
@@ -244,14 +301,14 @@ fn fertility_rate_matches_rule() {
         days as usize,
     );
     let expected = per_woman * women as f64;
-    // The rule's long-run rate is 1 / (18 + 48 + (1 − p) / p) births a day
-    // = 0.252 a year at 33 ‰; over 240 days (with the first pregnancies
-    // still running) the recursion expects about 230.
-    assert!((200.0..260.0).contains(&expected), "expected {expected}");
+    // The rule's long-run rate is 1 / (12 + 18 + (1 − p) / p) births a day
+    // = one per 49 days at 50 ‰; over 120 days (with the first pregnancies
+    // still running) the recursion expects about 238.
+    assert!((220.0..260.0).contains(&expected), "expected {expected}");
     let ratio = births as f64 / expected;
     assert!(
         (0.85..=1.15).contains(&ratio),
-        "{births} births in 1,000 woman-years against {expected:.1} expected (×{ratio:.3})"
+        "{births} births in 2,000 woman-years against {expected:.1} expected (×{ratio:.3})"
     );
 }
 
@@ -271,14 +328,14 @@ fn no_births_without_partner_or_food() {
     // Too young (15) and too old (45): no conception.
     for age in [15i64, 45] {
         let (mut world, mut resources, women) = synthetic(20, true, 0.0);
-        let year = resources.rules.calendar.ticks_per_year() as i64;
+        let year = resources.rules.life_year_ticks() as i64;
         for w in &women {
             if let Ok(mut life) = world.get::<&mut Life>(*w) {
                 life.born_tick = -age * year;
             }
         }
-        // 20 days keeps the 15-year-olds below 16 for the whole run.
-        assert_eq!(run_days(&mut world, &mut resources, 20), 0, "age {age}");
+        // 5 days keeps the 15-year-olds below 16 (a biological year is 6 days) for the whole run.
+        assert_eq!(run_days(&mut world, &mut resources, 5), 0, "age {age}");
     }
 }
 
@@ -334,7 +391,7 @@ fn pregnancy_to_birth_household() {
     let birth_tick = engine.current_tick() - 1;
     assert_eq!(
         (birth_tick + offset) % DAY,
-        721,
+        DAY / 2 + 1,
         "born the tick after 12:00"
     );
     let child: Vec<(AgentId, Kin)> = engine
@@ -376,7 +433,7 @@ fn pregnancy_to_birth_household() {
 fn a_mother_does_not_conceive_on_her_due_day_or_before_her_postpartum_days() {
     // Review finding (M1.5 numbers review 2): with a 1,000 ‰ chance a woman
     // whose child is due today must not conceive again the same day, nor
-    // before 48 days have passed since the birth.
+    // before the spacing (life.ron spacing_days 18) has passed since the birth.
     let (mut world, mut resources, women) = synthetic(1, true, 0.0);
     if let BirthRule::Fertility {
         conception_per_day_permille,
@@ -385,7 +442,7 @@ fn a_mother_does_not_conceive_on_her_due_day_or_before_her_postpartum_days() {
     {
         *conception_per_day_permille = 1000;
     }
-    let mut system = FertilitySystem;
+    let system = FertilitySystem;
     let midday = system.tick_offset(&resources);
     let mother = women[0];
     let _ = world.insert_one(
@@ -403,23 +460,23 @@ fn a_mother_does_not_conceive_on_her_due_day_or_before_her_postpartum_days() {
         world.get::<&Pregnant>(mother).is_err(),
         "conceived on the due day"
     );
-    // Days 1..47 (the run sets the last birth at 12:01 of day 0): still no conception.
+    // Days 1..17 (the run sets the last birth at 12:01 of day 0): still no conception.
     let mut system_days = 0;
-    for day in 1..48u64 {
+    for day in 1..18u64 {
         resources.current_tick = day * DAY + midday;
-        system.tick(&mut world, &mut resources);
+        supplied_fertility_tick(&mut world, &mut resources);
         system_days += 1;
         assert!(
             world.get::<&Pregnant>(mother).is_err(),
             "conceived on day {day}"
         );
     }
-    assert_eq!(system_days, 47);
-    // Day 48: eligible again, and at 1,000 ‰ she conceives.
-    resources.current_tick = 48 * DAY + midday;
-    system.tick(&mut world, &mut resources);
+    assert_eq!(system_days, 17);
+    // Day 18: eligible again, and at 1,000 ‰ she conceives.
+    resources.current_tick = 18 * DAY + midday;
+    supplied_fertility_tick(&mut world, &mut resources);
     assert!(
         world.get::<&Pregnant>(mother).is_ok(),
-        "not eligible on day 48"
+        "not eligible on day 18"
     );
 }
