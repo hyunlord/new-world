@@ -147,6 +147,60 @@ func _test_picker_air_bound() -> void:
 	print("M1C_PICKER_AIR_CASES cases=%d min_samples=%d max_samples=%d height_min=%.6f height_max=%.6f" % [cases, minimum_samples, maximum_samples, bounds.x, bounds.y])
 
 
+## A raised one-tile plateau has vertical walls and a later flat-ground intersection.
+## Expected entry points come from its [1, 2] x [1, 2] footprint, not the picker.
+func _test_picker_first_wall() -> void:
+	var view: Node = _rig.get_parent()
+	var real_terrain: Node = view.get("terrain")
+	var fixture: Node3D = load("res://scripts/world3d/terrain3d.gd").new()
+	var corners: PackedFloat32Array = PackedFloat32Array()
+	corners.resize(25)
+	var raises: PackedFloat32Array = PackedFloat32Array()
+	raises.resize(16)
+	raises[5] = 2.0
+	fixture.set("width", 4)
+	fixture.set("height", 4)
+	fixture.set("_corner", corners)
+	fixture.set("_craise", corners.duplicate())
+	fixture.set("_raise", raises)
+	fixture.set("_dug", {Vector2i(1, 1): true})
+	_check("cliff fixture bounds", fixture.call("height_bounds") == Vector2(0, 2))
+	view.set("terrain", fixture)
+	var entries: Array[Vector3] = [
+		Vector3(1, 1, 1.5), Vector3(2, 1, 1.5),
+		Vector3(1.5, 1, 1), Vector3(1.5, 1, 2),
+		Vector3(1, 1, 1.99), Vector3(2, 1, 1.01),
+		Vector3(1.99, 1, 1), Vector3(1.01, 1, 2),
+	]
+	var directions: Array[Vector3] = [
+		Vector3(1, -0.01, 0), Vector3(-1, -0.01, 0),
+		Vector3(0, -0.01, 1), Vector3(0, -0.01, -1),
+		Vector3(1, -0.01, 1), Vector3(-1, -0.01, -1),
+		Vector3(1, -0.01, 1), Vector3(-1, -0.01, -1),
+	]
+	var cases: int = 0
+	var missed: int = 0
+	var maximum_error: float = 0.0
+	for index: int in entries.size():
+		var expected: Vector3 = entries[index]
+		var direction: Vector3 = directions[index].normalized()
+		var before: Vector3 = expected - direction * 0.005
+		var after: Vector3 = expected + direction * 0.005
+		_check("cliff fixture enters wall", float(fixture.call("height_at", before.x, before.z)) == 0.0 and float(fixture.call("height_at", after.x, after.z)) == 2.0)
+		for distance: float in [15.0, 60.0, 250.0, 950.0]:
+			var origin: Vector3 = expected - direction * distance
+			var hit: Vector3 = view.call("_ground_ray_hit", origin, direction, 3000.0)
+			var error: float = hit.distance_to(expected)
+			maximum_error = maxf(maximum_error, error)
+			if not hit.is_finite() or error >= 0.002:
+				missed += 1
+			_check("first cliff wall index=%d distance=%.0f error_m=%.6f" % [index, distance, error], hit.is_finite() and error < 0.002)
+			cases += 1
+	view.set("terrain", real_terrain)
+	fixture.free()
+	print("M1C_PICKER_FIRST_WALL cases=%d missed=%d max_error_m=%.8f" % [cases, missed, maximum_error])
+
+
 func _test_follow(facade: Camera2D) -> void:
 	var provider: Callable = _rig.get("selected_body")
 	_check("selected body provider installed", provider.is_valid())
@@ -354,8 +408,9 @@ func _run() -> void:
 		ready_frames += 1
 	print("M1C_FOLLOW_READY frames=%d bodies=%d" % [ready_frames, (people.call("bodies", 0) as Array).size()])
 	_test_picker_air_bound()
+	_test_picker_first_wall()
 	_test_terrain_picker()
-	# Isolate the remaining geometry tests from terrain; cliff first-hit coverage is still pending.
+	# Isolate the remaining geometry tests from the real terrain and cliff fixture.
 	_rig.set("_terrain", null)
 	_rig.set("_focus", Vector3.ZERO)
 	_rig.set("ground_picker", _flat_hit)
