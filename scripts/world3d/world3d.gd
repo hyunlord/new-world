@@ -306,7 +306,7 @@ func world_to_screen(world: Vector2) -> Vector2:
 	return cam.unproject_position(p)
 
 
-## The terrain point under screen point `screen` (ray marched against the height field, then refined).
+## The first terrain point under screen point `screen` on the bilinear height field.
 func ground_hit(screen: Vector2) -> Vector3:
 	var cam: Camera3D = camera()
 	var origin: Vector3 = cam.project_ray_origin(screen)
@@ -314,10 +314,9 @@ func ground_hit(screen: Vector2) -> Vector3:
 	return _ground_ray_hit(origin, dir, cam.far)
 
 
-## Skip empty air using conservative terrain bounds; retain the existing surface refinement.
-## This bounds distance-dependent work, but does not guarantee first hits on narrow ridges.
+## Skip empty air, then visit every crossed unit cell in ray order, including off-map
+## clamped cells. Within a cell the bilinear height along a ray is quadratic.
 func _ground_ray_hit(origin: Vector3, dir: Vector3, far_limit: float) -> Vector3:
-	var step: float = 0.25
 	var t: float = 0.0
 	var limit: float = far_limit
 	var bounds: Vector2 = terrain.call("height_bounds")
@@ -328,26 +327,59 @@ func _ground_ray_hit(origin: Vector3, dir: Vector3, far_limit: float) -> Vector3
 		var b: float = (bounds.y - origin.y) / dir.y
 		t = maxf(0.0, minf(a, b))
 		limit = minf(limit, maxf(a, b))
-	var prev: float = t
+	var x: float = origin.x + dir.x * t
+	var z: float = origin.z + dir.z * t
+	var next_x: float = INF
+	var next_z: float = INF
+	if dir.x != 0.0:
+		var edge_x: float = floorf(x) + 1.0 if dir.x > 0.0 else ceilf(x) - 1.0
+		next_x = (edge_x - origin.x) / dir.x
+	if dir.z != 0.0:
+		var edge_z: float = floorf(z) + 1.0 if dir.z > 0.0 else ceilf(z) - 1.0
+		next_z = (edge_z - origin.z) / dir.z
 	while t <= limit:
-		var p: Vector3 = origin + dir * t
-		if p.y <= float(terrain.call("height_at", p.x, p.z)):
-			var lo: float = prev
-			var hi: float = t
-			for _i: int in 12:
-				var mid: float = (lo + hi) * 0.5
-				var q: Vector3 = origin + dir * mid
-				if q.y <= float(terrain.call("height_at", q.x, q.z)):
-					hi = mid
-				else:
-					lo = mid
-			return origin + dir * hi
-		if t == limit:
+		var end: float = minf(limit, minf(next_x, next_z))
+		var fraction: float = _ground_cell_hit(origin, dir, t, end)
+		if is_finite(fraction):
+			return origin + dir * lerpf(t, end, fraction)
+		if end == limit:
 			break
-		prev = t
-		t = minf(limit, t + step)
-		step = minf(2.0, step * 1.04)
-	# No hit (looking past the map): intersect y = 0.
+		if next_x == end:
+			next_x += 1.0 / absf(dir.x)
+		if next_z == end:
+			next_z += 1.0 / absf(dir.z)
+		t = end
+	# Preserve the existing no-hit fallback (looking past the map).
 	if absf(dir.y) > 1e-5:
 		return origin + dir * (-origin.y / dir.y)
 	return origin
+
+
+## Three interior samples recover the exact quadratic without sampling a neighbour's
+## side of a discontinuous edge. Scalar coordinates retain precision on short crossings.
+func _ground_cell_hit(origin: Vector3, dir: Vector3, start: float, end: float) -> float:
+	var gaps: Array[float] = []
+	for fraction: float in [0.25, 0.5, 0.75]:
+		var t: float = lerpf(start, end, fraction)
+		var height: float = float(terrain.call("height_at", origin.x + dir.x * t, origin.z + dir.z * t))
+		gaps.append(origin.y + dir.y * t - height)
+	# gap(u) = a*u*u + b*u + c, for u in [0, 1].
+	var a: float = 8.0 * (gaps[2] - 2.0 * gaps[1] + gaps[0])
+	var b: float = 2.0 * (gaps[2] - gaps[0]) - a
+	var c: float = gaps[1] - 0.25 * a - 0.5 * b
+	if c <= 0.0:
+		return 0.0 # Entry into a raised cell is a cliff-wall hit.
+	if a == 0.0:
+		return -c / b if b < 0.0 and -c / b <= 1.0 else INF
+	var discriminant: float = b * b - 4.0 * a * c
+	if discriminant < 0.0:
+		return INF
+	# Stable quadratic formula: use the product of roots for the other root.
+	var q: float = -0.5 * (b + (sqrt(discriminant) if b >= 0.0 else -sqrt(discriminant)))
+	if q == 0.0:
+		return INF
+	var first: float = INF
+	for root: float in [q / a, c / q]:
+		if root >= 0.0 and root <= 1.0:
+			first = minf(first, root)
+	return first
