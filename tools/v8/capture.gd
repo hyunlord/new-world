@@ -96,7 +96,7 @@ extends SceneTree
 
 ## The world scale of the colony view (scripts/world/colony/view.gd `TILE`; 64 since M-ART2).
 const TILE: float = 64.0
-const OverlaySuffix = preload("res://scripts/world/colony/overlay_layer.gd")
+const OverlaySuffix = preload("res://scripts/world3d/labels3d.gd")
 const KnowledgeText = preload("res://scripts/ui/knowledge_text.gd")
 const EconomyText = preload("res://scripts/ui/economy_text.gd")
 const ChronicleText = preload("res://scripts/ui/chronicle_text.gd")
