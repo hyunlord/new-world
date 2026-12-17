@@ -64,7 +64,7 @@ pub const fn day_ticks(ticks: u64, ticks_per_day: u64) -> u64 {
     }
 }
 
-/// Rescales every tick count in a RON text written for the 1,440-tick day: the integer after a field named
+/// Rescales scalar tick counts in a RON text written for the 1,440-tick day: the integer after a field named
 /// `*_ticks` or `ticks_per_day` (also inside `Some(..)`). Rates (`*_per_tick`) and other fields are kept.
 fn rescale_ron_ticks(text: &str, ticks_per_day: u64) -> String {
     let bytes = text.as_bytes();
@@ -140,8 +140,16 @@ impl WorldRules {
             Ok(text) => text,
             Err(_) => return self,
         };
-        match ron::from_str(&rescale_ron_ticks(&text, ticks_per_day)) {
-            Ok(rules) => rules,
+        match ron::from_str::<Self>(&rescale_ron_ticks(&text, ticks_per_day)) {
+            Ok(mut rules) => {
+                // The scalar RON conversion skips Some((lo, hi)); convert both calendar-tick bounds.
+                if let Some(aging) = &mut rules.society.aging {
+                    aging.lifespan_bounds_ticks = aging.lifespan_bounds_ticks.map(|(lo, hi)| {
+                        (day_ticks(lo, ticks_per_day), day_ticks(hi, ticks_per_day))
+                    });
+                }
+                rules
+            }
             Err(_) => self,
         }
     }
@@ -821,6 +829,39 @@ impl Default for WorldRules {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn on_day_rescales_optional_lifespan_bounds() {
+        let minutes = super::WorldRules::colony_minutes(7);
+        // Preserve 40..85 calendar years: 34,560 -> 28,800 ticks/year at the M1b day.
+        for ticks_per_day in [1_440, 1_200, 720] {
+            let day = minutes.on_day(ticks_per_day);
+            let year = day.calendar.ticks_per_year();
+            assert_eq!(
+                day.society.aging.expect("aging").lifespan_bounds_ticks,
+                Some((40 * year, 85 * year))
+            );
+        }
+        let mut without_bounds = minutes;
+        without_bounds
+            .society
+            .aging
+            .as_mut()
+            .expect("aging")
+            .lifespan_bounds_ticks = None;
+        assert_eq!(
+            without_bounds
+                .on_day(1_200)
+                .society
+                .aging
+                .expect("aging")
+                .lifespan_bounds_ticks,
+            None
+        );
+        let mut without_aging = minutes;
+        without_aging.society.aging = None;
+        assert_eq!(without_aging.on_day(1_200).society.aging, None);
+    }
+
     #[test]
     fn on_day_is_identity_at_1440_and_rescales_every_tick_count() {
         let minutes = super::WorldRules::colony_minutes(7);
