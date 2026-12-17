@@ -52,6 +52,8 @@ var _dug: Dictionary = {}
 ## Cleared whenever an input of tile_corners changes (_corner, _dip, _raise, _craise, _dug).
 var _hcache: PackedFloat32Array = PackedFloat32Array()
 var _hvalid: PackedByteArray = PackedByteArray()
+var _height_bounds_dirty: bool = true
+var _height_bounds: Vector2 = Vector2.ZERO
 var _floor: Dictionary = {}
 var _house_ground: Dictionary = {}
 var _ford: Dictionary = {}
@@ -653,6 +655,31 @@ func height_at(x: float, z: float) -> float:
 
 func _clear_heights() -> void:
 	_hvalid = PackedByteArray()
+	_height_bounds_dirty = true
+
+
+## Conservative bounds for height_at, including clamped off-map samples and dug plateaus.
+## Recomputed only when the existing height cache is invalidated, never per ray sample.
+func height_bounds() -> Vector2:
+	if _corner.is_empty() or width <= 0 or _raise.size() != width * height:
+		return Vector2.ZERO
+	if not _height_bounds_dirty:
+		return _height_bounds
+	var base_min: float = INF
+	var base_max: float = -INF
+	for i: int in _corner.size():
+		var value: float = _ch(i)
+		base_min = minf(base_min, value)
+		base_max = maxf(base_max, value)
+	var raise_min: float = INF
+	var raise_max: float = -INF
+	for values: PackedFloat32Array in [_raise, _craise]:
+		for value: float in values:
+			raise_min = minf(raise_min, value)
+			raise_max = maxf(raise_max, value)
+	_height_bounds = Vector2(base_min + raise_min, base_max + raise_max)
+	_height_bounds_dirty = false
+	return _height_bounds
 
 
 ## Heights of tile (tx, ty)'s corners [00, 10, 01, 11]: the smooth base plus the plateau raise averaged over the four

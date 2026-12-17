@@ -311,11 +311,25 @@ func ground_hit(screen: Vector2) -> Vector3:
 	var cam: Camera3D = camera()
 	var origin: Vector3 = cam.project_ray_origin(screen)
 	var dir: Vector3 = cam.project_ray_normal(screen)
+	return _ground_ray_hit(origin, dir, cam.far)
+
+
+## Skip empty air using conservative terrain bounds; retain the existing surface refinement.
+## This bounds distance-dependent work, but does not guarantee first hits on narrow ridges.
+func _ground_ray_hit(origin: Vector3, dir: Vector3, far_limit: float) -> Vector3:
 	var step: float = 0.25
 	var t: float = 0.0
-	var prev: float = 0.0
-	var limit: float = cam.far
-	while t < limit:
+	var limit: float = far_limit
+	var bounds: Vector2 = terrain.call("height_bounds")
+	if origin.y < bounds.x:
+		return origin
+	if absf(dir.y) > 1e-5:
+		var a: float = (bounds.x - origin.y) / dir.y
+		var b: float = (bounds.y - origin.y) / dir.y
+		t = maxf(0.0, minf(a, b))
+		limit = minf(limit, maxf(a, b))
+	var prev: float = t
+	while t <= limit:
 		var p: Vector3 = origin + dir * t
 		if p.y <= float(terrain.call("height_at", p.x, p.z)):
 			var lo: float = prev
@@ -328,8 +342,10 @@ func ground_hit(screen: Vector2) -> Vector3:
 				else:
 					lo = mid
 			return origin + dir * hi
+		if t == limit:
+			break
 		prev = t
-		t += step
+		t = minf(limit, t + step)
 		step = minf(2.0, step * 1.04)
 	# No hit (looking past the map): intersect y = 0.
 	if absf(dir.y) > 1e-5:

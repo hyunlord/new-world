@@ -92,6 +92,61 @@ func _test_terrain_picker() -> void:
 	_rig.call("set_distance", original_distance)
 
 
+class CountedTerrain extends Node3D:
+	var samples: int = 0
+
+	func height_bounds() -> Vector2:
+		return Vector2(-1.0, 3.0)
+
+	func height_at(_x: float, _z: float) -> float:
+		samples += 1
+		return 1.0
+
+
+## Count actual production picker samples, independently of timing noise or camera distance.
+func _test_picker_air_bound() -> void:
+	var view: Node = _rig.get_parent()
+	var real_terrain: Node = view.get("terrain")
+	var bounds: Vector2 = real_terrain.call("height_bounds")
+	var width: int = int(real_terrain.get("width"))
+	var height: int = int(real_terrain.get("height"))
+	for x: int in range(-1, width + 1, 8):
+		for z: int in range(-1, height + 1, 8):
+			var value: float = float(real_terrain.call("height_at", x + 0.5, z + 0.5))
+			_check("terrain bound contains height", value >= bounds.x and value <= bounds.y)
+	var fixture: Node3D = load("res://scripts/world3d/terrain3d.gd").new()
+	fixture.set("width", 1)
+	fixture.set("height", 1)
+	fixture.set("_corner", PackedFloat32Array([1, 2, 3, 4]))
+	fixture.set("_dip", PackedFloat32Array([-1, -1, -1, -1]))
+	fixture.set("_raise", PackedFloat32Array([-2]))
+	fixture.set("_craise", PackedFloat32Array([2, 2, 2, 2]))
+	_check("bound includes dip and both raise sources", fixture.call("height_bounds") == Vector2(-2, 5))
+	fixture.set("_raise", PackedFloat32Array([-4]))
+	fixture.call("_clear_heights")
+	_check("height invalidation refreshes bounds", fixture.call("height_bounds") == Vector2(-4, 5))
+	fixture.free()
+	var counted: CountedTerrain = CountedTerrain.new()
+	view.set("terrain", counted)
+	var minimum_samples: int = 100000
+	var maximum_samples: int = 0
+	var cases: int = 0
+	for direction: Vector3 in [Vector3(0.8, -0.6, 0), Vector3(0, -0.6, -0.8), Vector3(0, -1, 0)]:
+		for distance: float in [15.0, 60.0, 250.0, 950.0]:
+			counted.samples = 0
+			var expected: Vector3 = Vector3(10, 1, 10)
+			var origin: Vector3 = expected - direction * distance
+			var hit: Vector3 = view.call("_ground_ray_hit", origin, direction, 3000.0)
+			_check("bounded picker hits surface", hit.distance_to(expected) < 0.002)
+			_check("bounded picker avoids empty air", counted.samples <= 64)
+			minimum_samples = mini(minimum_samples, counted.samples)
+			maximum_samples = maxi(maximum_samples, counted.samples)
+			cases += 1
+	view.set("terrain", real_terrain)
+	counted.free()
+	print("M1C_PICKER_AIR_CASES cases=%d min_samples=%d max_samples=%d height_min=%.6f height_max=%.6f" % [cases, minimum_samples, maximum_samples, bounds.x, bounds.y])
+
+
 func _test_follow(facade: Camera2D) -> void:
 	var provider: Callable = _rig.get("selected_body")
 	_check("selected body provider installed", provider.is_valid())
@@ -298,6 +353,7 @@ func _run() -> void:
 		await process_frame
 		ready_frames += 1
 	print("M1C_FOLLOW_READY frames=%d bodies=%d" % [ready_frames, (people.call("bodies", 0) as Array).size()])
+	_test_picker_air_bound()
 	_test_terrain_picker()
 	# Isolate the remaining geometry tests from terrain; cliff first-hit coverage is still pending.
 	_rig.set("_terrain", null)
