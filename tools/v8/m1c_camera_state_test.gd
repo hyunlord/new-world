@@ -231,6 +231,63 @@ func _test_picker_cell_roots() -> void:
 	print("M1C_PICKER_CELL_ROOTS cases=%d max_error_m=%.8f" % [cases, maximum_error])
 
 
+## Compare against triangles emitted by the real chunk builder, not height_at.
+## Both diagonal choices and triangle interiors must retain the existing 2 mm bar.
+func _test_picker_rendered_surface() -> void:
+	var view: Node = _rig.get_parent()
+	var real_terrain: Node = view.get("terrain")
+	var cases: int = 0
+	var missed: int = 0
+	var maximum_error: float = 0.0
+	var shapes: Array[PackedFloat32Array] = [
+		PackedFloat32Array([0, 2, 2, 0]),
+		PackedFloat32Array([2, 0, 0, 1]),
+	]
+	for shape_index: int in shapes.size():
+		var fixture: Node3D = load("res://scripts/world3d/terrain3d.gd").new()
+		fixture.set("width", 1)
+		fixture.set("height", 1)
+		fixture.set("_corner", shapes[shape_index])
+		fixture.set("_craise", PackedFloat32Array([0, 0, 0, 0]))
+		fixture.set("_raise", PackedFloat32Array([0]))
+		fixture.set("_terrain", PackedByteArray([0]))
+		fixture.set("_colour", PackedColorArray([Color.WHITE]))
+		fixture.call("_build_chunk", Vector2i.ZERO)
+		var meshes: Dictionary = fixture.get("_meshes")
+		var mesh_instance: MeshInstance3D = meshes.get(Vector2i.ZERO)
+		_check("rendered terrain fixture mesh exists", mesh_instance != null and mesh_instance.mesh != null)
+		if mesh_instance == null or mesh_instance.mesh == null:
+			fixture.free()
+			continue
+		var faces: PackedVector3Array = mesh_instance.mesh.get_faces()
+		_check("rendered terrain fixture has triangles", faces.size() >= 6 and faces.size() % 3 == 0)
+		view.set("terrain", fixture)
+		for point: Vector2 in [Vector2(0.25, 0.25), Vector2(0.75, 0.25), Vector2(0.25, 0.75), Vector2(0.75, 0.75), Vector2(0.5, 0.5)]:
+			for distance: float in [15.0, 60.0, 250.0, 950.0]:
+				var origin: Vector3 = Vector3(point.x, distance, point.y)
+				var expected: Vector3 = Vector3(INF, INF, INF)
+				var nearest: float = INF
+				for index: int in range(0, faces.size(), 3):
+					var candidate: Variant = Geometry3D.ray_intersects_triangle(origin, Vector3.DOWN, faces[index], faces[index + 1], faces[index + 2])
+					if candidate is Vector3:
+						var ray_distance: float = origin.distance_to(candidate)
+						if ray_distance < nearest:
+							nearest = ray_distance
+							expected = candidate
+				_check("mesh oracle intersects fixture", expected.is_finite())
+				var hit: Vector3 = view.call("_ground_ray_hit", origin, Vector3.DOWN, 3000.0)
+				var error: float = hit.distance_to(expected)
+				maximum_error = maxf(maximum_error, error)
+				if not hit.is_finite() or error >= 0.002:
+					missed += 1
+				_check("rendered surface shape=%d point=%s distance=%.0f error_m=%.6f" % [shape_index, point, distance, error], hit.is_finite() and error < 0.002)
+				cases += 1
+		view.set("terrain", real_terrain)
+		fixture.free()
+	_check("rendered surface coverage", cases == 40)
+	print("M1C_PICKER_RENDERED_SURFACE cases=%d missed=%d max_error_m=%.8f" % [cases, missed, maximum_error])
+
+
 func _test_follow(facade: Camera2D) -> void:
 	var provider: Callable = _rig.get("selected_body")
 	_check("selected body provider installed", provider.is_valid())
@@ -440,6 +497,7 @@ func _run() -> void:
 	_test_picker_air_bound()
 	_test_picker_first_wall()
 	_test_picker_cell_roots()
+	_test_picker_rendered_surface()
 	_test_terrain_picker()
 	# Isolate the remaining geometry tests from the real terrain and cliff fixture.
 	_rig.set("_terrain", null)
