@@ -71,7 +71,7 @@ func _test_terrain_picker() -> void:
 				_rig.call("set_distance", distance)
 				var hit: Vector3 = picker.call(screen)
 				_check("terrain hit finite", hit.is_finite())
-				surface_error = maxf(surface_error, absf(hit.y - float(terrain.call("height_at", hit.x, hit.z))))
+				surface_error = maxf(surface_error, absf(hit.y - float(terrain.call("height_at", hit.x, hit.z, true))))
 				projection_error = maxf(projection_error, camera.unproject_position(hit).distance_to(screen))
 				_check("terrain hit in front", not camera.is_position_behind(hit))
 				# Move inward at the far cap and outward elsewhere so every case actually zooms.
@@ -98,7 +98,7 @@ class CountedTerrain extends Node3D:
 	func height_bounds() -> Vector2:
 		return Vector2(-1.0, 3.0)
 
-	func height_at(_x: float, _z: float) -> float:
+	func height_at(_x: float, _z: float, _rendered_surface: bool = false) -> float:
 		samples += 1
 		return 1.0
 
@@ -201,30 +201,31 @@ func _test_picker_first_wall() -> void:
 	print("M1C_PICKER_FIRST_WALL cases=%d missed=%d max_error_m=%.8f" % [cases, missed, maximum_error])
 
 
-## Both cell endpoints are above a bilinear saddle; the first root is inside it.
-## h(u,u)=4u(1-u), so y=0.75 first intersects at u=0.25 (0.75 in reverse).
+## Both cell endpoints are above a rendered triangular ridge; the first hit is inside.
+## Along (u, 1-u), h=4*min(u, 1-u); y=0.75 first hits u=0.1875 (0.8125 in reverse).
+## This replaces the bilinear-only saddle oracle, which does not describe the mesh.
 func _test_picker_cell_roots() -> void:
 	var view: Node = _rig.get_parent()
 	var real_terrain: Node = view.get("terrain")
 	var fixture: Node3D = load("res://scripts/world3d/terrain3d.gd").new()
 	fixture.set("width", 1)
 	fixture.set("height", 1)
-	fixture.set("_corner", PackedFloat32Array([0, 2, 2, 0]))
+	fixture.set("_corner", PackedFloat32Array([2, 0, 0, 2]))
 	fixture.set("_craise", PackedFloat32Array([0, 0, 0, 0]))
 	fixture.set("_raise", PackedFloat32Array([0]))
 	view.set("terrain", fixture)
 	var maximum_error: float = 0.0
 	var cases: int = 0
 	for sign_value: float in [1.0, -1.0]:
-		var direction: Vector3 = Vector3(sign_value, 0, sign_value).normalized()
-		var coordinate: float = 0.25 if sign_value > 0.0 else 0.75
+		var direction: Vector3 = Vector3(sign_value, 0, -sign_value).normalized()
+		var coordinate: float = 0.1875 if sign_value > 0.0 else 0.8125
 		for distance: float in [15.0, 60.0, 250.0, 950.0]:
-			var expected: Vector3 = Vector3(coordinate, 0.75, coordinate)
+			var expected: Vector3 = Vector3(coordinate, 0.75, 1.0 - coordinate)
 			var origin: Vector3 = expected - direction * distance
 			var hit: Vector3 = view.call("_ground_ray_hit", origin, direction, 3000.0)
 			var error: float = hit.distance_to(expected)
 			maximum_error = maxf(maximum_error, error)
-			_check("first saddle root sign=%.0f distance=%.0f error_m=%.6f" % [sign_value, distance, error], hit.is_finite() and error < 0.002)
+			_check("first triangle ridge hit sign=%.0f distance=%.0f error_m=%.6f" % [sign_value, distance, error], hit.is_finite() and error < 0.002)
 			cases += 1
 	view.set("terrain", real_terrain)
 	fixture.free()
@@ -252,6 +253,8 @@ func _test_picker_rendered_surface() -> void:
 		fixture.set("_raise", PackedFloat32Array([0]))
 		fixture.set("_terrain", PackedByteArray([0]))
 		fixture.set("_colour", PackedColorArray([Color.WHITE]))
+		var bilinear_center: float = (shapes[shape_index][0] + shapes[shape_index][1] + shapes[shape_index][2] + shapes[shape_index][3]) * 0.25
+		_check("legacy bilinear placement retained", absf(float(fixture.call("height_at", 0.5, 0.5)) - bilinear_center) < 0.000001)
 		fixture.call("_build_chunk", Vector2i.ZERO)
 		var meshes: Dictionary = fixture.get("_meshes")
 		var mesh_instance: MeshInstance3D = meshes.get(Vector2i.ZERO)
@@ -263,28 +266,35 @@ func _test_picker_rendered_surface() -> void:
 		_check("rendered terrain fixture has triangles", faces.size() >= 6 and faces.size() % 3 == 0)
 		view.set("terrain", fixture)
 		for point: Vector2 in [Vector2(0.25, 0.25), Vector2(0.75, 0.25), Vector2(0.25, 0.75), Vector2(0.75, 0.75), Vector2(0.5, 0.5)]:
-			for distance: float in [15.0, 60.0, 250.0, 950.0]:
-				var origin: Vector3 = Vector3(point.x, distance, point.y)
-				var expected: Vector3 = Vector3(INF, INF, INF)
-				var nearest: float = INF
-				for index: int in range(0, faces.size(), 3):
-					var candidate: Variant = Geometry3D.ray_intersects_triangle(origin, Vector3.DOWN, faces[index], faces[index + 1], faces[index + 2])
-					if candidate is Vector3:
-						var ray_distance: float = origin.distance_to(candidate)
-						if ray_distance < nearest:
-							nearest = ray_distance
-							expected = candidate
-				_check("mesh oracle intersects fixture", expected.is_finite())
-				var hit: Vector3 = view.call("_ground_ray_hit", origin, Vector3.DOWN, 3000.0)
-				var error: float = hit.distance_to(expected)
-				maximum_error = maxf(maximum_error, error)
-				if not hit.is_finite() or error >= 0.002:
-					missed += 1
-				_check("rendered surface shape=%d point=%s distance=%.0f error_m=%.6f" % [shape_index, point, distance, error], hit.is_finite() and error < 0.002)
-				cases += 1
+			var target: Vector3 = Vector3(INF, INF, INF)
+			for index: int in range(0, faces.size(), 3):
+				var vertical_hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(point.x, 4, point.y), Vector3.DOWN, faces[index], faces[index + 1], faces[index + 2])
+				if vertical_hit is Vector3 and (not target.is_finite() or vertical_hit.y > target.y):
+					target = vertical_hit
+			_check("mesh target exists", target.is_finite())
+			for direction: Vector3 in [Vector3.DOWN, Vector3(0.15, -1, 0.1).normalized(), Vector3(-0.1, -1, -0.15).normalized()]:
+				for distance: float in [15.0, 60.0, 250.0, 950.0]:
+					var origin: Vector3 = Vector3(point.x, distance, point.y) if direction == Vector3.DOWN else target - direction * distance
+					var expected: Vector3 = Vector3(INF, INF, INF)
+					var nearest: float = INF
+					for index: int in range(0, faces.size(), 3):
+						var candidate: Variant = Geometry3D.ray_intersects_triangle(origin, direction, faces[index], faces[index + 1], faces[index + 2])
+						if candidate is Vector3:
+							var ray_distance: float = origin.distance_to(candidate)
+							if ray_distance < nearest:
+								nearest = ray_distance
+								expected = candidate
+					_check("mesh oracle intersects fixture", expected.is_finite())
+					var hit: Vector3 = view.call("_ground_ray_hit", origin, direction, 3000.0)
+					var error: float = hit.distance_to(expected)
+					maximum_error = maxf(maximum_error, error)
+					if not hit.is_finite() or error >= 0.002:
+						missed += 1
+					_check("rendered surface shape=%d point=%s direction=%s distance=%.0f error_m=%.6f" % [shape_index, point, direction, distance, error], hit.is_finite() and error < 0.002)
+					cases += 1
 		view.set("terrain", real_terrain)
 		fixture.free()
-	_check("rendered surface coverage", cases == 40)
+	_check("rendered surface coverage", cases == 120)
 	print("M1C_PICKER_RENDERED_SURFACE cases=%d missed=%d max_error_m=%.8f" % [cases, missed, maximum_error])
 
 

@@ -630,7 +630,7 @@ func _compute_water_dip(water_codes: Array, bed: float) -> void:
 
 
 ## The ground height under world point (x, z) in units (tile plateau or bed included).
-func height_at(x: float, z: float) -> float:
+func height_at(x: float, z: float, rendered_surface: bool = false) -> float:
 	if _corner.is_empty() or width <= 0 or _raise.size() != width * height:
 		return 0.0
 	var tx: int = clampi(floori(x), 0, width - 1)
@@ -650,6 +650,19 @@ func height_at(x: float, z: float) -> float:
 		_hcache[k + 2] = h[2]
 		_hcache[k + 3] = h[3]
 		_hvalid[i] = 1
+	if rendered_surface:
+		# Match _build_chunk's flatter diagonal; keep bilinear placement for existing callers.
+		var h00: float = _hcache[k]
+		var h10: float = _hcache[k + 1]
+		var h01: float = _hcache[k + 2]
+		var h11: float = _hcache[k + 3]
+		if absf(h00 - h11) <= absf(h10 - h01):
+			if fx >= fz:
+				return h00 + (h10 - h00) * fx + (h11 - h10) * fz
+			return h00 + (h11 - h01) * fx + (h01 - h00) * fz
+		if fx + fz <= 1.0:
+			return h00 + (h10 - h00) * fx + (h01 - h00) * fz
+		return h11 + (h01 - h11) * (1.0 - fx) + (h10 - h11) * (1.0 - fz)
 	return lerpf(lerpf(_hcache[k], _hcache[k + 1], fx), lerpf(_hcache[k + 2], _hcache[k + 3], fx), fz)
 
 

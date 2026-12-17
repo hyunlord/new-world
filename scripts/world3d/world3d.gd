@@ -315,7 +315,7 @@ func ground_hit(screen: Vector2) -> Vector3:
 
 
 ## Skip empty air, then visit every crossed unit cell in ray order, including off-map
-## clamped cells. Within a cell the bilinear height along a ray is quadratic.
+## clamped cells. Split at both candidate diagonals to stay on one rendered triangle.
 func _ground_ray_hit(origin: Vector3, dir: Vector3, far_limit: float) -> Vector3:
 	var t: float = 0.0
 	var limit: float = far_limit
@@ -355,31 +355,37 @@ func _ground_ray_hit(origin: Vector3, dir: Vector3, far_limit: float) -> Vector3
 	return origin
 
 
-## Three interior samples recover the exact quadratic without sampling a neighbour's
-## side of a discontinuous edge. Scalar coordinates retain precision on short crossings.
+## Split each cell at both diagonals, then solve linear ray/triangle height gaps.
+## Interior samples preserve the cell's side of discontinuous cliff edges.
 func _ground_cell_hit(origin: Vector3, dir: Vector3, start: float, end: float) -> float:
-	var gaps: Array[float] = []
-	for fraction: float in [0.25, 0.5, 0.75]:
-		var t: float = lerpf(start, end, fraction)
-		var height: float = float(terrain.call("height_at", origin.x + dir.x * t, origin.z + dir.z * t))
-		gaps.append(origin.y + dir.y * t - height)
-	# gap(u) = a*u*u + b*u + c, for u in [0, 1].
-	var a: float = 8.0 * (gaps[2] - 2.0 * gaps[1] + gaps[0])
-	var b: float = 2.0 * (gaps[2] - gaps[0]) - a
-	var c: float = gaps[1] - 0.25 * a - 0.5 * b
-	if c <= 0.0:
-		return 0.0 # Entry into a raised cell is a cliff-wall hit.
-	if a == 0.0:
-		return -c / b if b < 0.0 and -c / b <= 1.0 else INF
-	var discriminant: float = b * b - 4.0 * a * c
-	if discriminant < 0.0:
-		return INF
-	# Stable quadratic formula: use the product of roots for the other root.
-	var q: float = -0.5 * (b + (sqrt(discriminant) if b >= 0.0 else -sqrt(discriminant)))
-	if q == 0.0:
-		return INF
-	var first: float = INF
-	for root: float in [q / a, c / q]:
-		if root >= 0.0 and root <= 1.0:
-			first = minf(first, root)
-	return first
+	var middle: float = (start + end) * 0.5
+	var cell_x: float = floorf(origin.x + dir.x * middle)
+	var cell_z: float = floorf(origin.z + dir.z * middle)
+	var cuts: Array[float] = [start, end]
+	for sign_value: float in [-1.0, 1.0]:
+		var rate: float = dir.x + sign_value * dir.z
+		if rate == 0.0:
+			continue
+		var diagonal: float = cell_x + sign_value * cell_z + (1.0 if sign_value > 0.0 else 0.0)
+		var crossing: float = (diagonal - origin.x - sign_value * origin.z) / rate
+		if crossing > start and crossing < end:
+			cuts.append(crossing)
+	cuts.sort()
+	for index: int in range(cuts.size() - 1):
+		var lo: float = cuts[index]
+		var hi: float = cuts[index + 1]
+		var gaps: Array[float] = []
+		for fraction: float in [0.25, 0.75]:
+			var t: float = lerpf(lo, hi, fraction)
+			var height: float = float(terrain.call("height_at", origin.x + dir.x * t, origin.z + dir.z * t, true))
+			gaps.append(origin.y + dir.y * t - height)
+		var slope: float = 2.0 * (gaps[1] - gaps[0])
+		var entry: float = gaps[0] - 0.25 * slope
+		var fraction: float = INF
+		if entry <= 0.0:
+			fraction = 0.0 # Entry into a raised cell is a cliff-wall hit.
+		elif slope < 0.0 and -entry / slope <= 1.0:
+			fraction = -entry / slope
+		if is_finite(fraction):
+			return (lerpf(lo, hi, fraction) - start) / (end - start) if end > start else 0.0
+	return INF
