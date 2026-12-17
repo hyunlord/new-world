@@ -104,6 +104,7 @@ func _ready() -> void:
 	rig = _layer("CameraRig", RigScript)
 	rig.call("setup", camera2d, terrain)
 	rig.set("ground_picker", ground_hit)
+	sky.set("camera_distance_fraction", Callable(rig, "distance_fraction"))
 	if Data3D.style2():
 		for layer: Node3D in [terrain, structures, flora, props]:
 			if not bool(layer.call("set_slice_pbr", true)):

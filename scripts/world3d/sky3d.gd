@@ -39,6 +39,9 @@ var _previous_hardship: float = -1.0
 var _previous_grade: float = -1.0
 var _map_light: Dictionary
 var _sky_material: Material
+var camera_distance_fraction: Callable = Callable()
+var _base_fog_density: float = 0.0
+var _base_fog_height_density: float = 0.0
 
 
 func setup(world_sim: Node, terrain: Node, camera2d: Camera2D = null) -> void:
@@ -146,6 +149,8 @@ func _process(_delta: float) -> void:
 	var grade: float = _grade_at_zoom(zoom)
 	if hour != _previous_hour or hardship != _previous_hardship or grade != _previous_grade:
 		_apply_hour(hour, hardship, grade)
+	# Camera motion must update haze even when the paused clock and grade stay unchanged.
+	_apply_camera_fog()
 	if season != _season and _terrain != null:
 		_season = season
 		var mat: ShaderMaterial = _terrain.get("material") as ShaderMaterial
@@ -290,7 +295,7 @@ func _apply_hour(hour: float, hardship: float, grade: float = 1.0) -> void:
 	sun.light_color = map_sun_color.lerp(_colour(a, b, grim, "sun", blend, stress_blend), grade)
 	environment.ambient_light_energy = lerpf(map_ambient, _number(a, b, grim, "ambient_energy", blend, stress_blend), grade)
 	environment.ambient_light_color = map_ambient_color.lerp(_colour(a, b, grim, "ambient", blend, stress_blend), grade)
-	environment.fog_density = lerpf(float(_map_light["fog_density"]), _number(a, b, grim, "fog_density", blend, stress_blend), grade)
+	_base_fog_density = lerpf(float(_map_light["fog_density"]), _number(a, b, grim, "fog_density", blend, stress_blend), grade)
 	environment.fog_light_color = Color(0.12, 0.14, 0.22).lerp(Color(0.82, 0.78, 0.70), day).lerp(_colour(a, b, grim, "fog", blend, stress_blend), grade)
 	environment.background_energy_multiplier = lerpf(lerpf(0.12, 1.0, day), _number(a, b, grim, "sky_energy", blend, stress_blend), grade)
 	environment.adjustment_saturation = lerpf(float(_map_light["saturation"]), _number(a, b, grim, "saturation", blend, stress_blend), grade)
@@ -306,8 +311,8 @@ func _apply_hour(hour: float, hardship: float, grade: float = 1.0) -> void:
 	environment.ssao_radius = ssao.x
 	environment.ssao_intensity = ssao.y
 	environment.ssao_light_affect = ssao.z
-	if _sky_data.has("fog_height_density"):
-		environment.fog_height_density = float(_sky_data["fog_height_density"]) * grade
+	_base_fog_height_density = float(_sky_data.get("fog_height_density", 0.0)) * grade
+	_apply_camera_fog()
 	var offsets: PackedFloat32Array = []
 	var colours: PackedColorArray = []
 	var points: int = (a["lut"] as Array).size()
@@ -318,6 +323,17 @@ func _apply_hour(hour: float, hardship: float, grade: float = 1.0) -> void:
 		colours.append(Color(x, x, x).lerp(tint, grade))
 	_lut.offsets = offsets
 	_lut.colors = colours
+
+
+## Scale authored mood fog, never the previously scaled environment values.
+func _apply_camera_fog() -> void:
+	var fraction: float = clampf(float(camera_distance_fraction.call()), 0.0, 1.0) if camera_distance_fraction.is_valid() else 0.0
+	var eased: float = fraction * fraction * (3.0 - 2.0 * fraction)
+	var density_scale: float = pow(float(Data3D.param("camera.fog_far_density_scale", 0.02)), eased)
+	var aerial_scale: float = pow(float(Data3D.param("camera.fog_far_aerial_scale", 0.1)), eased)
+	environment.fog_density = _base_fog_density * density_scale
+	environment.fog_height_density = _base_fog_height_density * density_scale
+	environment.fog_aerial_perspective = float(_sky_data.get("fog_aerial_perspective", 0.0)) * aerial_scale
 
 
 func _set_sky_colours(top: Color, horizon: Color) -> void:

@@ -18,6 +18,8 @@
     "zoom_smoothing_seconds": 0.12,
     "zoom_log_epsilon": 0.00001,
     "pan_distance_per_second": 0.7,
+    "fog_far_density_scale": 0.02,
+    "fog_far_aerial_scale": 0.1,
     "anchor_iterations": 4,
     "anchor_tolerance_m": 0.0001,
     "zooms": [0.25, 0.5, 1.0, 2.0, 4.0],

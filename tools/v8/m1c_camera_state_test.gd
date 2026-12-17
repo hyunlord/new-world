@@ -97,6 +97,30 @@ func _run() -> void:
 				worst = maxf(worst, _flat_hit(screen).distance_to(anchor))
 	_check("cursor anchor residual", worst < 0.002)
 	_check("wheel factor", absf(float(_rig.call("distance_m")) - 67.2) < 0.001)
+	var sky: Node = _rig.get_parent().get("sky")
+	sky.set_process(false)
+	var environment: Environment = sky.get("environment")
+	for hour: float in [12.0, 23.0]:
+		_rig.call("set_distance", 15.0)
+		sky.call("_apply_hour", hour, 0.0, 1.0)
+		var near_density: float = environment.fog_density
+		var near_height: float = environment.fog_height_density
+		var near_aerial: float = environment.fog_aerial_perspective
+		var previous_density: float = near_density
+		for distance: float in [15.0, 60.0, 250.0, 950.0]:
+			_rig.call("set_distance", distance)
+			sky.call("_apply_camera_fog")
+			_check("fog decreases with distance", environment.fog_density <= previous_density + 0.0000001)
+			previous_density = environment.fog_density
+		_check("region density", is_equal_approx(environment.fog_density, near_density * 0.02))
+		_check("region height haze", is_equal_approx(environment.fog_height_density, near_height * 0.02))
+		_check("region aerial haze", is_equal_approx(environment.fog_aerial_perspective, near_aerial * 0.1))
+		for _frame: int in 10:
+			sky.call("_apply_camera_fog")
+		_check("fog does not compound", is_equal_approx(environment.fog_density, previous_density))
+		_rig.call("set_distance", 15.0)
+		sky.call("_apply_camera_fog")
+		_check("close fog restored", is_equal_approx(environment.fog_density, near_density))
 	_check("clock unchanged", before == SimReads.read(world, "get_time_snapshot"))
 	print("M1C_CAMERA_STATE_DONE failures=%d max_flat_anchor_m=%.8f" % [_failures, worst])
 	quit(1 if _failures else 0)
