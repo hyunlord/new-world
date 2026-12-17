@@ -594,6 +594,34 @@ fn c3_chain_iron() {
             .find(|(_, w)| matches!(w, MetalWitness::FirstIngot { item, .. } if *item == bar))
             .expect("first bar line");
     println!("C3B_BAR_LINE {tool_line}");
+    // D-V5M1-7: all 93 original storage cells reject the forged axes at tick 39026.
+    // As in the weaving scene, expand storage through a replayed player order;
+    // ordinary hauling must still move the loose tools before the chopping upgrade.
+    r.send(Command::AddStockpile {
+        x0: c.0.saturating_sub(6),
+        y0: c.1 + 15,
+        x1: c.0 + 6,
+        y1: c.1 + 21,
+    });
+    let (&source, stack) =
+        r.e.resources
+            .colony
+            .ground_items
+            .iter()
+            .find(|(_, stack)| stack.kind == axe)
+            .expect("physically forged axe awaiting storage");
+    let res = &r.e.resources;
+    assert!(
+        res.colony.zone_of_tile.keys().any(|&tile| {
+            sim_systems::runtime::jobs::items::room_on(res, tile, stack.spec()) > 0
+                && res.nav.reachable(source, tile)
+                && !res
+                    .colony
+                    .reservations
+                    .contains_key(&sim_core::colony::ReserveKey::Cell(tile))
+        }),
+        "expanded stockpile must admit the actual forged axe"
+    );
     r.wait(
         "iron axe stockpiled",
         125,

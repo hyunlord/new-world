@@ -1,6 +1,8 @@
 //! Harvested plant stalks and dug clay become the real replacement-wall stock.
 use super::*;
-use sim_core::colony::{BillMode, BlueprintKind, ItemKind, NodeKind, RecipeKind, WorkType};
+use sim_core::colony::{
+    BillMode, BlueprintKind, Designation, ItemKind, NodeKind, RecipeKind, WorkType,
+};
 
 pub(super) fn craft(engine: &mut SimEngine) {
     let flax = ItemKind::from_name("flax_stalks").expect("plant-stalk binder");
@@ -109,6 +111,11 @@ pub(super) fn craft(engine: &mut SimEngine) {
     });
     assert!(banks.len() >= 2, "two reachable clay banks");
     for (x, y) in banks.into_iter().take(2) {
+        // Housing enables the steward, which may already have ordered this bank dug.
+        // Reuse that work: DesignateClay deliberately rejects duplicate designations.
+        if engine.resources.colony.designations.get(&(x, y)) == Some(&Designation::ClayPit) {
+            continue;
+        }
         command(
             engine,
             Command::DesignateClay {

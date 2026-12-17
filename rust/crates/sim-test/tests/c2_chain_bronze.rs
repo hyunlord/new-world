@@ -78,7 +78,7 @@ fn initial() -> (SimEngine, Vec<(u64, hecs::Entity)>, Tile) {
 
 struct Run {
     e: SimEngine,
-    /// Working crafts seen last tick (agent, recipe) and the cancel tallies then (D-CONTENT1-7 diag).
+    /// Working crafts seen last tick (agent, recipe/station/bill) and their cancel tallies.
     working: Vec<(u64, String)>,
     cancels: std::collections::BTreeMap<sim_core::colony::CancelReason, u64>,
     out: Option<std::path::PathBuf>,
@@ -145,13 +145,32 @@ impl Run {
             .query::<(&Agent, &Job)>()
             .iter()
             .filter_map(|(_, (a, j))| match (j.kind, j.stage) {
-                (JobKind::Craft { workshop, bill, .. }, JobStage::Working { .. }) => shops
-                    .get(&workshop)
-                    .and_then(|s| s.bill(bill))
-                    .map(|b| (a.id, format!("{:?}", b.recipe))),
+                (JobKind::Craft { workshop, bill, .. }, JobStage::Working { .. }) => {
+                    shops.get(&workshop).and_then(|s| s.bill(bill)).map(|b| {
+                        (
+                            a.id,
+                            format!("{:?} workshop={workshop} bill={bill}", b.recipe),
+                        )
+                    })
+                }
                 _ => None,
             })
             .collect();
+        // D-V5M1-7: locate smelting that precedes the scene's zero-output checkpoint.
+        for (agent, recipe) in &now {
+            if recipe.contains("smelt_copper") && !self.working.contains(&(*agent, recipe.clone()))
+            {
+                println!(
+                    "C2B_SMELT_START step={label} tick={} agent={agent} crafted={} recipe={recipe}",
+                    self.e.current_tick(),
+                    self.e
+                        .resources
+                        .colony
+                        .item_ledger
+                        .crafted_of(item("copper_ingot"))
+                );
+            }
+        }
         let tallies = &self.e.resources.colony.tallies;
         for (agent, recipe) in &self.working {
             if now.iter().any(|(a, _)| a == agent) {
@@ -209,9 +228,24 @@ impl Run {
     }
     fn wait(&mut self, label: &str, ready: impl Fn(&SimEngine) -> bool) {
         let deadline = DEADLINE_DAYS * 1_440;
+        let copper = item("copper_ingot");
+        let mut crafted = self.e.resources.colony.item_ledger.crafted_of(copper);
+        println!(
+            "C2B_WAIT step={label} tick={} ticks_per_day={} copper_crafted={crafted}",
+            self.e.current_tick(),
+            self.e.resources.ticks_per_day
+        );
         while self.e.current_tick() < deadline && !ready(&self.e) {
             self.e.tick();
             self.cancel_diag(label);
+            let after = self.e.resources.colony.item_ledger.crafted_of(copper);
+            if after != crafted {
+                println!(
+                    "C2B_COPPER step={label} tick={} crafted_before={crafted} crafted_after={after}",
+                    self.e.current_tick()
+                );
+                crafted = after;
+            }
             if self.e.current_tick().is_multiple_of(6 * 1_440) {
                 self.diag();
             }
@@ -571,10 +605,23 @@ fn c2_chain_bronze() {
         e.resources.colony.ground_total(item("clay")) >= 6
             && e.resources.colony.ground_total(ItemKind::Log) >= 23
     });
-    let smelter = r.template("smelter");
-    r.wait("smelter built", |e| complete(e, smelter));
+    let smelter_site = r.template("smelter");
+    // P: the station can run before the enclosing template finishes. Waiting for
+    // every building cell first can miss the required pre-output Working state.
+    let smelter_kind = BlueprintKind::from_name("smelter").expect("smelter");
+    r.wait("smelter station ready", |e| {
+        e.resources
+            .colony
+            .workshops
+            .values()
+            .any(|s| s.kind == smelter_kind)
+    });
     let smelter = r.shop("smelter");
     let smelt = r.bill(smelter, "smelt_copper", 4);
+    println!(
+        "C2B_SMELT_CHECKPOINT tick={} workshop={smelter} bill={smelt}",
+        r.e.current_tick()
+    );
     let ingot = item("copper_ingot");
     r.wait("02-smelter-working", |e| {
         e.resources.colony.item_ledger.crafted_of(ingot) == 0
@@ -597,6 +644,7 @@ fn c2_chain_bronze() {
     });
     assert!(r.e.resources.metal.witnesses.values().any(|w| matches!(w, sim_core::colony::ore::MetalWitness::FirstIngot { item, inputs, .. } if *item == ingot && inputs.iter().any(|i| !i.miners.is_empty()))));
     r.write("03-first-copper-ingot");
+    r.wait("smelter built", |e| complete(e, smelter_site));
     r.feed(smelter, smelt, 4);
     // Mould and casting: the pottery bench needs naturally discovered pot forming.
     r.wait("pot forming discovered", |e| knows(e, "pot_forming"));
