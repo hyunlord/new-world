@@ -1,5 +1,6 @@
 # Real-scene chieftain controls and authoritative display checkpoint.
 # SimReads: reset_world, advance_ticks, get_chieftain_orders; panel/tool command handlers.
+# Direct bridge: get_command_log(start) verifies recorded new-colony mode selections.
 extends SceneTree
 const Text = preload("res://scripts/ui/chieftain_text.gd")
 const Store = preload("res://scripts/ui/mux/settings_store.gd")
@@ -24,6 +25,7 @@ func _run() -> void:
 	for _i: int in 10: await process_frame
 	_world = _main.get_node("WorldSim")
 	_world.set_sim_speed(0.0)
+	await _new_game_flow()
 	_check("new colony", bool(SimReads.mutate(_world, "reset_world", [0])))
 	await process_frame
 	_world.set_sim_speed(0.0)
@@ -151,3 +153,72 @@ func _choice_affordable(choice: Dictionary) -> bool:
 		if row is Dictionary and row.get("id") == choice["row"]["id"] and row.get("station", "") == choice["station"]:
 			return bool(row.get("affordable", false))
 	return false
+
+func _new_game_flow() -> void:
+	var hud: Node = _main.get_node("UI/MuxHud")
+	var settings: Control = hud.get("settings")
+	var locale: Node = root.get_node("Locale")
+	var store: RefCounted = hud.get("store")
+	store.set_value("ui_scale", 1.25)
+	locale.set_language("ko")
+	SimReads.mutate(_world, "cmd_order_food_stock", [6, 2])
+	var before: String = JSON.stringify(SimReads.read(_world, "get_chieftain_orders"))
+	var before_log: int = int(_world.get_command_log(0).get("total", -1))
+	(hud.get_node("Actions/SettingsButton") as Button).pressed.emit()
+	(settings.get("_new_button") as Button).pressed.emit()
+	var mode: CheckButton = settings.get("_new_mode")
+	var confirm: CheckButton = settings.get("_new_confirm")
+	var start: Button = settings.get("_new_start")
+	_check("new-game chief default ON", mode.button_pressed)
+	_check("new-game start requires acknowledgement", start.disabled)
+	start.pressed.emit()
+	_check("unconfirmed start does not reset", before == JSON.stringify(SimReads.read(_world, "get_chieftain_orders")))
+	await _shot("00-new-colony-ko")
+	print("M2_NEW_LAYOUT ", settings.size, " minimum=", settings.get_combined_minimum_size(), " scale=", settings.scale, " rect=", settings.get_global_rect())
+	_check("Korean new-game fits viewport at 1.25", root.get_visible_rect().encloses(settings.get_global_rect()))
+	mode.button_pressed = false
+	_check("new-game mode is draft only", before == JSON.stringify(SimReads.read(_world, "get_chieftain_orders")) and before_log == int(_world.get_command_log(0).get("total", -1)))
+	locale.set_language("en")
+	await _shot("00-new-colony-en")
+	_check("English new-game fits viewport at 1.25", root.get_visible_rect().encloses(settings.get_global_rect()))
+	_check("autonomous description relocalizes", (settings.get("_new_mode_note") as Label).text.begins_with("Autonomous village:"))
+	(settings.get("_new_cancel") as Button).pressed.emit()
+	_check("cancel keeps current orders and log", before == JSON.stringify(SimReads.read(_world, "get_chieftain_orders")) and before_log == int(_world.get_command_log(0).get("total", -1)))
+	(settings.get("_new_button") as Button).pressed.emit()
+	_check("reopen defaults chief and clears acknowledgement", mode.button_pressed and not confirm.button_pressed and start.disabled)
+	confirm.button_pressed = true
+	(settings.get("_close") as Button).pressed.emit()
+	settings.toggle_panel()
+	(settings.get("_new_button") as Button).pressed.emit()
+	_check("close reopen clears acknowledgement", not confirm.button_pressed and start.disabled)
+	var seed_input: LineEdit = (settings.get("_new_seed") as SpinBox).get_line_edit()
+	seed_input.text = "17"
+	mode.button_pressed = false
+	confirm.button_pressed = true
+	_check("acknowledgement enables start", not start.disabled)
+	print("M2_NEW_SEED_BEFORE text=", seed_input.text, " value=", (settings.get("_new_seed") as SpinBox).value)
+	start.pressed.emit()
+	print("M2_NEW_SEED_AFTER ", JSON.stringify(SimReads.read(_world, "get_world_info")), " orders=", JSON.stringify(SimReads.read(_world, "get_chieftain_orders")))
+	_check("autonomous colony selected", not bool(SimReads.read(_world, "get_chieftain_orders").get("enabled", true)))
+	_check("requested seed and cleared orders", int(SimReads.read(_world, "get_world_info").get("seed", -1)) == 17 and SimReads.read(_world, "get_chieftain_orders").get("orders", []).is_empty())
+	_check("new colony closes settings", not settings.visible)
+	_check_mode_command("autonomous")
+	settings.toggle_panel()
+	(settings.get("_new_button") as Button).pressed.emit()
+	confirm.button_pressed = true
+	start.pressed.emit()
+	_check("chief colony selected", bool(SimReads.read(_world, "get_chieftain_orders").get("enabled", false)))
+	var chief_log: Dictionary = _world.get_command_log(0)
+	var chief_kinds: PackedStringArray = chief_log.get("kinds", PackedStringArray())
+	_check("chief default needs no mode command", not chief_kinds.has("SetChieftainMode"))
+	_check("chief start closes without error", not settings.visible and str(settings.get("_new_error_key")).is_empty())
+	store.set_value("ui_scale", 1.0)
+	locale.set_language("ko")
+	await process_frame
+
+func _check_mode_command(label: String) -> void:
+	var log: Dictionary = _world.get_command_log(0)
+	var kinds: PackedStringArray = log.get("kinds", PackedStringArray())
+	var accepted: PackedByteArray = log.get("accepted", PackedByteArray())
+	var index: int = kinds.find("SetChieftainMode")
+	_check(label + " mode is recorded and accepted", index >= 0 and kinds.count("SetChieftainMode") == 1 and index < accepted.size() and accepted[index] == 1)

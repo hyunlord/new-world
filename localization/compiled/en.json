@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2260,
+    "active_key_count": 2270,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2260,
+    "key_count": 2270,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -899,6 +899,16 @@
     "M2_MAX_WORKERS": "Max. workers",
     "M2_MIN_WORKERS": "Min. workers",
     "M2_MODE": "Chieftain mode (player controls ordered categories)",
+    "M2_NEW_AUTONOMOUS_NOTE": "Autonomous village: when enabled, the steward may plan every category.",
+    "M2_NEW_CHIEFTAIN": "Chieftain mode",
+    "M2_NEW_CHIEFTAIN_NOTE": "Give orders yourself. The steward leaves categories you have ordered to you and handles everything else.",
+    "M2_NEW_COLONY": "New colony",
+    "M2_NEW_CONFIRM": "Replace the current colony",
+    "M2_NEW_FAILED": "Could not start a new colony.",
+    "M2_NEW_MODE_FAILED": "The new colony started, but its mode could not be applied. Check Chieftain orders before continuing.",
+    "M2_NEW_SEED": "World seed",
+    "M2_NEW_START": "Start new colony",
+    "M2_NEW_WARNING": "Starting replaces the current colony. Unsaved progress will be lost. Existing save files are kept.",
     "M2_NOT_EVALUATED": "No assignment decision yet.",
     "M2_NO_ORDERS": "No orders yet.",
     "M2_ORDER_REFUSED": "{person} publicly refused an order (W {score}; {witnesses} witnesses).",

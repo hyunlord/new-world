@@ -72,3 +72,15 @@ mean not yet evaluated, never inferred refusal. Preserve exact fractional scores
 at band edges. Remedy predictions remain explicitly non-executable previews;
 no button changes fatigue, grants rations or fabricates physical escorts.
 No new save layout, dependency or periodic simulation system is required.
+
+## New-colony mode selection — 2026-12-19
+
+Expose the missing new-game choice from Settings rather than interrupting every
+startup with a modal. New colonies default to chieftain mode; players may choose
+the autonomous alternative before confirming replacement. Opening, changing the
+selection and cancelling must not reset or mutate the existing simulation.
+Confirmation uses the existing SimReads reset and records a mode command only
+when the fresh authoritative mode differs from the selection. Setting an already
+matching mode is rejected by the existing command API, so a default-on start must
+not treat that no-op as failure. Save migration and replay ownership stay in Rust. This UI slice does not complete
+physical remedies, expedition returns or the owner-facing acceptance video.

@@ -2212,5 +2212,15 @@
   "M2_STATUS_ACTIVE": "진행 중",
   "M2_BUILD_PARAMETERS": "현장 {site} · 우선순위 {priority} · 최대 {max_workers}명",
   "M2_FOOD_PARAMETERS": "식량 {days}일분 · 최소 {min_workers}명",
-  "M2_ZONE_PARAMETERS": "{resource} · {workers}명 · {days}일 · ({min_x},{min_y})–({max_x},{max_y})"
+  "M2_ZONE_PARAMETERS": "{resource} · {workers}명 · {days}일 · ({min_x},{min_y})–({max_x},{max_y})",
+  "M2_NEW_COLONY": "새 마을",
+  "M2_NEW_SEED": "세계 시드",
+  "M2_NEW_CHIEFTAIN": "족장 모드",
+  "M2_NEW_CHIEFTAIN_NOTE": "직접 지시합니다. 집사는 한 번 지시한 분야를 맡기고 나머지 일을 처리합니다.",
+  "M2_NEW_AUTONOMOUS_NOTE": "자율 마을: 집사가 켜져 있으면 모든 분야의 일을 계획합니다.",
+  "M2_NEW_WARNING": "시작하면 현재 마을이 교체되어 저장하지 않은 진행을 잃습니다. 기존 저장 파일은 유지됩니다.",
+  "M2_NEW_CONFIRM": "현재 마을 교체에 동의",
+  "M2_NEW_START": "새 마을 시작",
+  "M2_NEW_FAILED": "새 마을을 시작하지 못했습니다.",
+  "M2_NEW_MODE_FAILED": "새 마을은 시작했지만 모드를 적용하지 못했습니다. 계속하기 전에 족장 지시에서 확인하세요."
 }

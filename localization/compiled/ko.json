@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2260,
+    "active_key_count": 2270,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2260,
+    "key_count": 2270,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -899,6 +899,16 @@
     "M2_MAX_WORKERS": "최대 인원",
     "M2_MIN_WORKERS": "최소 인원",
     "M2_MODE": "족장 모드 (지시한 분야를 직접 관리)",
+    "M2_NEW_AUTONOMOUS_NOTE": "자율 마을: 집사가 켜져 있으면 모든 분야의 일을 계획합니다.",
+    "M2_NEW_CHIEFTAIN": "족장 모드",
+    "M2_NEW_CHIEFTAIN_NOTE": "직접 지시합니다. 집사는 한 번 지시한 분야를 맡기고 나머지 일을 처리합니다.",
+    "M2_NEW_COLONY": "새 마을",
+    "M2_NEW_CONFIRM": "현재 마을 교체에 동의",
+    "M2_NEW_FAILED": "새 마을을 시작하지 못했습니다.",
+    "M2_NEW_MODE_FAILED": "새 마을은 시작했지만 모드를 적용하지 못했습니다. 계속하기 전에 족장 지시에서 확인하세요.",
+    "M2_NEW_SEED": "세계 시드",
+    "M2_NEW_START": "새 마을 시작",
+    "M2_NEW_WARNING": "시작하면 현재 마을이 교체되어 저장하지 않은 진행을 잃습니다. 기존 저장 파일은 유지됩니다.",
     "M2_NOT_EVALUATED": "아직 배정 판단이 없습니다.",
     "M2_NO_ORDERS": "아직 지시가 없습니다.",
     "M2_ORDER_REFUSED": "{person}: 지시를 공개 거부했습니다 (W {score} · 목격자 {witnesses}명).",

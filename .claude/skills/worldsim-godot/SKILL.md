@@ -348,3 +348,13 @@ A rig distance/cap update synchronously mirrors the old focus into Camera2D. Pre
 ### Launcher cache completeness (M2-MIN)
 
 A copied `.godot` cache without resource `.import` sidecars is not warm: `tools/play.sh` sees an existing cache and chooses a single import, but the project theme can load before font import completes. Use a genuinely fresh double import or reuse a complete, validated gate-owned play directory. Keep failed evidence and rerun the full gate; never ignore font errors. Source: `tools/play.sh`, `tools/v8/gate_lite.sh`, `docs/decisions/0087-m2min-lite-landing-gate.md`.
+
+### New-colony form: pending inputs and page sizing
+
+Commit a SpinBox editor with `apply()` before reading its value on Start; a typed
+LineEdit string can still differ from the numeric value. Test pending text, not
+only programmatic `value`. When changing settings pages, reuse guarded
+`reset_size()`/`minimum_size_changed` fitting so an earlier wrapped-text minimum
+does not leave the panel taller than the viewport. A default-on new colony needs
+no mode command: the command API rejects setting the already-current mode.
+Source: `scripts/ui/mux/settings_panel.gd`; `tools/v8/m2min_ui_check.gd`; ADR 0088.

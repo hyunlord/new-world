@@ -2212,5 +2212,15 @@
   "M2_STATUS_ACTIVE": "Active",
   "M2_BUILD_PARAMETERS": "Site {site} · Priority {priority} · Max. {max_workers} people",
   "M2_FOOD_PARAMETERS": "{days} food days · Min. {min_workers} people",
-  "M2_ZONE_PARAMETERS": "{resource} · {workers} people · {days} days · ({min_x},{min_y})–({max_x},{max_y})"
+  "M2_ZONE_PARAMETERS": "{resource} · {workers} people · {days} days · ({min_x},{min_y})–({max_x},{max_y})",
+  "M2_NEW_COLONY": "New colony",
+  "M2_NEW_SEED": "World seed",
+  "M2_NEW_CHIEFTAIN": "Chieftain mode",
+  "M2_NEW_CHIEFTAIN_NOTE": "Give orders yourself. The steward leaves categories you have ordered to you and handles everything else.",
+  "M2_NEW_AUTONOMOUS_NOTE": "Autonomous village: when enabled, the steward may plan every category.",
+  "M2_NEW_WARNING": "Starting replaces the current colony. Unsaved progress will be lost. Existing save files are kept.",
+  "M2_NEW_CONFIRM": "Replace the current colony",
+  "M2_NEW_START": "Start new colony",
+  "M2_NEW_FAILED": "Could not start a new colony.",
+  "M2_NEW_MODE_FAILED": "The new colony started, but its mode could not be applied. Check Chieftain orders before continuing."
 }

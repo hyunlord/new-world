@@ -1,3 +1,14 @@
+## v5 M2-MIN — new-colony mode selection (2026-12-19)
+
+### Added
+
+- Settings entry for a new colony with a seed and default-on chieftain mode; the autonomous alternative uses the existing recorded mode command after world reset; default chieftain starts avoid a redundant rejected no-op.
+- Korean/English replacement warning and cancellation before resetting the current colony. The selection is local to the new-colony flow, not a saved-world preference.
+
+### Changed
+
+- Reuse SimReads and the existing settings UI; no Rust state, save format, dependencies or simulation systems added. Actual remedies and the REVIEW-2/final playable evidence remain outstanding.
+
 ## v5 M2-MIN — visible order controls (2026-12-19)
 
 ### Added
