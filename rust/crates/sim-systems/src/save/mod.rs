@@ -113,7 +113,8 @@ pub const MAGIC: [u8; 8] = *b"WORLDSIM";
 /// 30 = PLAY0a player policy tail (`SimResources::policy`: reserve days, migrants, domain levels).
 /// 31 = v5 M1b life clock: colony days of 1,200 ticks and ages in biological years (one season each). Same
 ///      layout as 30; a colony save older than 31 is refused ([`SaveError::LifeClock`]), a baseline save loads.
-pub const FORMAT_VERSION: u32 = 31;
+/// 32 = chieftain orders, ownership and held assignment decisions.
+pub const FORMAT_VERSION: u32 = 32;
 mod cultivation_catalog;
 mod cultivation_validation;
 mod legacy_cultivation_v15;
@@ -230,6 +231,9 @@ pub fn visit_resource_parts<V: PartVisitor>(
     visitor.part("practice_evidence", &resources.colony.practice_evidence)?;
     visitor.part("anchors", &retention::capture(world))?;
     visitor.part("policy", &resources.policy)?;
+    if resources.rules.colony.is_some() {
+        visitor.part("chieftain", &resources.chieftain)?;
+    }
     Ok(())
 }
 
@@ -410,6 +414,13 @@ struct BodyV30 {
     policy: sim_core::colony::policy::PlayerPolicy,
 }
 
+#[cfg_attr(test, derive(Serialize))]
+#[derive(Deserialize)]
+struct BodyV32 {
+    legacy: BodyV30,
+    chieftain: sim_core::colony::chieftain::ChieftainState,
+}
+
 /// Exact format12 body, before independently persisted food state.
 #[derive(Serialize, Deserialize)]
 struct LegacyBodyV12 {
@@ -564,6 +575,14 @@ fn save_as(engine: &mut SimEngine, version: u32) -> Result<Vec<u8>, SaveError> {
             .map_err(SaveError::Encode)?;
         payload.extend(encode(&engine.resources.policy).map_err(SaveError::Encode)?);
     }
+    if version >= 32 {
+        engine
+            .resources
+            .chieftain
+            .validate()
+            .map_err(SaveError::Encode)?;
+        payload.extend(encode(&engine.resources.chieftain).map_err(SaveError::Encode)?);
+    }
     let envelope = Envelope {
         revision: catalog.revision().to_owned(),
         payload,
@@ -635,6 +654,7 @@ pub fn load_with(
     let mut made_by = std::collections::BTreeMap::new();
     let mut practice_evidence = sim_core::colony::practice::PracticeEvidence::default();
     let mut policy = sim_core::colony::policy::PlayerPolicy::default();
+    let mut chieftain = sim_core::colony::chieftain::ChieftainState::default();
     let mut body: Body = if legacy {
         let old: LegacyBody = decode(encoded).map_err(SaveError::Decode)?;
         Body {
@@ -871,8 +891,14 @@ pub fn load_with(
                         let current: BodyV29 = if source_version == 29 {
                             decode(&envelope.payload).map_err(SaveError::Decode)?
                         } else {
-                            let current: BodyV30 =
-                                decode(&envelope.payload).map_err(SaveError::Decode)?;
+                            let current: BodyV30 = if source_version < 32 {
+                                decode(&envelope.payload).map_err(SaveError::Decode)?
+                            } else {
+                                let current: BodyV32 =
+                                    decode(&envelope.payload).map_err(SaveError::Decode)?;
+                                chieftain = current.chieftain;
+                                current.legacy
+                            };
                             policy = current.policy;
                             current.legacy
                         };
@@ -906,6 +932,8 @@ pub fn load_with(
     resources.colony.practice_evidence = practice_evidence;
     policy.validate().map_err(SaveError::Decode)?;
     resources.policy = policy;
+    chieftain.validate().map_err(SaveError::Decode)?;
+    resources.chieftain = chieftain;
     resources.colony.buildings = body.buildings;
     growth.restore(&mut resources);
     growth::validate(&resources).map_err(SaveError::Decode)?;
@@ -1226,6 +1254,7 @@ fn read_header(bytes: &[u8]) -> Result<&[u8], SaveError> {
         && found != 28
         && found != 29
         && found != 30
+        && found != 31
     {
         return Err(SaveError::Version {
             found,
@@ -1325,14 +1354,13 @@ mod tests {
             load_with(&bytes, |_| {}),
             Err(SaveError::LifeClock { .. })
         ));
-        bytes[8..12].copy_from_slice(&30u32.to_le_bytes());
+        bytes = save_as(&mut colony, 30).expect("format30 colony save");
         let refused = load_with(&bytes, |_| {}).err().expect("refused");
         assert_eq!(refused, SaveError::LifeClock { found: 30 });
         assert!(refused.to_string().contains("start a new colony"));
 
         let mut baseline = SimEngine::new(4, 4, sim_core::MaterialRegistry::new());
-        let mut old = save(&mut baseline).expect("baseline save");
-        old[8..12].copy_from_slice(&30u32.to_le_bytes());
+        let old = save_as(&mut baseline, 30).expect("format30 baseline save");
         assert!(
             load_with(&old, |_| {}).is_ok(),
             "a baseline format-30 save still loads"

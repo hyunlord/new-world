@@ -21,7 +21,9 @@ pub(super) fn maybe_grow_zones(world: &mut World, res: &mut SimResources) {
     }
     let people = u32::try_from(world.query::<&Agent>().iter().count()).unwrap_or(u32::MAX);
     for rule in zones::installed().connected() {
-        if !res.steward.scope.permits(rule.scope) {
+        if !res.steward.scope.permits(rule.scope)
+            || !super::chieftain::permits_zone(res, rule.category)
+        {
             continue;
         }
         let requested =
@@ -261,7 +263,12 @@ pub(super) fn prepare_stockpile_zone(
     world: &World,
     res: &SimResources,
 ) -> Vec<sim_core::colony::Command> {
-    if !res.steward.enabled {
+    if !res.steward.enabled
+        || !super::chieftain::permits_zone(res, ZoneUse::Storage)
+        || res
+            .chieftain
+            .suppresses(sim_core::colony::chieftain::OrderFamily::WorkZone)
+    {
         return Vec::new();
     }
     let people = u32::try_from(world.query::<&Agent>().iter().count()).unwrap_or(u32::MAX);
@@ -720,6 +727,21 @@ mod tests {
             .zone_of_tile
             .keys()
             .all(|&tile| allows_stockpile(&engine.resources, tile, (1, 1))));
+    }
+
+    #[test]
+    fn chieftain_build_takeover_stops_new_layout_until_autonomous_mode_returns() {
+        use sim_core::colony::chieftain::OrderFamily;
+        let (mut world, mut res) = fixture();
+        res.chieftain.enabled = true;
+        res.chieftain.ordered.insert(OrderFamily::Build);
+        maybe_grow_zones(&mut world, &mut res);
+        assert!(res.colony.buildings.housing_zones.is_empty());
+        assert!(res.colony.buildings.layout_zones.is_empty());
+        res.chieftain.enabled = false;
+        maybe_grow_zones(&mut world, &mut res);
+        assert_eq!(res.colony.buildings.housing_zones.len(), 1);
+        assert!(res.chieftain.ordered.contains(&OrderFamily::Build));
     }
 
     #[test]

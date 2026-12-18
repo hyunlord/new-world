@@ -382,6 +382,9 @@ pub struct SimResources {
     /// PLAY0a player policy, persisted in the format-30 tail.
     #[serde(skip)]
     pub policy: sim_core::colony::policy::PlayerPolicy,
+    /// Player category ownership and replayable orders (format32 tail).
+    #[serde(skip)]
+    pub chieftain: sim_core::colony::chieftain::ChieftainState,
 
     /// Persisted separately in the v8 body; empty for historical bundled worlds.
     #[serde(skip)]
@@ -1030,6 +1033,7 @@ impl SimResources {
             current_tick: 0,
             steward: Default::default(),
             policy: Default::default(),
+            chieftain: Default::default(),
             content_state: Default::default(),
             mind: Default::default(),
             food: Default::default(),

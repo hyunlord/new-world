@@ -1520,6 +1520,20 @@ pub fn resolve(
         ("set_steward_defence", None) => vec![Command::SetStewardDefence {
             on: spec["on"].as_bool().ok_or("set_steward_defence needs on")?,
         }],
+        (
+            name @ ("set_chieftain_mode" | "order_build" | "order_food_stock" | "order_work_zone"),
+            None,
+        ) => {
+            let variant = match name {
+                "set_chieftain_mode" => "SetChieftainMode",
+                "order_build" => "OrderBuild",
+                "order_food_stock" => "OrderFoodStock",
+                _ => "OrderWorkZone",
+            };
+            let object = serde_json::Map::from_iter([(variant.to_owned(), spec.clone())]);
+            vec![serde_json::from_value(Value::Object(object))
+                .map_err(|error| format!("invalid {name}: {error}"))?]
+        }
         ("set_reserve_policy", None) => vec![Command::SetReservePolicy {
             days: spec["days"]
                 .as_u64()
@@ -1689,6 +1703,30 @@ pub fn command_json(tick: u64, cmd: &Command) -> Value {
         }}),
         Command::DeployFoodPot { tile } => json!({"x": tile.0, "y": tile.1}),
         Command::DivineRain | Command::DivineOmen => json!({}),
+        Command::SetChieftainMode { enabled } => json!({"enabled": enabled}),
+        Command::OrderBuild {
+            id,
+            anchor,
+            rotation,
+            station,
+            priority,
+            max_workers,
+        } => {
+            json!({"id": id, "anchor": anchor, "rotation": rotation, "station": station, "priority": priority, "max_workers": max_workers})
+        }
+        Command::OrderFoodStock { days, min_workers } => {
+            json!({"days": days, "min_workers": min_workers})
+        }
+        Command::OrderWorkZone {
+            resource,
+            min,
+            max,
+            workers,
+            days,
+            return_when,
+        } => {
+            json!({"resource": resource, "min": min, "max": max, "workers": workers, "days": days, "return_when": return_when})
+        }
         Command::SetSteward { on, scope } => {
             json!({"on": on, "scope": match scope { sim_core::colony::steward::StewardScope::All => "all", sim_core::colony::steward::StewardScope::Housing => "housing", sim_core::colony::steward::StewardScope::Food => "food" }})
         }

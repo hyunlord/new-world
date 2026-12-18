@@ -1,3 +1,16 @@
+## v5 M2-MIN — persisted orders and player ownership (2026-12-18)
+
+### Added
+
+- Replayable build, food-stock and resource-zone commands reuse existing sites and designations. New colonies enable chieftain mode; a recorded mode command restores autonomous stewardship.
+- Format32 appends order ownership, parameters and held decisions; genuine format31 saves default to autonomous mode with empty orders. Chieftain state participates in colony hashes.
+- Resident-to-will adapter reads existing HA, sleep fatigue, neutral-relative mood and skill level; task danger uses nearby predator state and species sight data.
+
+### Changed
+
+- Steward planning, daily layout growth and fallback gathering respect player-owned families; existing projects and recorded replay remain intact (ADR 0089).
+- Integration checkpoint only: worker limits, food assignment, expiry/return, W admission, actual remedies, UI/localization and playable video remain outstanding.
+
 ## v5 M2-MIN — will calculation foundation (2026-12-18)
 
 ### Added

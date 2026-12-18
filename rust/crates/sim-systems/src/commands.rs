@@ -10,6 +10,8 @@
 //! Rectangles are inclusive corners in any order, clipped to the map; a
 //! rectangle wholly outside the map is `OutOfMap`, and a valid one that
 //! changes nothing is `Nothing`.
+#[path = "commands/chieftain.rs"]
+mod chieftain;
 #[path = "commands/housing_zones.rs"]
 mod housing_zones;
 
@@ -161,6 +163,10 @@ fn apply_inner(
         return CommandResult::rejected(RejectReason::NoColony);
     };
     match cmd {
+        command @ (Command::SetChieftainMode { .. }
+        | Command::OrderBuild { .. }
+        | Command::OrderFoodStock { .. }
+        | Command::OrderWorkZone { .. }) => chieftain::apply(world, res, command, tick),
         Command::ZoneField { min, max, crop } => {
             crate::runtime::cultivation::commands::zone(world, res, min, max, crop)
         }
@@ -252,6 +258,10 @@ fn apply_inner(
                     | Command::SetDomainPriority { .. }
                     | Command::DivineRain
                     | Command::DivineOmen
+                    | Command::SetChieftainMode { .. }
+                    | Command::OrderBuild { .. }
+                    | Command::OrderFoodStock { .. }
+                    | Command::OrderWorkZone { .. }
             ) {
                 return CommandResult::rejected(RejectReason::Unknown);
             }

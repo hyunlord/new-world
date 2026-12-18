@@ -1996,7 +1996,10 @@ impl RuntimeSystem for JobAssignSystem {
         // PLAY0d option B (D-PLAY0-44): a person with hauling on who fell through every round, while
         // stored food lasts under 3 days, marks the nearest ripe edible plant for harvest. Rate limit
         // without saved state: each person once per game hour, on the minute equal to their id mod 60.
-        if rule.economy.is_some() && resources.steward.enabled {
+        if rule.economy.is_some()
+            && resources.steward.enabled
+            && crate::runtime::steward::permits_food_gathering(resources)
+        {
             let mut tile_for_hour: Option<Option<(u32, u32)>> = None;
             for row in &available {
                 if assigned.contains(&row.0)

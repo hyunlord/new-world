@@ -30,6 +30,7 @@ pub mod hunt;
 pub mod invariants;
 pub mod items;
 pub mod livestock;
+pub mod obedience;
 mod pot_supply;
 pub mod processing;
 pub mod space;

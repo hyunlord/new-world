@@ -226,6 +226,7 @@ fn build_world_with_registrar(
     );
     let mut engine = SimEngine::new(cfg.width, cfg.height, MaterialRegistry::new());
     engine.resources.world_seed = cfg.seed;
+    engine.resources.chieftain.enabled = rules.colony.is_some();
     engine.resources.rules = rules;
     // v5 M1b: the day length is the rules' calendar (1,200 ticks for the colony, 1,440 for the baseline).
     engine.resources.ticks_per_day = engine.resources.rules.calendar.ticks_per_day;

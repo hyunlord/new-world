@@ -181,6 +181,16 @@ fn building_log_need(world: &World, items: &[sim_core::colony::ItemKind]) -> u32
 
 /// Evaluate one rule without mutating simulation state.
 pub fn plan(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
+    if !super::chieftain::permits_rule(res, rule) {
+        return Vec::new();
+    }
+    plan_unfiltered(world, res, rule)
+        .into_iter()
+        .filter(|command| super::chieftain::permits_command(res, command))
+        .collect()
+}
+
+fn plan_unfiltered(world: &World, res: &SimResources, rule: &Rule) -> Vec<Command> {
     let Some(hearth) = hearth_tiles(res).first().copied() else {
         return Vec::new();
     };

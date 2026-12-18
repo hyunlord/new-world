@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 pub mod building_site;
 pub mod building_template;
+pub mod chieftain;
 mod command;
 pub mod content;
 pub mod content_state;

@@ -35,6 +35,13 @@ section 6), `assets/` (fonts, theme, the HUD icon atlas, `v8art/`: the adopted a
 capture, contact sheet, inventory, docs checks), `tools/play.sh` and `tools/play/` (play any version
 in its own worktree; the owner's double-click launchers), `docs/` (this file and the owner docs).
 
+M2-MIN order intent lives in `rust/crates/sim-core/src/colony/chieftain.rs` and the
+format32 save tail. `rust/crates/sim-systems/src/commands/chieftain.rs` reuses existing
+placement/designation operations; `rust/crates/sim-systems/src/runtime/steward/chieftain.rs`
+filters new autonomous projects. `rust/crates/sim-systems/src/runtime/jobs/obedience.rs`
+reads live components and species-backed task danger for the pure will model. Assignment
+admission and UI integration are still pending; no periodic system was added.
+
 ## 2. Data flow
 
 ```

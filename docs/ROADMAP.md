@@ -1,6 +1,6 @@
 # 로드맵 (V8)
 
-> **V5 M2-MIN — W 계산 기반 구현 중:** Step 0 warm gate PASS 18분57초(`22473a9a6`, 외부 증거). 데이터 기반 의지/지연/유지/remedy 계산 및 테스트 추가. 명령·작업 배정·실제 remedy·UI/save32 연결과 플레이 영상은 아직 미완료(ADR 0088).
+> **V5 M2-MIN — 명령·저장·소유권 연결 중:** Step 0 warm gate PASS 18분57초(`22473a9a6`, 외부 증거). 3종 명령/기존 작업 생성, steward 범주 억제, save32·31 migration, 실제 component→W adapter 추가(ADR 0089). 인원·기한·식량 배정/W 승인·실제 remedy·UI/영상은 미완료; playable/최종 gate 완료 아님.
 
 > **V5 M1b — 구현·검증 중, 미게시 (2026-12-17):** 10Hz·1,200틱 하루와 4배 생애 시계, 생애 단계·자연사·출산·세이브 호환·한영 나이 표시를 구현했다. 현재 구현 `78815232d`; 최종 전체 workspace와 planner 검토 및 게시 게이트는 별도다. 8시드96일 멸종0, 실제 노인 자연사 각1명이나 시드4/5 출산4/0은 기준 미달로 유지한다. [결정](decisions/0086-m1b-calendar-and-life-clock.md)
 

@@ -15,4 +15,9 @@
     escort_risk_reduction: 500,
     ration_reward: 500,
     rested_fatigue: 200,
+    // Mood 500 is neutral: only its deficit creates discontent.
+    mood_neutral: 500,
+    // Nearby predator states: wander, flee, rest, hunt, attack, retreat.
+    // Radius comes from the species sight rule; grazers never contribute.
+    animal_state_risk: (700, 0, 300, 1000, 1000, 0),
 )

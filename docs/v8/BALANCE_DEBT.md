@@ -589,3 +589,11 @@ Authored starting values (D-FEATURE-FIRST). The causes, not these numbers, carry
 | Lean-season reserve | `FoodPlan.lean.max_headroom_days` | 12 | Headroom ceiling: two 6-day winters of cold-rate need, so a full village stops | Long lean seasons (other calendars) need a larger ceiling |
 | Lean-season reserve | expected joiners, expected supply | 0, 0 | The reserve counts only food already held or harvested; nothing is assumed to arrive | Conservative: the steward harvests more than a forecast would ask |
 | Idle evenings | (HOME1 dependency) | — | — | Probe: idle in work hours 06–18 is 2.7–8.9 %, but the evening 18–22 block has only the mind's "wander" node (37–62 % idle). Evening household life is HOME1 (paused); not a CONTENT1 lever |
+
+## v5 M2-MIN will input adapter (2026-12-18)
+
+| Feature | Tunable | Current value | Intended effect | Suspected issue |
+|---|---|---|---|---|
+| Discontent | obedience.ron mood_neutral | 500 | Neutral mood contributes zero; mood0 contributes full discontent | Linear deficit may overstate mild dissatisfaction; uncalibrated |
+| Zone danger | obedience.ron animal_state_risk | wander700, flee0, rest300, hunt1000, attack1000, retreat0 | Nearby nonattacking predators remain a visible risk | Max risk within species sight has a sharp distance edge; no route exposure yet |
+| Task fit | Existing skill MAX_LEVEL | Level/20 | Reuse trained proficiency as fit | Specialist skill gains may be too slow for early play |

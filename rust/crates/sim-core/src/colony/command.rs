@@ -461,6 +461,48 @@ pub enum Command {
     DivineRain,
     /// FRAME1 F3: the god's "Omen": a revelation; one adult learns a technique nobody practises yet.
     DivineOmen,
+    /// Select player-led or autonomous colony mode.
+    SetChieftainMode {
+        /// Enable player category ownership.
+        enabled: bool,
+    },
+    /// Place an existing building template and record its worker admission parameters.
+    OrderBuild {
+        /// Data-defined template identity.
+        id: String,
+        /// Top-left rotated footprint.
+        anchor: (u32, u32),
+        /// Clockwise quarter turns.
+        rotation: u8,
+        /// Selected station or template default.
+        station: Option<String>,
+        /// One highest through three lowest.
+        priority: u8,
+        /// One through eight workers.
+        max_workers: u8,
+    },
+    /// Set a continuous food stock target.
+    OrderFoodStock {
+        /// Two through twelve days.
+        days: u8,
+        /// Zero through ten workers while below target.
+        min_workers: u8,
+    },
+    /// Designate a named resource in an inclusive rectangular expedition zone.
+    OrderWorkZone {
+        /// Data-defined output item.
+        resource: super::ItemKind,
+        /// First corner.
+        min: (u32, u32),
+        /// Opposite corner.
+        max: (u32, u32),
+        /// One through six people.
+        workers: u8,
+        /// One through four days.
+        days: u8,
+        /// Early return condition; deadline always applies.
+        return_when: super::chieftain::ReturnCondition,
+    },
 }
 
 impl Command {
@@ -522,6 +564,10 @@ impl Command {
             Self::SetDomainPriority { .. } => "set_domain_priority",
             Self::DivineRain => "divine_rain",
             Self::DivineOmen => "divine_omen",
+            Self::SetChieftainMode { .. } => "set_chieftain_mode",
+            Self::OrderBuild { .. } => "order_build",
+            Self::OrderFoodStock { .. } => "order_food_stock",
+            Self::OrderWorkZone { .. } => "order_work_zone",
         }
     }
 }

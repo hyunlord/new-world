@@ -2,6 +2,7 @@
 //! Scores are milli-points; inputs and work speed are permille. No ECS mutation or clocks.
 use serde::{Deserialize, Serialize};
 
+mod adapter;
 mod decision;
 mod remedies;
 pub use decision::HeldDecision;
@@ -134,6 +135,8 @@ struct Data {
     escort_risk_reduction: u16,
     ration_reward: u16,
     rested_fatigue: u16,
+    mood_neutral: u16,
+    animal_state_risk: [u16; 6],
 }
 
 /// Validated authored model. Construction is fallible; no panic or silent fallback.
@@ -158,6 +161,9 @@ impl Model {
             || data.delay_ticks[0] == 0
             || data.delay_ticks[0] > data.delay_ticks[1]
             || data.hold_ticks == 0
+            || data.mood_neutral == 0
+            || data.mood_neutral > 1000
+            || data.animal_state_risk.iter().any(|v| *v > 1000)
             || data.risk_offset > 1000
             || data.weights[Term::Fear as usize] != 0
             || data.weights[..5].iter().any(|v| *v < 0)

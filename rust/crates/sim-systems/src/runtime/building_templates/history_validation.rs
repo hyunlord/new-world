@@ -46,6 +46,13 @@ pub(super) fn source<'a>(
             anchor,
             rotation,
             station,
+        }
+        | Command::OrderBuild {
+            id,
+            anchor,
+            rotation,
+            station,
+            ..
         } => {
             let selected = station.as_ref().or_else(|| template.stations.first());
             if id != template_id

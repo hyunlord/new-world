@@ -6,6 +6,7 @@
 //! Writes: ordinary command effects and steward provenance.
 //! Events: StewardAction for accepted ordinary orders; no RNG draws.
 mod arming;
+mod chieftain;
 mod completion;
 pub mod defence;
 pub mod food;
@@ -16,6 +17,7 @@ mod livestock;
 pub mod planning;
 mod production;
 mod visitors;
+pub(crate) use chieftain::permits_food_gathering;
 pub(crate) use visitors::food_plan;
 mod zone_growth;
 use hecs::World;
@@ -117,7 +119,7 @@ fn pass(world: &mut World, res: &mut SimResources, phase: u64, slices: u64) {
                 continue;
             }
             let mut profile = RuleProfile::new(res.current_tick, rule.id);
-            if !res.steward.scope.permits(rule.scope) {
+            if !res.steward.scope.permits(rule.scope) || !chieftain::permits_rule(res, rule) {
                 profile.skip(true);
                 continue;
             }
@@ -183,6 +185,10 @@ fn track_needs(world: &World, res: &mut SimResources) {
     };
     for rule in &data.rules {
         if !(rule.extended && !res.steward.extended && rule.grace_ticks.is_some()) {
+            continue;
+        }
+        if !chieftain::permits_rule(res, rule) {
+            res.steward.need_since.remove(&rule.id);
             continue;
         }
         if !res.steward.scope.permits(rule.scope) {
