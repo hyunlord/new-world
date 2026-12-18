@@ -15,6 +15,7 @@ extends RefCounted
 
 const VAT_SHADER = preload("res://shaders/world3d/vat.gdshader")
 const OUTLINE_SHADER = preload("res://shaders/world3d/vat_outline.gdshader")
+const OUTLINE_S2_SHADER = preload("res://shaders/world3d/vat_outline_s2.gdshader")
 const VISIBLE_MASK_SHADER = preload("res://shaders/world3d/vat_visible_mask.gdshader")
 const XRAY_SHADER = preload("res://shaders/world3d/vat_xray.gdshader")
 const XRAY_S2_SHADER = preload("res://shaders/world3d/vat_xray_s2.gdshader")
@@ -209,7 +210,7 @@ func with_findability(mat: ShaderMaterial, style2: bool = false, kit: bool = fal
 		mat.set_shader_parameter("far_fill", Color(s2_fill, 1.0))
 		mat.set_shader_parameter("far_fill_night", Data3D.colour(Data3D.param("people.style2_far_fill_night", []), Color(0.55, 0.53, 0.48)))
 	var line: ShaderMaterial = ShaderMaterial.new()
-	line.shader = OUTLINE_SHADER
+	line.shader = OUTLINE_S2_SHADER if style2 else OUTLINE_SHADER
 	_set_anim(line)
 	line.set_shader_parameter("far_scale", Vector2(float(far[0]), float(far[1])))
 	line.set_shader_parameter("body_height", float(meta.get("height", 1.7)))
@@ -218,6 +219,9 @@ func with_findability(mat: ShaderMaterial, style2: bool = false, kit: bool = fal
 	line.set_shader_parameter("day_colour", Data3D.colour(Data3D.param(ol + "day", []), Color(0.14, 0.11, 0.09)))
 	line.set_shader_parameter("night_colour", Data3D.colour(Data3D.param(ol + "night", []), Color(0.91, 0.89, 0.81)))
 	line.set_shader_parameter("outline_far_px", float(Data3D.param(ol + "far_px", 4.0)))
+	if style2:
+		line.set_shader_parameter("background_pivot", float(Data3D.param(ol + "background_pivot", 0.45)))
+		line.set_shader_parameter("light_alpha", float(Data3D.param(ol + "light_alpha", 0.7)))
 	var xray: ShaderMaterial = ShaderMaterial.new()
 	xray.shader = XRAY_SHADER
 	_set_anim(xray)
@@ -238,6 +242,8 @@ func with_findability(mat: ShaderMaterial, style2: bool = false, kit: bool = fal
 	# Stamp every visible body before any transparent silhouette draws.
 	mask.render_priority = -1
 	xray.shader = XRAY_S2_SHADER
+	xray.set_shader_parameter("contrast_dark", Data3D.colour(Data3D.param("people.style2_xray.occluded_dark", []), Color(0.03, 0.025, 0.02)))
+	xray.set_shader_parameter("contrast_pivot", float(Data3D.param("people.style2_xray.occluded_pivot", 0.12)))
 	var sdc: Color = Data3D.colour(Data3D.param("people.style2_xray.day", []), Color(0.06, 0.055, 0.05))
 	var snc: Color = Data3D.colour(Data3D.param("people.style2_xray.night", []), Color(0.57, 0.65, 0.66))
 	xray.set_shader_parameter("day_colour", Color(sdc, float(Data3D.param("people.style2_xray.day_alpha", 0.9))))

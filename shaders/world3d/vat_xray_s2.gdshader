@@ -9,6 +9,10 @@ stencil_mode read, write, compare_not_equal, 27;
 global uniform float w3d_night;
 uniform vec4 day_colour : source_color = vec4(0.06, 0.055, 0.05, 0.9);
 uniform vec4 night_colour : source_color = vec4(0.57, 0.65, 0.66, 0.54);
+// This already-transparent pass sees the opaque occluder; keep the body pass opaque.
+uniform sampler2D background : hint_screen_texture, repeat_disable, filter_nearest;
+uniform vec3 contrast_dark : source_color = vec3(0.03, 0.025, 0.02);
+uniform float contrast_pivot = 0.12;
 
 uniform bool distant_only = false;
 // STEP39FIX: occluded people keep this share of the silhouette at close range (1.0 = no close fade; 0.6 left 2/12 zoom-1.0 scenes under 140 px).
@@ -33,6 +37,9 @@ void vertex() {
 }
 
 void fragment() {
+	// VAT poses move the surface away from the rest mesh, including reclining sleepers.
+	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	NORMAL = dot(n, -VERTEX) < 0.0 ? -n : n;
 	vec4 c = mix(day_colour, night_colour, clamp(w3d_night, 0.0, 1.0));
 	// Lift the Style 2 night silhouette above pale thatch.
 	float night_value = 1.8 * max(wardrobe_value, 0.85);
@@ -43,5 +50,7 @@ void fragment() {
 	float near = distant_only ? 1.0 - outline_weight : 0.0;
 	float far_edge = smoothstep(far_rim.x, far_rim.y, 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))));
 	ALBEDO = c.rgb * mix(mix(lift, far_value, float(distant_only)), close_value, near);
+	float background_luma = dot(textureLod(background, SCREEN_UV, 0.0).rgb, vec3(0.2126, 0.7152, 0.0722));
+	ALBEDO = mix(ALBEDO, contrast_dark, step(contrast_pivot, background_luma));
 	ALPHA = c.a * (distant_only ? max(outline_weight, close_min_weight) : 1.0) * mix(distant_only ? far_edge : 1.0, close_alpha * far_edge, near);
 }
