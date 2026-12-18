@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2284,
+    "active_key_count": 2290,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2284,
+    "key_count": 2290,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -928,6 +928,7 @@
     "M2_PROGRESS_TICKS": "elapsed ticks",
     "M2_RATION_GRANTED": "Extra meal eaten. Its reward applies to this order at the next work decision.",
     "M2_RATION_LOCAL_NOTE": "One extra meal per order. Fresh food must be carried or at this person’s tile.",
+    "M2_REFUSAL_BUBBLE": "I cannot do this.",
     "M2_REMEDY_FORECAST_NOTE": "Forecast assumes other conditions stay the same. Only available remedies can be applied.",
     "M2_REMEDY_RATION": "Extra ration",
     "M2_REMEDY_REST": "Rest first",
@@ -942,6 +943,11 @@
     "M2_STATUS_COMPLETE": "Complete",
     "M2_STATUS_UNAVAILABLE": "Unavailable",
     "M2_STOCK": "Stock target",
+    "M2_SUMMARY_CAP": "Up to {count} people · {assigned} assigned",
+    "M2_SUMMARY_DECISIONS": "Recorded decisions: {counts}",
+    "M2_SUMMARY_HOLD": "on hold",
+    "M2_SUMMARY_MIN": "At least {count} people · {assigned} assigned",
+    "M2_SUMMARY_REQUESTED": "{count} needed · {assigned} assigned",
     "M2_TERM_DISCONTENT": "Discontent",
     "M2_TERM_DUTY": "Duty",
     "M2_TERM_FATIGUE": "Fatigue",

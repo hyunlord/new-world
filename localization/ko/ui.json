@@ -2236,5 +2236,11 @@
   "M2_HOLD_COMMITMENT": "다른 약속이나 작업을 마치는 중",
   "M2_HOLD_COMBAT": "위험에 대응하는 중",
   "M2_HOLD_BREAKDOWN": "심리적 충격에서 회복 중",
-  "M2_HOLD_OTHER": "지금은 일을 시작할 수 없음"
+  "M2_HOLD_OTHER": "지금은 일을 시작할 수 없음",
+  "M2_SUMMARY_REQUESTED": "필요 {count}명 · 배정 {assigned}명",
+  "M2_SUMMARY_CAP": "최대 {count}명 · 배정 {assigned}명",
+  "M2_SUMMARY_MIN": "최소 {count}명 · 배정 {assigned}명",
+  "M2_SUMMARY_HOLD": "보류",
+  "M2_SUMMARY_DECISIONS": "기록된 판단: {counts}",
+  "M2_REFUSAL_BUBBLE": "이 일은 못 하겠어요."
 }

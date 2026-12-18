@@ -27,13 +27,14 @@
 #   `hover_tile` and `hover_screen` itself.
 # Bridge methods called: via SimReads get_colony_versions, get_colony_overlay, get_agent_snapshot, get_animals,
 #   get_livestock, get_outcrops, get_neighbours, get_world_info, get_settlement_snapshot (the per-tick reads again after any command, SimReads
-#   snapshots_invalidated); signal world_reset.
+#   snapshots_invalidated), get_chieftain_orders; signal world_reset.
 extends Control
 
 const CameraController = preload("res://scripts/world/camera_controller.gd")
 const ArtData = preload("res://scripts/world/art/art_data.gd")
 const Data3D = preload("res://scripts/world3d/data3d.gd")
 const EconomyText = preload("res://scripts/ui/economy_text.gd")
+const ChieftainText = preload("res://scripts/ui/chieftain_text.gd")
 const StoryText = preload("res://scripts/ui/story_text.gd")
 const NeighbourText = preload("res://scripts/ui/neighbour_text.gd")
 const Content = preload("res://scripts/ui/content_context.gd")
@@ -79,6 +80,10 @@ var _outcrops: Dictionary = {}
 var _people: Dictionary = {}
 var _settlements: Dictionary = {}
 var _drawn: Array[Dictionary] = []
+## Stable AgentId -> latest live-order decision; no per-person bridge calls.
+var _order_marks: Dictionary = {}
+var _refusal_until: Dictionary = {}
+var _presentation_seconds: float = 0.0
 
 
 func _ready() -> void:
@@ -90,14 +95,17 @@ func _ready() -> void:
 	if _world_sim != null:
 		_world_sim.connect("world_reset", func() -> void:
 			_version = -1
-			_tick = -1)
+			_tick = -1
+			_order_marks.clear()
+			_refusal_until.clear())
 		# A command while paused (draft, hunt mark) changes the per-tick reads without a tick: read them again.
 		var reader: Node = SimReads.resolve(_world_sim)
 		if reader != null:
 			reader.connect("snapshots_invalidated", func() -> void: _tick = -1)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_presentation_seconds += delta
 	if _world_sim == null:
 		return
 	var version: int = int(SimReads.read(_world_sim, "get_colony_versions").get("overlay_version", -1))
@@ -112,6 +120,7 @@ func _process(_delta: float) -> void:
 		_livestock = SimReads.read(_world_sim, "get_livestock")
 		_outcrops = SimReads.read(_world_sim, "get_outcrops")
 		_people = SimReads.read(_world_sim, "get_agent_snapshot")
+		_update_order_marks(SimReads.read(_world_sim, "get_chieftain_orders"))
 		var info: Dictionary = SimReads.read(_world_sim, "get_world_info")
 		_settlements = CameraController.on_map_settlements(SimReads.read(_world_sim, "get_settlement_snapshot"), Vector2(float(info.get("width", 192)), float(info.get("height", 192))))
 	if follow_mouse:
@@ -378,6 +387,7 @@ func _draw_people(view: Rect2) -> void:
 	if people == null or cam == null:
 		return
 	var ids: PackedInt64Array = _people.get("ids", PackedInt64Array())
+	var agent_ids: PackedInt64Array = _people.get("agent_ids", PackedInt64Array())
 	var sick: PackedByteArray = _people.get("sick", PackedByteArray())
 	var fleeing: PackedByteArray = _people.get("fleeing", PackedByteArray())
 	var states: PackedByteArray = _people.get("states", PackedByteArray())
@@ -393,8 +403,9 @@ func _draw_people(view: Rect2) -> void:
 	var counting: bool = camera2d != null and camera2d.zoom.x < 1.0
 	var spots: Dictionary = {}
 	for i: int in ids.size():
+		var aid: int = agent_ids[i] if i < agent_ids.size() else -1
 		# Most people carry no mark: skip the body lookup and projection for them.
-		if not (mood or counting or (i < drafted.size() and drafted[i] != 0) or (i < sick.size() and sick[i] != 0)
+		if not (_order_marks.has(aid) or mood or counting or (i < drafted.size() and drafted[i] != 0) or (i < sick.size() and sick[i] != 0)
 				or (i < fleeing.size() and fleeing[i] != 0)):
 			continue
 		var body: Dictionary = people.call("body_of", ids[i])
@@ -407,6 +418,8 @@ func _draw_people(view: Rect2) -> void:
 		var p: Vector2 = cam.unproject_position(top)
 		if not view.grow(16.0).has_point(p):
 			continue
+		if _order_marks.has(aid):
+			_draw_order_mark(aid, ids[i], p, view)
 		var asleep: bool = i < states.size() and i < targets.size() and states[i] == 3 and targets[i] == 3
 		if i < drafted.size() and drafted[i] != 0:
 			draw_arc(p, 8.0, 0.0, TAU, 20, INK, drafted_px + 2.0)
@@ -436,6 +449,62 @@ func _draw_people(view: Rect2) -> void:
 	for row: Array in spots.values():
 		if int(row[1]) > 1:
 			_label(str(int(row[1])), (row[0] as Vector2) - Vector2(0, 16), view, "count")
+
+
+## Completed orders never retain marks. Physical assignments win over older candidate decisions.
+static func order_marks(snapshot: Dictionary) -> Dictionary:
+	var marks: Dictionary = {}
+	for order: Variant in snapshot.get("orders", []):
+		if order is not Dictionary or str(order.get("status", "")) not in ["active", "building"]:
+			continue
+		for raw: Variant in order.get("decisions", []):
+			if raw is not Dictionary:
+				continue
+			var aid: int = int(raw.get("agent_id", -1))
+			var state: String = str(raw.get("band", ""))
+			if not str(raw.get("hold_reason", "")).is_empty() or bool(raw.get("rest_pending", false)):
+				state = "on_hold"
+			if aid < 0 or (state != "on_hold" and not ChieftainText.BANDS.has(state)):
+				continue
+			var prior: Dictionary = marks.get(aid, {})
+			var active: bool = bool(raw.get("active", false))
+			var order_id: int = int(order.get("id", -1))
+			if not prior.is_empty() and ((bool(prior["active"]) and not active) or (bool(prior["active"]) == active and int(prior["order_id"]) > order_id)):
+				continue
+			marks[aid] = {"state": state, "active": active, "order_id": order_id}
+	# Select before hiding: a completed acceptance must not resurrect an older refusal.
+	for aid: int in marks.keys():
+		if str(marks[aid]["state"]) == "accept" and not bool(marks[aid]["active"]):
+			marks.erase(aid)
+	return marks
+
+
+func _update_order_marks(snapshot: Dictionary) -> void:
+	var next: Dictionary = order_marks(snapshot)
+	for aid: int in next:
+		var row: Dictionary = next[aid]
+		var prior: Dictionary = _order_marks.get(aid, {})
+		if str(row["state"]) == "refuse" and (str(prior.get("state", "")) != "refuse" or int(prior.get("order_id", -1)) != int(row["order_id"])):
+			_refusal_until[aid] = _presentation_seconds + float(ArtData.param("labels.order_refusal_seconds", 4.0))
+	for aid: int in _refusal_until.keys():
+		if not next.has(aid) or str(next[aid]["state"]) != "refuse" or float(_refusal_until[aid]) <= _presentation_seconds:
+			_refusal_until.erase(aid)
+	_order_marks = next
+
+
+func _draw_order_mark(aid: int, bits: int, head: Vector2, view: Rect2) -> void:
+	var state: String = str(_order_marks[aid]["state"])
+	var glyph: String = "Ⅱ" if state == "on_hold" else str(ChieftainText.ICONS.get(state, "?"))
+	var anchor: Vector2 = head - Vector2(0, float(ArtData.param("labels.order_head_gap_px", 22)))
+	if not view.has_point(anchor):
+		return
+	draw_label(self, _font, glyph, anchor, int(ArtData.param("labels.order_font_px", 12)))
+	_drawn.append({"kind": "order", "text": glyph, "at": anchor, "bits": bits, "agent_id": aid, "state": state})
+	if float(_refusal_until.get(aid, 0.0)) > _presentation_seconds:
+		var text: String = ChieftainText.loc(get_node_or_null("/root/Locale"), "M2_REFUSAL_BUBBLE")
+		var bubble: Vector2 = anchor - Vector2(0, float(ArtData.param("labels.font_px", 24)) * 1.5)
+		_label(text, bubble, view, "order_refusal")
+		draw_line(bubble, anchor - Vector2(0, float(ArtData.param("labels.font_px", 24))), TEXT, 2.0)
 
 
 func _draw_hunt_marks(view: Rect2) -> void:
@@ -530,8 +599,8 @@ func _label(text: String, anchor: Vector2, view: Rect2, kind: String) -> void:
 
 
 ## Text centred on `anchor.x` with its box's bottom at `anchor.y` (screen), `labels.font_px` pixels on a dark box.
-static func draw_label(ci: CanvasItem, font: Font, text: String, anchor: Vector2) -> void:
-	var px: int = int(ArtData.param("labels.font_px", 24))
+static func draw_label(ci: CanvasItem, font: Font, text: String, anchor: Vector2, font_px: int = 0) -> void:
+	var px: int = font_px if font_px > 0 else int(ArtData.param("labels.font_px", 24))
 	var size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
 	var pad: float = floorf(px / 4.0)
 	var box: Rect2 = Rect2(anchor.round() + Vector2(-size.x * 0.5 - pad, -px - pad), Vector2(size.x + pad * 2.0, px + pad)).abs()

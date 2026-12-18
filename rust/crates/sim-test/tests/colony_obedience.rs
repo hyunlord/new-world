@@ -483,3 +483,53 @@ fn public_refusal_affects_only_nearby_witnesses_once_across_save_load() {
     ));
     assert_eq!(count(&restored), 2);
 }
+
+#[test]
+fn rested_resident_refuses_predator_order_for_map_feedback() {
+    let (mut engine, entity, id, tree) = ordered_resident();
+    engine.world.get::<&mut Sleep>(entity).unwrap().fatigue = 0.0;
+    engine.world.get::<&mut Mood>(entity).unwrap().value = 0;
+    engine
+        .world
+        .insert_one(entity, Temperament::from_axes([500, 1000, 500, 500]))
+        .unwrap();
+    engine.resources.colony.wildlife.animals.insert(
+        900,
+        Animal {
+            id: 900,
+            kind: AnimalKind::from_name("wolf").unwrap(),
+            hp: 100,
+            state: AnimalState::Hunt,
+            pos: tree,
+            pack: None,
+            born_tick: 0,
+            path: vec![],
+            goal: None,
+            home: None,
+        },
+    );
+    assert!(!sim_systems::runtime::jobs::obedience::admit(
+        &mut engine.world,
+        &mut engine.resources,
+        entity,
+        0,
+        sim_core::colony::JobKind::Chop { tree },
+        tree,
+    ));
+    assert_eq!(
+        engine.resources.chieftain.decisions[&(0, id)]
+            .evaluation()
+            .band,
+        Band::Refuse
+    );
+    let view = sim_bridge::ffi::chieftain::collect_chieftain(&engine);
+    let row = &view.orders[0].decisions[0];
+    assert_eq!(row.agent_id, id);
+    assert!(
+        row.hold_reason.is_empty(),
+        "refusal must not be hidden by a current need hold"
+    );
+    if let Ok(path) = std::env::var("M2_MAP_REFUSAL_FIXTURE_OUT") {
+        std::fs::write(path, sim_systems::save::save(&mut engine).unwrap()).unwrap();
+    }
+}

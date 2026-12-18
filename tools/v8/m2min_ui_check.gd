@@ -4,6 +4,8 @@
 extends SceneTree
 const KoreanText = preload("res://scripts/ui/mux/korean_text.gd")
 const Text = preload("res://scripts/ui/chieftain_text.gd")
+const MapLabels = preload("res://scripts/world3d/labels3d.gd")
+const ChiefPanel = preload("res://scripts/ui/panels/chieftain_panel.gd")
 const Store = preload("res://scripts/ui/mux/settings_store.gd")
 var _out: String
 var _failures: Array[String] = []
@@ -111,12 +113,15 @@ func _run() -> void:
 	_check("delay tracks clock", Text.decision(locale, delay, false, 1) != Text.decision(locale, delay, false, 2))
 	_hold_text_checks(locale)
 	_order_reason_checks(locale)
+	_map_feedback_checks(locale)
 	if not OS.get_environment("M2_THIRTY_FIXTURE").is_empty():
 		await _thirty_flow()
 	if not OS.get_environment("M2_REST_FIXTURE").is_empty():
 		await _rest_flow()
 	if not OS.get_environment("M2_RATION_FIXTURE").is_empty():
 		await _ration_flow()
+	if not OS.get_environment("M2_MAP_REFUSAL_FIXTURE").is_empty():
+		await _refusal_map_flow()
 	var file: FileAccess = FileAccess.open(_out.path_join("ui-check.json"), FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify({"failures": _failures, "snapshot": snapshot, "windowed": DisplayServer.get_name() != "headless"}, "  "))
@@ -416,6 +421,11 @@ func _thirty_flow() -> void:
 	_check("thirty actual held decisions cross bridge", people.size() == 30)
 	_check("same danger produces different observed bands", bands.size() >= 2)
 	await _shot("09-thirty-actual-orders-ko")
+	await _map_capture(int(bands.values()[0]), "11-map-orders-ko")
+	root.get_node("Locale").set_language("en")
+	_panel.open()
+	await _shot("11-summary-en")
+	root.get_node("Locale").set_language("ko")
 	for band: String in bands:
 		_panel.call("_inspect", int(bands[band]))
 		_check_person_reason(inspector, snapshot, int(bands[band]), "thirty " + band)
@@ -498,3 +508,104 @@ func _ration_flow() -> void:
 	var evidence: FileAccess = FileAccess.open(_out.path_join("ration-final.json"), FileAccess.WRITE)
 	if evidence != null:
 		evidence.store_string(JSON.stringify({"fixture": "controlled Rust integration fixture with real local food debit", "person": selected, "order": order_id, "prediction": prediction, "actual": actual}, "  "))
+
+
+func _map_feedback_checks(locale: Node) -> void:
+	var decisions: Array = [
+		{"agent_id": 1, "band": "accept", "active": true},
+		{"agent_id": 2, "band": "delay"},
+		{"agent_id": 3, "band": "petition"},
+		{"agent_id": 4, "band": "refuse", "terms": [{"term": "fatigue", "value_milli": -23000}]},
+		{"agent_id": 5, "band": "refuse", "hold_reason": "sleep"},
+		{"agent_id": 6, "band": "accept", "active": false}]
+	var order: Dictionary = {"id": 1, "status": "active", "family": "work_zone", "workers": 3, "decisions": decisions}
+	var snapshot: Dictionary = {"orders": [order]}
+	var marks: Dictionary = MapLabels.order_marks(snapshot)
+	_check("map five states, omit completed acceptance", marks.size() == 5 and not marks.has(6))
+	_check("map current hold overrides stored refusal", marks[5]["state"] == "on_hold")
+	for language: String in ["en", "ko"]:
+		locale.set_language(language)
+		var text: String = ChiefPanel.feedback_summary(locale, order)
+		_check(language + " summary staffed versus requested", text.contains("3") and text.contains("1"))
+		_check(language + " summary hold and refusal reason", text.contains(Text.loc(locale, "M2_SUMMARY_HOLD")) and text.contains(Text.loc(locale, "M2_TERM_FATIGUE")))
+		_check(language + " summary counts held refusal once", text.contains("1 " + Text.loc(locale, "M2_BAND_REFUSE")) and not text.contains("2 " + Text.loc(locale, "M2_BAND_REFUSE")))
+	order["status"] = "complete"
+	_check("completed order clears all map states", MapLabels.order_marks(snapshot).is_empty())
+	order["status"] = "active"
+	snapshot["orders"].append({"id": 2, "status": "active", "decisions": [{"agent_id": 1, "band": "refuse"}]})
+	_check("physical work wins over other candidate refusal", MapLabels.order_marks(snapshot)[1]["state"] == "accept")
+	var old_refusal: Dictionary = {"id": 1, "status": "active", "decisions": [{"agent_id": 9, "band": "refuse"}]}
+	var finished_accept: Dictionary = {"id": 2, "status": "active", "decisions": [{"agent_id": 9, "band": "accept", "active": false}]}
+	_check("finished acceptance hides older refusal", MapLabels.order_marks({"orders": [old_refusal, finished_accept]}).is_empty())
+	_check("winner independent of order iteration", MapLabels.order_marks({"orders": [finished_accept, old_refusal]}).is_empty())
+	var labels: Node = _main.get_node("World3D/LabelLayer/Labels")
+	labels.call("_update_order_marks", {"orders": []})
+	labels.call("_update_order_marks", snapshot)
+	var timers: Dictionary = (labels.get("_refusal_until") as Dictionary).duplicate()
+	_check("new refusal starts one bubble", timers.size() == 1 and timers.has(4))
+	labels.call("_update_order_marks", snapshot)
+	_check("unchanged refusal does not restart bubble", timers == labels.get("_refusal_until"))
+	labels.call("_update_order_marks", {"orders": []})
+	_check("removed order clears bubble", (labels.get("_refusal_until") as Dictionary).is_empty())
+	locale.set_language("en")
+
+
+func _map_capture(agent_id: int, name: String) -> void:
+	_panel.hide()
+	_main.get_node("UI/AgentInspectorPanel").close()
+	var people: Dictionary = SimReads.read(_world, "get_agent_snapshot")
+	var ids: PackedInt64Array = people.get("agent_ids", PackedInt64Array())
+	var index: int = ids.find(agent_id)
+	_check("map person joins stable AgentId", index >= 0)
+	if index < 0: return
+	var xs: PackedInt32Array = people.get("xs", PackedInt32Array())
+	var ys: PackedInt32Array = people.get("ys", PackedInt32Array())
+	var rig: Node = _main.get_node("World3D/CameraRig")
+	rig.set_focus(Vector2(xs[index], ys[index]) + Vector2(0.5, 0.5))
+	rig.set_legacy_zoom(1.0)
+	for _i: int in 20: await process_frame
+	var labels: Node = _main.get_node("World3D/LabelLayer/Labels")
+	var count: int = 0
+	var selected_drawn: bool = false
+	var entity_ids: PackedInt64Array = people.get("ids", PackedInt64Array())
+	var expected: Dictionary = MapLabels.order_marks(SimReads.read(_world, "get_chieftain_orders"))
+	for row: Dictionary in labels.drawn():
+		if row.get("kind", "") == "order":
+			count += 1
+			if int(row.get("agent_id", -1)) == agent_id:
+				selected_drawn = int(row.get("bits", -1)) == entity_ids[index] and row.get("state", "") == expected.get(agent_id, {}).get("state", "")
+	_check("real map renders actual order marks " + name, count > 0)
+	_check("map mark uses selected person identity and actual band " + name, selected_drawn)
+	if name.begins_with("12-map-refusal-"):
+		var bubble: bool = false
+		for row: Dictionary in labels.drawn():
+			if row.get("kind", "") == "order_refusal":
+				bubble = row.get("text", "") == Text.loc(root.get_node("Locale"), "M2_REFUSAL_BUBBLE")
+		_check("localized real refusal bubble " + name, bubble)
+	await _shot(name)
+
+
+func _refusal_map_flow() -> void:
+	for language: String in ["ko", "en"]:
+		root.get_node("Locale").set_language(language)
+		_check("load real refusal fixture " + language, bool(SimReads.mutate(_world, "load_world", [OS.get_environment("M2_MAP_REFUSAL_FIXTURE")])))
+		await process_frame
+		_world.set_sim_speed(0.0)
+		var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+		var marks: Dictionary = MapLabels.order_marks(snapshot)
+		var person: int = -1
+		for aid: int in marks:
+			if marks[aid]["state"] == "refuse": person = aid
+		_check("real refusal has no need hold " + language, person >= 0)
+		if person < 0: return
+		await _map_capture(person, "12-map-refusal-" + language)
+		var labels: Node = _main.get_node("World3D/LabelLayer/Labels")
+		_panel.open()
+		await _shot("13-refusal-summary-" + language)
+		_panel.hide()
+		var until: float = float(labels.get("_presentation_seconds")) + 4.2
+		while float(labels.get("_presentation_seconds")) < until: await process_frame
+		var found: bool = false
+		for row: Dictionary in labels.drawn():
+			if row.get("kind", "") == "order_refusal": found = true
+		_check("refusal bubble expires while paused " + language, not found)

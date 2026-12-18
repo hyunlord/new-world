@@ -956,7 +956,7 @@ buildings, bedrolls, items, fire lights), `people3d.gd` and `animals3d.gd` (VAT 
 texture and order feedback), `sky3d.gd` (sun, sky, seasons), `camera_rig.gd` (owns focus, yaw and logarithmic distance; Camera2D follows), and
 `labels3d.gd` (a Control in a CanvasLayer under the HUD: site bars and progress labels, hover labels of stacks, nodes,
 housing, animals, pen animals and visitors, room labels, outcrop glyphs, people's drafted/sick/flee/mood marks and
-shared-spot counts, hunt rings — every anchor projected through the World3D camera).
+shared-spot counts, hunt rings, chieftain order badges and short refusal bubbles — every anchor projected through the World3D camera).
 `world3d.gd` publishes a per-frame change stamp (colony versions, tick) that gates every heavy snapshot read, and is
 the `scripts/world/view_projection.gd` provider for screen ↔ world conversion. Data: `assets/3d/params3d.json`,
 `assets/3d/bindings3d.json`, models and VAT from `tools/3d/blender/build_all.py`.

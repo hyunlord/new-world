@@ -200,3 +200,8 @@ order summary remain separate work. The log-only safe diagnostic uses the same
 (risk 0 rather than 0.1). Each candidate is isolated in a cloned world to avoid
 reservation censoring: 30 actual jobs, Accept30, W72.5 each, no negative term.
 This is controlled admission evidence, not natural cohort gameplay.
+
+
+### Map feedback and staffing summary (2026-12-19, planner D-M2-3)
+Reuse `labels3d.gd` and the cached `get_chieftain_orders` snapshot; join decisions by AgentId and draw at the existing rendered body. Select an active assignment before a newer candidate decision, then suppress completed acceptance; never revive an older refusal by filtering before selection. Holds override the stored band. Refusal speech is a presentation-time transition hint, not a new simulation event. Bubbles expire while paused and reset with the world.
+Order summaries distinguish requested/minimum/maximum staffing and actual Jobs from retained decisions; hold counts replace the stored band and refusal terms summarize the largest negatives. No new read API or simulation state. Controlled saved fixtures and windowed evidence do not replace natural-session or performance acceptance. Evidence: `/Users/rexxa/work/v5m2-data/map-feedback-20261219/`.

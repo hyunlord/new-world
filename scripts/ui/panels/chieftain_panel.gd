@@ -224,6 +224,8 @@ func _refresh() -> void:
 		var parameters: Dictionary = raw.duplicate()
 		parameters["resource"] = EconomyText.item(_locale, EconomyText.item_code(str(raw.get("resource", "")))) if raw.has("resource") else ""
 		_label(_orders, "").text = Text.parameters(_locale, parameters)
+		if str(raw.get("status", "")) in ["active", "building"]:
+			_label(_orders, "").text = feedback_summary(_locale, raw)
 		if raw.get("decisions", []).is_empty():
 			_label(_orders, "").text = Text.loc(_locale, "M2_NOT_EVALUATED")
 		for decision: Variant in raw.get("decisions", []):
@@ -236,6 +238,59 @@ func _refresh() -> void:
 			person.pressed.connect(_inspect.bind(id))
 			_orders.add_child(person)
 		_orders.add_child(HSeparator.new())
+
+static func feedback_summary(locale: Node, order: Dictionary) -> String:
+	var counts: Dictionary = {"accept": 0, "delay": 0, "petition": 0, "refuse": 0, "hold": 0}
+	var refusal_terms: Dictionary = {}
+	var assigned: int = 0
+	for row: Variant in order.get("decisions", []):
+		if row is not Dictionary:
+			continue
+		if bool(row.get("active", false)):
+			assigned += 1
+		if not str(row.get("hold_reason", "")).is_empty() or bool(row.get("rest_pending", false)):
+			counts["hold"] += 1
+			continue
+		var band: String = str(row.get("band", ""))
+		if not Text.BANDS.has(band):
+			continue
+		counts[band] += 1
+		if band == "refuse":
+			var negative: Dictionary = {}
+			for term: Variant in row.get("terms", []):
+				if term is Dictionary and int(term.get("value_milli", 0)) < int(negative.get("value_milli", 0)):
+					negative = term
+			if not negative.is_empty():
+				var reason: String = str(negative.get("term", ""))
+				refusal_terms[reason] = int(refusal_terms.get(reason, 0)) + 1
+	var staffing_key: String = "M2_SUMMARY_REQUESTED"
+	var requested: int = int(order.get("workers", 0))
+	match str(order.get("family", "")):
+		"build":
+			staffing_key = "M2_SUMMARY_CAP"
+			requested = int(order.get("max_workers", 0))
+		"food_stock":
+			staffing_key = "M2_SUMMARY_MIN"
+			requested = int(order.get("min_workers", 0))
+	var summary: String = Text.loc(locale, staffing_key).format({"count": requested, "assigned": assigned})
+	var parts := PackedStringArray()
+	var dominant: String = ""
+	var reasons: Array = refusal_terms.keys()
+	reasons.sort()
+	for reason: String in reasons:
+		if int(refusal_terms[reason]) > int(refusal_terms.get(dominant, 0)):
+			dominant = reason
+	for band: String in ["accept", "delay", "petition", "refuse", "hold"]:
+		if int(counts[band]) == 0:
+			continue
+		var key: String = "M2_SUMMARY_HOLD" if band == "hold" else str(Text.BANDS[band])
+		var part: String = "%s %s" % [counts[band], Text.loc(locale, key)]
+		if band == "refuse" and not dominant.is_empty():
+			part += " (%s)" % Text.loc(locale, str(Text.TERMS.get(dominant, "UI_UNKNOWN")))
+		parts.append(part)
+	if not parts.is_empty():
+		summary += "\n" + Text.loc(locale, "M2_SUMMARY_DECISIONS").format({"counts": ", ".join(parts)})
+	return summary
 
 func _inspect(id: int) -> void:
 	hide()

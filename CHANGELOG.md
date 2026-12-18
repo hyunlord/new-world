@@ -1,3 +1,11 @@
+## v5 M2-MIN — map order feedback and staffing summaries (2026-12-19)
+### Added
+- Read-only overhead order badges and localized, short-lived refusal bubbles in the existing 3D label layer. Current need holds override stored bands; finished orders and completed acceptance do not leave stale badges.
+- Per-order staffing and recorded decision counts, with current holds counted separately and the dominant refusal term. Requested, minimum and maximum workers remain distinct from actual assigned workers.
+- Existing windowed harness covers map identity joins, lifecycle, real saved refusal, Korean/English summaries and bubble expiry. Controlled fixture evidence is not natural-play acceptance.
+### Changed
+- Reuse SimReads, the existing label renderer, Locale and decision data; no new dependency, bridge API, simulation policy or saved state. Final natural-play/replay/performance/gate acceptance remains pending.
+
 ## v5 M2-MIN — completed expedition returns and readable order reasons (2026-12-19)
 ### Added
 - Optional saved participation records actual zone Job assignment, so workers whose gathering already finished still return when the expedition ends. Never-assigned petitioners are excluded.
