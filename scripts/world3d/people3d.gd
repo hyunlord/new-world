@@ -822,14 +822,12 @@ func _model_of(snap: Dictionary, i: int) -> String:
 	return str(Data3D.binding("people.model", ""))
 
 
-## Same row order as the people transforms. Life stage is only a fallback for rows without a recorded age.
+## Bridge stage is authoritative: apprentices remain Child (1), adults are 0 and elders are 2.
 static func style2_model(snap: Dictionary, i: int) -> String:
-	var ages: PackedInt32Array = snap.get("ages_years", PackedInt32Array())
-	var age: int = ages[i] if i < ages.size() else -1
 	var stage: int = _byte(snap, "life_stages", i)
-	if (age >= 0 and age < 13) or (age < 0 and stage == 1):
+	if stage == 1:
 		return STYLE2_MODELS[2]
-	if age >= 55 or (age < 0 and stage == 2):
+	if stage == 2:
 		return STYLE2_MODELS[3]
 	return STYLE2_MODELS[1 if _byte(snap, "sexes", i) == 1 else 0]
 
