@@ -1,3 +1,8 @@
+## v5 M2-MIN — reachable expedition return fallback (2026-12-19)
+### Changed
+- An expedition whose home becomes unreachable retries the existing deterministic camp selection before releasing its work hold. All real hearth buildings are eligible fallback destinations; membership and distance ordering stay authoritative.
+- Reuse existing navigation for blocked-path detours and preserve survival/draft/current-job priorities. No new dependency, system, saved field or Locale key; return UI and final acceptance remain pending.
+
 ## v5 M2-MIN — map order feedback and staffing summaries (2026-12-19)
 ### Added
 - Read-only overhead order badges and localized, short-lived refusal bubbles in the existing 3D label layer. Current need holds override stored bands; finished orders and completed acceptance do not leave stale badges.

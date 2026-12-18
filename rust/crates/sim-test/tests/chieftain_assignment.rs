@@ -1635,3 +1635,151 @@ fn load_job_fixture(bytes: &[u8]) -> SimEngine {
     })
     .unwrap()
 }
+
+#[test]
+fn expedition_return_retargets_reachable_hearth_and_preserves_survival() {
+    use sim_core::colony::chieftain::OrderReturn;
+    use sim_core::components::{BuildingKind, SeekTarget, TargetKind};
+    for survival in [false, true] {
+        let (mut engine, person) = returning_worker(false);
+        assign(&mut engine, 10);
+        assert_eq!(
+            engine.world.get::<&OrderReturn>(person).unwrap().home,
+            (1, 1)
+        );
+        // The first hearth still exists, but a new wall isolates it. A second
+        // real hearth on the worker's side must receive the returning worker.
+        engine
+            .resources
+            .building_kinds
+            .insert((25, 20), BuildingKind::Hearth);
+        engine
+            .resources
+            .building_kinds
+            .insert((20, 25), BuildingKind::Hearth);
+        for y in 0..30 {
+            engine
+                .resources
+                .nav
+                .set_cost((10, y), sim_core::nav::IMPASSABLE);
+        }
+        if survival {
+            engine
+                .world
+                .insert(
+                    person,
+                    (
+                        AgentState::Consuming {
+                            target: TargetKind::Water,
+                        },
+                        SeekTarget::new((20, 20)),
+                    ),
+                )
+                .unwrap();
+        }
+        assign(&mut engine, 11);
+        assert_eq!(tile_of(&engine, person), (20, 20), "no teleport");
+        assert_eq!(
+            engine.world.get::<&OrderReturn>(person).unwrap().home,
+            (25, 20)
+        );
+        assert!(job_of(&engine, person).is_none());
+        if survival {
+            tick_checked(&mut engine);
+            assert_eq!(tile_of(&engine, person), (20, 20));
+            assert_eq!(
+                state_of(&engine, person),
+                AgentState::Consuming {
+                    target: TargetKind::Water
+                }
+            );
+            assert_eq!(
+                engine.world.get::<&SeekTarget>(person).unwrap().tile,
+                (20, 20)
+            );
+            engine.world.insert_one(person, AgentState::Idle).unwrap();
+            engine.world.remove_one::<SeekTarget>(person).unwrap();
+        }
+        run_until(&mut engine, 15, |e| tile_of(e, person) == (25, 20));
+        assert_eq!(tile_of(&engine, person), (25, 20));
+        assert!(engine.world.get::<&OrderReturn>(person).is_err());
+    }
+}
+
+#[test]
+fn expedition_return_detours_when_a_saved_path_is_blocked() {
+    use sim_core::colony::chieftain::OrderReturn;
+    let (mut engine, person) = returning_worker(false);
+    assign(&mut engine, 10);
+    tick_checked(&mut engine);
+    assert_eq!(tile_of(&engine, person), (19, 19));
+    let id = engine.world.get::<&Agent>(person).unwrap().id;
+    assert!(engine.resources.nav.paths.contains_key(&id));
+    for y in 5..30 {
+        engine
+            .resources
+            .nav
+            .set_cost((10, y), sim_core::nav::IMPASSABLE);
+    }
+    for _ in 0..80 {
+        let before = tile_of(&engine, person);
+        tick_checked(&mut engine);
+        let after = tile_of(&engine, person);
+        assert!(before.0.abs_diff(after.0) <= 1 && before.1.abs_diff(after.1) <= 1);
+        assert!(
+            engine.resources.nav.passable(after),
+            "walked into wall at {after:?}"
+        );
+        if after == (1, 1) {
+            break;
+        }
+        assert!(engine.world.get::<&OrderReturn>(person).is_ok());
+    }
+    assert_eq!(tile_of(&engine, person), (1, 1));
+    assert!(engine.world.get::<&OrderReturn>(person).is_err());
+}
+
+#[test]
+fn expedition_return_prefers_member_home_over_nearer_hearth() {
+    use sim_core::colony::chieftain::OrderReturn;
+    use sim_core::components::{BuildingKind, Settlement};
+    let (mut engine, person) = returning_worker(false);
+    let id = engine.world.get::<&Agent>(person).unwrap().id;
+    let mut home = Settlement::new_with_id(1, 0);
+    home.formation_tile = (25, 25);
+    home.member_agents.insert(id);
+    engine.resources.settlements.insert(1, home);
+    engine
+        .resources
+        .building_kinds
+        .insert((21, 20), BuildingKind::Hearth);
+    assign(&mut engine, 10);
+    assert_eq!(
+        engine.world.get::<&OrderReturn>(person).unwrap().home,
+        (25, 25)
+    );
+}
+
+#[test]
+fn expedition_return_starts_toward_alternative_when_first_hearth_is_isolated() {
+    use sim_core::colony::chieftain::OrderReturn;
+    use sim_core::components::BuildingKind;
+    let (mut engine, person) = returning_worker(false);
+    engine
+        .resources
+        .building_kinds
+        .insert((25, 20), BuildingKind::Hearth);
+    for y in 0..30 {
+        engine
+            .resources
+            .nav
+            .set_cost((10, y), sim_core::nav::IMPASSABLE);
+    }
+    assign(&mut engine, 10);
+    assert_eq!(
+        engine.world.get::<&OrderReturn>(person).unwrap().home,
+        (25, 20)
+    );
+    run_until(&mut engine, 15, |e| tile_of(e, person) == (25, 20));
+    assert_eq!(tile_of(&engine, person), (25, 20));
+}

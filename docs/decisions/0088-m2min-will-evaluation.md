@@ -205,3 +205,15 @@ This is controlled admission evidence, not natural cohort gameplay.
 ### Map feedback and staffing summary (2026-12-19, planner D-M2-3)
 Reuse `labels3d.gd` and the cached `get_chieftain_orders` snapshot; join decisions by AgentId and draw at the existing rendered body. Select an active assignment before a newer candidate decision, then suppress completed acceptance; never revive an older refusal by filtering before selection. Holds override the stored band. Refusal speech is a presentation-time transition hint, not a new simulation event. Bubbles expire while paused and reset with the world.
 Order summaries distinguish requested/minimum/maximum staffing and actual Jobs from retained decisions; hold counts replace the stored band and refusal terms summarize the largest negatives. No new read API or simulation state. Controlled saved fixtures and windowed evidence do not replace natural-session or performance acceptance. Evidence: `/Users/rexxa/work/v5m2-data/map-feedback-20261219/`.
+
+
+### Reachable expedition return fallback (2026-12-19)
+A lost route retries the existing `order_return::begin` destination selection;
+arrival releases the hold directly. Include all real hearth buildings alongside
+settlement homes so an unreachable first hearth does not hide another reachable
+camp. Member settlement preference and stable distance/tile ordering remain.
+Navigation already invalidates a blocked path and plans a detour; reuse it.
+Do not clear a survival SeekTarget or cancel an unrelated commitment while
+retargeting. No reachable home still releases the hold to avoid permanent work
+exclusion. No new persisted state or dependency. Verification receipts live in
+`/Users/rexxa/work/v5m2-data/return-repath-20261219/`; final acceptance is separate.

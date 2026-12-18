@@ -2,7 +2,7 @@
 //! Survival and existing commitments keep their own movement; work waits for arrival.
 use hecs::{Entity, World};
 use sim_core::colony::chieftain::OrderReturn;
-use sim_core::components::{Agent, Position};
+use sim_core::components::{Agent, BuildingKind, Position};
 use sim_engine::SimResources;
 
 /// Whether an expedition worker still owes a physical trip back to camp.
@@ -31,6 +31,14 @@ pub(super) fn begin(world: &mut World, res: &SimResources, entity: Entity) {
             .into_iter()
             .map(|tile| (1, 0, tile)),
     );
+    // The ordinary hearth helper selects only the first building when no
+    // settlement exists. An isolated first hearth must not hide a safe camp.
+    homes.extend(
+        res.building_kinds
+            .iter()
+            .filter(|(_, kind)| **kind == BuildingKind::Hearth)
+            .map(|(&tile, _)| (1, 0, tile)),
+    );
     homes.sort_unstable_by_key(|&(rank, settlement, tile)| {
         (
             rank,
@@ -57,13 +65,18 @@ pub(super) fn refresh(world: &mut World, res: &mut SimResources) {
         .iter()
         .filter_map(|(entity, (agent, pos, returning))| {
             let from = (pos.x, pos.y);
-            (res.nav.arrived(from, returning.home)
-                || !res.nav.reaches(res.nav.region_of(from), returning.home))
-            .then_some((agent.id, entity))
+            let arrived = res.nav.arrived(from, returning.home);
+            (arrived || !res.nav.reaches(res.nav.region_of(from), returning.home))
+                .then_some((agent.id, entity, arrived))
         })
         .collect();
     finished.sort_unstable_by_key(|row| row.0);
-    for (_, entity) in finished {
+    for (_, entity, arrived) in finished {
         let _ = world.remove_one::<OrderReturn>(entity);
+        if !arrived {
+            // Reuse stable home selection without touching survival targets or
+            // other commitments. No reachable home still releases the hold.
+            begin(world, res, entity);
+        }
     }
 }
