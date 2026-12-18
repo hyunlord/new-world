@@ -1,3 +1,15 @@
+## v5 M2-MIN — refresh will during active work (2026-12-18)
+
+### Added
+
+- Active ordered jobs review real will inputs at the saved acceptance deadline, then at an authored 10-tick cadence. Unchanged inputs do not evaluate again; acceptance still holds for 100 ticks and a delayed worker keeps the original deadline.
+- A newly blocked decision releases the job, reservations and carried cargo through existing cancellation. Tests cover hold expiry, component recovery/reassignment, delay continuity, data-only cadence and byte-identical save continuation (ADR 0091).
+
+### Changed
+
+- Reuse the held decision clocks, evaluator and cancellation path; no new saved state, runtime system or dependency.
+- Partial checkpoint: food staffing, explicit pre-filter status, public refusal effects, actual remedies, return travel, UI/en+ko, owner video/replay/performance and final gate remain outstanding. Ordinary active input changes are coalesced for up to 9 ticks after a hold; existing survival/flight interruption paths remain authoritative.
+
 ## v5 M2-MIN — physical assignment and held will (2026-12-18)
 
 ### Added

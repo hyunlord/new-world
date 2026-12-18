@@ -40,7 +40,8 @@ format32 save tail. `rust/crates/sim-systems/src/commands/chieftain.rs` reuses e
 placement/designation operations; `rust/crates/sim-systems/src/runtime/steward/chieftain.rs`
 filters new autonomous projects. `rust/crates/sim-systems/src/runtime/jobs/obedience.rs`
 reads live components and species-backed task danger for the pure will model. Assignment
-admission and UI integration are still pending; no periodic system was added.
+admission and active decision reviews reuse the existing jobs system; UI integration
+is still pending. No additional periodic system was added.
 
 ## 2. Data flow
 
@@ -1025,4 +1026,4 @@ demand also counts houseless households. `HouseView` is derived on read
 saves found households by rule 1 and recover first completion dates from the
 `BuildingComplete` chronicle without emitting events.
 
-M2-MIN order admission: `rust/crates/sim-systems/src/runtime/jobs/player_orders.rs` derives ownership/caps and closes zones through existing cancellation; `rust/crates/sim-systems/src/runtime/jobs/obedience.rs` gates feasible offers and scales actual work from saved held decisions. No additional runtime system or save field (ADR 0090).
+M2-MIN order admission: `rust/crates/sim-systems/src/runtime/jobs/player_orders.rs` derives ownership/caps and closes zones through existing cancellation; `rust/crates/sim-systems/src/runtime/jobs/obedience.rs` gates feasible offers and scales actual work from saved held decisions. Active jobs review changed inputs at the saved hold deadline and authored review cadence, cancelling through the existing reservation/cargo path when they cannot work. No additional runtime system or save field (ADR 0090–0091).

@@ -597,4 +597,6 @@ Authored starting values (D-FEATURE-FIRST). The causes, not these numbers, carry
 | Discontent | obedience.ron mood_neutral | 500 | Neutral mood contributes zero; mood0 contributes full discontent | Linear deficit may overstate mild dissatisfaction; uncalibrated |
 | Zone danger | obedience.ron animal_state_risk | wander700, flee0, rest300, hunt1000, attack1000, retreat0 | Nearby nonattacking predators remain a visible risk | Max risk within species sight has a sharp distance edge; no route exposure yet |
 | Task fit | Existing skill MAX_LEVEL | Level/20 | Reuse trained proficiency as fit | Specialist skill gains may be too slow for early play |
-| Order work rate | obedience.ron accepted_speed / delayed_speed | 1000..1250 / 700 permille | Apply held will to actual extraction and construction work | Measured in controlled mechanics fixtures only; active-job input refresh and 30-person tick budget still pending |
+| Order work rate | obedience.ron accepted_speed / delayed_speed | 1000..1250 / 700 permille | Apply held will to actual extraction and construction work | Measured in controlled mechanics fixtures only; 30-person tick budget still pending |
+
+| Active will review | obedience.ron review_ticks | 10 ticks | Coalesce input changes after the 100-tick acceptance hold; skip unchanged evaluation | Up to 9 ticks ordinary-input latency; real survival interrupts retain their existing path; tick-cost acceptance not yet measured |

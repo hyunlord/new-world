@@ -36,6 +36,12 @@ impl HeldDecision {
     pub fn held_until(&self) -> u64 {
         self.held_until
     }
+    /// Active work reviews inputs at the acceptance deadline, then authored boundaries.
+    /// Derive the schedule from persisted decision clocks, including after save/load.
+    /// Unchanged inputs still skip evaluation in `refresh`.
+    pub fn review_due(&self, model: &Model, tick: u64) -> bool {
+        tick >= self.held_until && (tick - self.held_until).is_multiple_of(model.0.review_ticks)
+    }
     /// Earliest working tick. Petition/refusal still require changed inputs.
     pub fn ready_at(&self) -> u64 {
         self.ready_at

@@ -269,3 +269,11 @@ Sources: ADR 0090; `runtime/mind/harvest_food_tests.rs`; `chieftain_commands.rs`
 Compose simultaneous fixed-point speed rates before quantization: multiplying two 700-permille
 tick gates yields phase-dependent 400–700 rather than 490 work units per 1,000 ticks. Preserve
 legacy unowned timing and test multiple saved job-clock phases. Source: ADR 0090.
+
+### Active order reviews must follow the physical job stage
+
+A delivery's source stops being its work target after pickup. Reuse stage semantics
+(ToSource: fetch/source; ToDest: destination; Working: work tile) when refreshing
+danger, and test both endpoints with real carried cargo and reservation invariants.
+Do not overwrite a survival state left for the existing job cleanup path.
+Source: ADR 0091; `sim-test/tests/chieftain_assignment.rs`.

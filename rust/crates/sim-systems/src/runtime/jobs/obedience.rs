@@ -9,6 +9,61 @@ use sim_core::components::{Agent, Sleep, Temperament};
 use sim_engine::SimResources;
 use std::sync::OnceLock;
 
+fn model() -> Option<&'static Model> {
+    static MODEL: OnceLock<Result<Model, String>> = OnceLock::new();
+    MODEL.get_or_init(Model::authored).as_ref().ok()
+}
+
+/// Refresh real ongoing order jobs at saved decision boundaries, before work advances.
+/// Ordinary fluctuations respect the acceptance hold. Survival/flight retain their
+/// existing cancellation paths; a will change never creates or overrides those states.
+/// Nonworking decisions release reservations and cargo through ordinary cancellation.
+pub(super) fn refresh_active(
+    world: &mut World,
+    res: &mut SimResources,
+    food: &crate::runtime::food::choice::FoodChoiceIndex,
+) {
+    if res.rules.colony.is_none() || res.chieftain.orders.is_empty() {
+        return;
+    }
+    let Some(model) = model() else {
+        return;
+    };
+    let tick = res.current_tick;
+    let mut due: Vec<_> = world
+        .query::<(&Agent, &sim_core::colony::Job)>()
+        .iter()
+        .filter_map(|(entity, (agent, job))| {
+            let order = super::player_orders::order_for(res, job.kind)?;
+            let held = res.chieftain.decisions.get(&(order, agent.id));
+            if held.is_some_and(|held| !held.review_due(model, tick)) {
+                return None;
+            }
+            let space = matches!(job.kind, JobKind::Build { site } if res.colony.space_sites.contains_key(&site));
+            if super::assign::in_combat(res, agent.id)
+                || super::assign::needy(world, res, entity, food)
+                || world.get::<&sim_core::components::AgentState>(entity).is_ok_and(|state| {
+                    *state != super::execute::expected_state(job.kind, job.stage, space)
+                })
+            {
+                return None;
+            }
+            Some((agent.id, entity, order, *job))
+        })
+        .collect();
+    due.sort_unstable_by_key(|row| row.0);
+    for (_, entity, order, job) in due {
+        let target = match job.stage {
+            sim_core::colony::JobStage::ToSource => job.fetch.unwrap_or(job.kind.source()),
+            sim_core::colony::JobStage::ToDest => job.kind.dest().unwrap_or(job.kind.source()),
+            sim_core::colony::JobStage::Working { .. } => job.kind.source(),
+        };
+        if !admit(world, res, entity, order, job.kind, target) {
+            super::cancel::cancel(world, res, entity, sim_core::colony::CancelReason::Command);
+        }
+    }
+}
+
 /// Danger at the actual task site, including nearby nonattacking predators.
 /// Uses the installed species sight radius and authored state risk; the maximum
 /// avoids double-counting a pack. Dead animals and grazers cannot contribute.
@@ -93,13 +148,24 @@ pub fn admit(
         JobKind::Harvest { .. } => SkillKind::Build,
         _ => return false,
     };
-    static MODEL: OnceLock<Result<Model, String>> = OnceLock::new();
-    let Ok(model) = MODEL.get_or_init(Model::authored) else {
+    let Some(model) = model() else {
         return false;
     };
     let Ok(mut inputs) = candidate_inputs(world, res, model, entity, skill, site, false) else {
         return false;
     };
+    // A delivery offer includes its remaining destination, so cancellation cannot
+    // immediately re-admit the same unsafe trip using only its safe pickup tile.
+    // Active ToDest reviews pass the destination as `site`, never the old source.
+    if let Some(destination) = kind.dest() {
+        let risk = inputs
+            .get(Term::Risk)
+            .max(site_risk(res, model, destination));
+        let Ok(with_destination) = inputs.with(Term::Risk, risk) else {
+            return false;
+        };
+        inputs = with_destination;
+    }
     if matches!(kind, JobKind::Harvest { .. }) {
         let Ok(untrained) = inputs.with(Term::Fit, model.defaults().get(Term::Fit)) else {
             return false;

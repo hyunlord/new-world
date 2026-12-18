@@ -279,3 +279,25 @@ fn hold_expiry_is_schedulable_without_polling_or_another_input_change() {
     assert!(held.refresh(&model, changed_once, due, false).unwrap());
     assert_eq!(held.evaluation(), &model.evaluate(changed_once).unwrap());
 }
+
+#[test]
+fn active_review_schedule_uses_authored_cadence_and_saved_hold_deadline() {
+    let model = model();
+    let mut held = HeldDecision::new(&model, model.defaults(), 3).unwrap();
+    assert_eq!(held.held_until(), 103);
+    for tick in 3..103 {
+        assert!(!held.review_due(&model, tick));
+    }
+    assert!(held.review_due(&model, 103));
+    assert!(!held.refresh(&model, model.defaults(), 103, false).unwrap());
+    assert!(!held.review_due(&model, 104));
+    assert!(held.review_due(&model, 113));
+    let custom = Model::from_ron(&SOURCE.replace("review_ticks: 10", "review_ticks: 7")).unwrap();
+    assert!(held.review_due(&custom, 110));
+    assert!(!held.review_due(&custom, 113));
+    assert!(Model::from_ron(&SOURCE.replace("review_ticks: 10", "review_ticks: 0")).is_err());
+    let bytes = ron::to_string(&held).unwrap();
+    let decoded: HeldDecision = ron::from_str(&bytes).unwrap();
+    assert_eq!(decoded, held);
+    assert!(decoded.review_due(&model, 113));
+}

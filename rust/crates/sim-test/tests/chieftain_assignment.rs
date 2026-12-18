@@ -512,3 +512,248 @@ fn harvest_picker_skips_full_zone_and_assigns_second_zone() {
     assert_eq!(owned, orders.into_iter().collect());
     assert_eq!(engine.world.query::<&Job>().iter().count(), 2);
 }
+
+#[test]
+fn active_acceptance_refreshes_at_hold_expiry_and_releases_petitioned_work() {
+    use sim_core::colony::people::Mood;
+    let mut engine = job_world(30, 30);
+    let person = rested_worker(&mut engine, 1, 1);
+    let order = zone(
+        &mut engine,
+        vec![(8, 8)],
+        1,
+        1000,
+        ReturnCondition::DaysElapsed,
+    );
+    assign(&mut engine, 0);
+    let id = engine.world.get::<&Agent>(person).unwrap().id;
+    let held = engine.resources.chieftain.decisions[&(order, id)].clone();
+    assert_eq!(held.evaluation().band, Band::Accept);
+    // Ordinary fatigue/mood fluctuations cannot break the accepted commitment early.
+    engine.world.get::<&mut Sleep>(person).unwrap().fatigue = 100.0;
+    engine
+        .world
+        .insert_one(
+            person,
+            Mood {
+                value: 0,
+                ..Mood::default()
+            },
+        )
+        .unwrap();
+    assign(&mut engine, held.held_until() - 1);
+    assert_eq!(engine.resources.chieftain.decisions[&(order, id)], held);
+    assert!(engine.world.get::<&Job>(person).is_ok());
+    assign(&mut engine, held.held_until());
+    assert_eq!(
+        engine.resources.chieftain.decisions[&(order, id)]
+            .evaluation()
+            .band,
+        Band::Refuse
+    );
+    assert!(engine.world.get::<&Job>(person).is_err());
+    assert!(engine.resources.colony.reservations.is_empty());
+    assert!(engine.resources.colony.trees.contains_key(&(8, 8)));
+    // Actual recovery, not a counterfactual score, permits the next ordinary offer.
+    engine.world.get::<&mut Sleep>(person).unwrap().fatigue = 0.0;
+    engine.world.insert_one(person, Mood::default()).unwrap();
+    assign(&mut engine, held.held_until() + 1);
+    assert_eq!(
+        engine.resources.chieftain.decisions[&(order, id)]
+            .evaluation()
+            .band,
+        Band::Accept
+    );
+    assert!(engine.world.get::<&Job>(person).is_ok());
+}
+
+#[test]
+fn active_delay_refresh_retains_deadline_and_save_continuation() {
+    let mut engine = job_world(30, 30);
+    let person = rested_worker(&mut engine, 1, 1);
+    let order = zone(
+        &mut engine,
+        vec![(8, 8)],
+        1,
+        2000,
+        ReturnCondition::DaysElapsed,
+    );
+    assign(&mut engine, 3);
+    let id = engine.world.get::<&Agent>(person).unwrap().id;
+    engine.world.get::<&mut Sleep>(person).unwrap().fatigue = 60.0;
+    assign(&mut engine, 103);
+    let held = engine.resources.chieftain.decisions[&(order, id)].clone();
+    assert_eq!(held.evaluation().band, Band::Delay);
+    assert!(held.ready_at() > 103);
+    assert!(engine.world.get::<&Job>(person).is_err());
+    assign(&mut engine, held.ready_at());
+    assert!(engine.world.get::<&Job>(person).is_ok());
+    let bytes = sim_systems::save::save(&mut engine).unwrap();
+    let mut restored = sim_systems::save::load_with(&bytes, |e| {
+        e.register_system(Box::new(
+            sim_systems::runtime::agent::AgentMovementSystem::new(),
+        ));
+        e.register_system(Box::new(JobAssignSystem::new()));
+        e.register_system(Box::new(sim_systems::runtime::jobs::JobExecuteSystem::new()));
+        e.register_system(Box::new(
+            sim_systems::runtime::construction::ConstructionSystem::new(),
+        ));
+    })
+    .unwrap();
+    for e in [&mut engine, &mut restored] {
+        let person = e
+            .world
+            .query::<&Agent>()
+            .iter()
+            .find(|(_, a)| a.id == id)
+            .unwrap()
+            .0;
+        e.world.get::<&mut Sleep>(person).unwrap().fatigue = 61.0;
+        let review = (held.ready_at() - 103).div_ceil(10) * 10 + 103;
+        assign(e, review);
+        assert_eq!(
+            e.resources.chieftain.decisions[&(order, id)].ready_at(),
+            held.ready_at()
+        );
+        assert!(e.world.get::<&Job>(person).is_ok());
+        assert_ne!(
+            e.resources.chieftain.decisions[&(order, id)]
+                .evaluation()
+                .score,
+            held.evaluation().score
+        );
+    }
+    assert_eq!(engine.resources.chieftain, restored.resources.chieftain);
+    assert_eq!(
+        engine.resources.colony.reservations,
+        restored.resources.colony.reservations
+    );
+    assert_eq!(
+        sim_systems::save::save(&mut engine).unwrap(),
+        sim_systems::save::save(&mut restored).unwrap()
+    );
+}
+
+fn delivery_danger(at_destination: bool) {
+    use sim_core::colony::JobStage;
+    let mut engine = job_world(30, 30);
+    let person = rested_worker(&mut engine, 2, 2);
+    engine
+        .world
+        .insert_one(person, Temperament::from_axes([500, 1000, 500, 500]))
+        .unwrap();
+    let order = building(&mut engine, (26, 26), 1);
+    drop_logs(&mut engine, (3, 3), 12);
+    engine.resources.colony.touch(false);
+    run_until(&mut engine, 100, |e| {
+        job_of(e, person).is_some_and(|job| job.stage == JobStage::ToDest)
+    });
+    let job = job_of(&engine, person).unwrap();
+    assert_eq!(job.stage, JobStage::ToDest);
+    assert!(carry_of(&engine, person).is_some());
+    let id = engine.world.get::<&Agent>(person).unwrap().id;
+    let review = engine.resources.chieftain.decisions[&(order, id)].held_until();
+    engine.resources.rules.colony.as_mut().unwrap().wildlife =
+        sim_core::rules::WorldRules::colony(0)
+            .colony
+            .unwrap()
+            .wildlife;
+    engine.resources.colony.wildlife.animals.insert(
+        900,
+        Animal {
+            id: 900,
+            kind: AnimalKind::from_name("wolf").unwrap(),
+            hp: 100,
+            state: AnimalState::Hunt,
+            pos: if at_destination { (29, 29) } else { (0, 0) },
+            pack: None,
+            born_tick: 0,
+            path: vec![],
+            goal: None,
+            home: None,
+        },
+    );
+    let model = sim_core::colony::obedience::Model::authored().unwrap();
+    assert_eq!(
+        sim_systems::runtime::jobs::obedience::site_risk(
+            &engine.resources,
+            &model,
+            job.kind.source()
+        ),
+        if at_destination { 0 } else { 1000 }
+    );
+    assert_eq!(
+        sim_systems::runtime::jobs::obedience::site_risk(
+            &engine.resources,
+            &model,
+            job.kind.dest().unwrap()
+        ),
+        if at_destination { 1000 } else { 0 }
+    );
+    assign(&mut engine, review);
+    if !at_destination {
+        assert_eq!(
+            engine.resources.chieftain.decisions[&(order, id)]
+                .evaluation()
+                .band,
+            Band::Accept
+        );
+        assert_eq!(job_of(&engine, person).unwrap().stage, JobStage::ToDest);
+        assert_eq!(
+            ground_logs(&engine) + u64::from(carry_of(&engine, person).unwrap().count),
+            12
+        );
+        return;
+    }
+    assert_eq!(
+        engine.resources.chieftain.decisions[&(order, id)]
+            .evaluation()
+            .band,
+        Band::Petition
+    );
+    assert!(job_of(&engine, person).is_none());
+    assert!(carry_of(&engine, person).is_none());
+    assert_eq!(ground_logs(&engine), 12);
+    assert!(engine.resources.colony.reservations.is_empty());
+}
+
+#[test]
+fn active_delivery_reviews_destination_danger_and_conserves_cancelled_cargo() {
+    delivery_danger(true);
+}
+
+#[test]
+fn active_delivery_ignores_danger_at_abandoned_source() {
+    delivery_danger(false);
+}
+
+#[test]
+fn active_review_does_not_overwrite_an_interrupted_job_state() {
+    use sim_core::components::{AgentState, TargetKind};
+    let mut engine = job_world(30, 30);
+    let person = rested_worker(&mut engine, 1, 1);
+    let order = zone(
+        &mut engine,
+        vec![(8, 8)],
+        1,
+        1000,
+        ReturnCondition::DaysElapsed,
+    );
+    assign(&mut engine, 0);
+    let id = engine.world.get::<&Agent>(person).unwrap().id;
+    let held = engine.resources.chieftain.decisions[&(order, id)].clone();
+    let state = AgentState::Consuming {
+        target: TargetKind::Sleep,
+    };
+    engine.world.insert_one(person, state).unwrap();
+    engine.world.get::<&mut Sleep>(person).unwrap().fatigue = 100.0;
+    assign(&mut engine, held.held_until());
+    assert_eq!(*engine.world.get::<&AgentState>(person).unwrap(), state);
+    assert_eq!(engine.resources.chieftain.decisions[&(order, id)], held);
+    // The ordinary execution path owns interruption cleanup and retains the need action.
+    sim_systems::runtime::jobs::JobExecuteSystem::new()
+        .tick(&mut engine.world, &mut engine.resources);
+    assert!(job_of(&engine, person).is_none());
+    assert!(engine.resources.colony.reservations.is_empty());
+    assert_eq!(*engine.world.get::<&AgentState>(person).unwrap(), state);
+}

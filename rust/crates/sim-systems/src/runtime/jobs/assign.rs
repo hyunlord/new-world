@@ -1618,7 +1618,6 @@ impl RuntimeSystem for JobAssignSystem {
             super::teach::tidy(world, resources);
         }
         crate::runtime::nav::ensure(resources);
-        let in_combat = |id: AgentId| in_combat(resources, id);
         // (id, entity, tile, work priorities, holds a tool, skills, practitioner bits)
         type Row = (
             AgentId,
@@ -1634,6 +1633,8 @@ impl RuntimeSystem for JobAssignSystem {
         // A person already due for food, water or an available bed must not
         // claim a reservation that the decision pass will immediately release.
         self.food.refresh(resources);
+        super::obedience::refresh_active(world, resources, &self.food);
+        let in_combat = |id: AgentId| in_combat(resources, id);
         let needy = |e: Entity| needy(world, resources, e, &self.food);
         let mut available: Vec<Row> = world
             .query::<(
