@@ -1,3 +1,7 @@
+## v5 M2-MIN — visible expedition returns (2026-12-19)
+### Added
+- The order panel, person card and map retain a localized return destination after expedition retirement, reading the existing saved return component. Current survival/commitment pauses take precedence over historical will bands; arrival removes the display. No new commands, saved state, dependencies or simulation policy.
+
 ## v5 M2-MIN — reachable expedition return fallback (2026-12-19)
 ### Changed
 - An expedition whose home becomes unreachable retries the existing deterministic camp selection before releasing its work hold. All real hearth buildings are eligible fallback destinations; membership and distance ordering stay authoritative.

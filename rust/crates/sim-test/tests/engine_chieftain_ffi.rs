@@ -640,3 +640,99 @@ fn ration_bridge_exposes_physical_availability_and_never_mutates_on_read() {
     let restored = save::load(&save::save(&mut engine).unwrap()).unwrap();
     assert_eq!(collect_chieftain(&restored), after);
 }
+
+#[test]
+fn return_projection_survives_order_removal_and_save_without_inventing_decisions() {
+    use sim_core::colony::chieftain::OrderReturn;
+    let mut engine = sim_test::colony_engine(100);
+    let mut people: Vec<_> = engine
+        .world
+        .query::<&Agent>()
+        .iter()
+        .map(|(entity, agent)| (agent.id, entity))
+        .collect();
+    people.sort_unstable_by_key(|row| row.0);
+    let home = sim_systems::worldgen::colony::hearth(&engine.resources).unwrap();
+    engine.resources.colony.wildlife.animals.clear();
+    let start = tree(&engine);
+    engine
+        .world
+        .insert_one(
+            people[1].1,
+            sim_core::components::Position::new(start.0, start.1),
+        )
+        .unwrap();
+    for &(id, entity) in people.iter().take(2).rev() {
+        engine
+            .world
+            .insert(
+                entity,
+                (OrderReturn { home }, AgentState::Idle, Sleep::new(0.0, 0.0)),
+            )
+            .unwrap();
+        if id == people[0].0 {
+            engine
+                .world
+                .insert_one(
+                    entity,
+                    AgentState::Consuming {
+                        target: TargetKind::Sleep,
+                    },
+                )
+                .unwrap();
+        }
+    }
+    let before = save::save(&mut engine).unwrap();
+    let view = collect_chieftain(&engine);
+    assert!(view.orders.is_empty());
+    assert_eq!(view.returns.len(), 2);
+    assert_eq!(view.returns[0].agent_id, people[0].0);
+    assert_eq!(view.returns[0].hold_reason, "sleep");
+    assert_eq!(view.returns[1].agent_id, people[1].0);
+    assert_eq!(view.returns[1].home, home);
+    assert_eq!(save::save(&mut engine).unwrap(), before);
+    assert_eq!(collect_chieftain(&save::load(&before).unwrap()), view);
+    if let Ok(path) = std::env::var("M2_RETURN_FIXTURE") {
+        std::fs::write(path, before).unwrap();
+    }
+    engine.world.remove_one::<OrderReturn>(people[0].1).unwrap();
+    assert_eq!(collect_chieftain(&engine).returns.len(), 1);
+}
+
+#[test]
+fn return_projection_marks_active_leisure_as_a_physical_commitment() {
+    let mut engine = sim_test::colony_engine(100);
+    let (entity, _) = engine
+        .world
+        .query::<&Agent>()
+        .iter()
+        .map(|(e, a)| (e, a.id))
+        .min_by_key(|(_, id)| *id)
+        .unwrap();
+    for state in [
+        AgentState::Seeking {
+            target: TargetKind::Activity,
+        },
+        AgentState::Consuming {
+            target: TargetKind::Activity,
+        },
+    ] {
+        engine
+            .world
+            .insert(
+                entity,
+                (
+                    sim_core::colony::chieftain::OrderReturn { home: (1, 1) },
+                    state,
+                    Sleep::new(0.0, 0.0),
+                ),
+            )
+            .unwrap();
+        let before = save::save(&mut engine).unwrap();
+        assert_eq!(
+            collect_chieftain(&engine).returns[0].hold_reason,
+            "commitment"
+        );
+        assert_eq!(save::save(&mut engine).unwrap(), before);
+    }
+}

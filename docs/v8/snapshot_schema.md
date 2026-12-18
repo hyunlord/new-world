@@ -2719,6 +2719,9 @@ this getter, and no escort or alternative-candidate eligibility is invented.
 | `tick` | int | engine command boundary, completed ticks |
 | `resources` | Array[String] | sorted unique resource names yielded by current map trees, nonempty nodes and plants; admission still validates the chosen rectangle |
 | `orders` | Array[Dictionary] | retained orders; expired expeditions and superseded food targets are removed by simulation |
+| `returns` | Array[Dictionary] | pending physical returns sorted by AgentId, independently of retired orders; rows contain `agent_id`, `home_x`, `home_y` (int tile coordinates), `hold_reason` (String, same observed hold vocabulary as decisions); no will score or invented order association |
+| `home_x` | int | saved return destination tile x, in a returns row |
+| `home_y` | int | saved return destination tile y, in a returns row |
 | `id` | int | stable order id |
 | `issued` | int | logged order admission tick |
 | `status` | String | active for food/zone; building, complete, cancelled or unavailable for builds |

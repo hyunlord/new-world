@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2290,
+    "active_key_count": 2291,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2290,
+    "key_count": 2291,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -936,6 +936,7 @@
     "M2_REST_PENDING": "수면 회복 대기 중",
     "M2_REST_REQUESTED": "휴식을 요청했습니다. 수면으로 회복한 뒤 일을 재개합니다.",
     "M2_RETURN_HINT": "재고 0: 기한에 귀환. 그 외에는 재고 달성 또는 기한에 귀환.",
+    "M2_RETURN_HOME": "마을로 귀환 ({home_x}, {home_y})",
     "M2_SET": "목표 설정",
     "M2_STATUS_ACTIVE": "진행 중",
     "M2_STATUS_BUILDING": "건설 중",

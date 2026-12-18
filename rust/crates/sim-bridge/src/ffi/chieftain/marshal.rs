@@ -44,6 +44,16 @@ pub(in crate::ffi) fn chieftain_to_dict(view: &ChieftainView) -> VarDictionary {
         orders.push(&order_to_dict(order, view.tick));
     }
     out.set("orders", orders);
+    let mut returns: Array<VarDictionary> = Array::new();
+    for trip in &view.returns {
+        let mut row = VarDictionary::new();
+        row.set("agent_id", number(trip.agent_id));
+        row.set("home_x", i64::from(trip.home.0));
+        row.set("home_y", i64::from(trip.home.1));
+        row.set("hold_reason", trip.hold_reason);
+        returns.push(&row);
+    }
+    out.set("returns", returns);
     out
 }
 

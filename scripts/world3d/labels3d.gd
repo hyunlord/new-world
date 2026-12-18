@@ -476,6 +476,10 @@ static func order_marks(snapshot: Dictionary) -> Dictionary:
 	for aid: int in marks.keys():
 		if str(marks[aid]["state"]) == "accept" and not bool(marks[aid]["active"]):
 			marks.erase(aid)
+	# A physical return outlives its retired order and overrides historical candidates.
+	for row: Variant in snapshot.get("returns", []):
+		if row is Dictionary and int(row.get("agent_id", -1)) >= 0:
+			marks[int(row["agent_id"])] = {"state": "returning" if str(row.get("hold_reason", "")).is_empty() else "on_hold", "active": false, "order_id": -1}
 	return marks
 
 
@@ -495,6 +499,8 @@ func _update_order_marks(snapshot: Dictionary) -> void:
 func _draw_order_mark(aid: int, bits: int, head: Vector2, view: Rect2) -> void:
 	var state: String = str(_order_marks[aid]["state"])
 	var glyph: String = "Ⅱ" if state == "on_hold" else str(ChieftainText.ICONS.get(state, "?"))
+	if state == "returning":
+		glyph = "←"
 	var anchor: Vector2 = head - Vector2(0, float(ArtData.param("labels.order_head_gap_px", 22)))
 	if not view.has_point(anchor):
 		return

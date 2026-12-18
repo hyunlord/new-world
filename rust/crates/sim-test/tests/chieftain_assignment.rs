@@ -1073,6 +1073,11 @@ fn expedition_return_walks_home_before_accepting_more_work() {
             (20, 20),
             "retirement cannot teleport"
         );
+        let returning = sim_bridge::ffi::chieftain::collect_chieftain(&engine);
+        assert_eq!(returning.returns.len(), 1);
+        assert_eq!(returning.returns[0].home, (1, 1));
+        assert!(returning.returns[0].hold_reason.is_empty());
+        assert!(!returning.orders.iter().any(|order| order.id == 0));
         let mut reached = false;
         for _ in 0..30 {
             let before = tile_of(&engine, person);
@@ -1089,6 +1094,9 @@ fn expedition_return_walks_home_before_accepting_more_work() {
             );
         }
         assert!(reached, "expedition worker never reached camp");
+        assert!(sim_bridge::ffi::chieftain::collect_chieftain(&engine)
+            .returns
+            .is_empty());
         assert!(
             job_of(&engine, person).is_some(),
             "ordinary work resumes at camp"

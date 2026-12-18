@@ -2242,5 +2242,6 @@
   "M2_SUMMARY_MIN": "At least {count} people · {assigned} assigned",
   "M2_SUMMARY_HOLD": "on hold",
   "M2_SUMMARY_DECISIONS": "Recorded decisions: {counts}",
-  "M2_REFUSAL_BUBBLE": "I cannot do this."
+  "M2_REFUSAL_BUBBLE": "I cannot do this.",
+  "M2_RETURN_HOME": "Return to camp ({home_x}, {home_y})"
 }

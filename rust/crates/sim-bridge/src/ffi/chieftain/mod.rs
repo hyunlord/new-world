@@ -1,6 +1,6 @@
 //! Read-only player orders and held will explanations; commands use the existing replay log.
 use sim_core::colony::building_site::{BuildingStatus, PiecePhase};
-use sim_core::colony::chieftain::{Order, OrderKind};
+use sim_core::colony::chieftain::{Order, OrderKind, OrderReturn};
 use sim_core::colony::obedience::{HeldDecision, Model, RemedyPrediction};
 use sim_core::colony::{Carry, ItemKind, Job};
 use sim_core::components::{Agent, AgentId, AgentState, PorterTrip, TargetKind};
@@ -55,6 +55,17 @@ pub struct OrderView {
     pub decisions: Vec<DecisionView>,
 }
 
+/// A pending physical trip, independent of the already-retired expedition record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReturnView {
+    /// Stable person identity.
+    pub agent_id: AgentId,
+    /// Saved destination tile; the runtime may retarget an inaccessible camp.
+    pub home: (u32, u32),
+    /// Current need or commitment pausing the trip; empty means no observed hold.
+    pub hold_reason: &'static str,
+}
+
 /// A stable ordered projection of the simulation, without mutation or policy duplication.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChieftainView {
@@ -66,6 +77,8 @@ pub struct ChieftainView {
     pub resources: Vec<String>,
     /// Orders in stable identity order.
     pub orders: Vec<OrderView>,
+    /// Existing saved return trips, sorted by AgentId and cleared by runtime arrival.
+    pub returns: Vec<ReturnView>,
 }
 
 /// Collect current physical progress and exact held values. Previewing changes no state.
@@ -99,9 +112,49 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
         None
     };
     let mut food_choices = sim_systems::runtime::food::choice::FoodChoiceIndex::default();
-    if !res.chieftain.decisions.is_empty() {
+    if !res.chieftain.decisions.is_empty()
+        || engine.world.query::<&OrderReturn>().iter().next().is_some()
+    {
         food_choices.refresh(res);
     }
+    let returns = residents
+        .iter()
+        .filter_map(|(&agent_id, &entity)| {
+            let home = engine.world.get::<&OrderReturn>(entity).ok()?.home;
+            let hold_reason = if engine
+                .world
+                .get::<&sim_core::colony::people::Fleeing>(entity)
+                .is_ok()
+            {
+                "combat"
+            } else if engine
+                .world
+                .get::<&sim_core::colony::people::Drafted>(entity)
+                .is_ok()
+            {
+                "commitment"
+            } else if engine.world.get::<&AgentState>(entity).is_ok_and(|state| {
+                matches!(
+                    *state,
+                    AgentState::Seeking {
+                        target: TargetKind::Activity
+                    } | AgentState::Consuming {
+                        target: TargetKind::Activity
+                    }
+                )
+            }) {
+                // Assignment can replace leisure, but movement finishes it before returning.
+                "commitment"
+            } else {
+                hold_reason(engine, entity, agent_id, false, &food_choices)
+            };
+            Some(ReturnView {
+                agent_id,
+                home,
+                hold_reason,
+            })
+        })
+        .collect();
     let orders = res
         .chieftain
         .orders
@@ -226,6 +279,7 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
         tick,
         resources: resources.into_iter().collect(),
         orders,
+        returns,
     }
 }
 

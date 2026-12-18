@@ -122,6 +122,8 @@ func _run() -> void:
 		await _ration_flow()
 	if not OS.get_environment("M2_MAP_REFUSAL_FIXTURE").is_empty():
 		await _refusal_map_flow()
+	if not OS.get_environment("M2_RETURN_FIXTURE").is_empty():
+		await _return_flow()
 	var file: FileAccess = FileAccess.open(_out.path_join("ui-check.json"), FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify({"failures": _failures, "snapshot": snapshot, "windowed": DisplayServer.get_name() != "headless"}, "  "))
@@ -609,3 +611,47 @@ func _refusal_map_flow() -> void:
 		for row: Dictionary in labels.drawn():
 			if row.get("kind", "") == "order_refusal": found = true
 		_check("refusal bubble expires while paused " + language, not found)
+
+
+func _return_flow() -> void:
+	var inspector: Control = _main.get_node("UI/AgentInspectorPanel")
+	var locale: Node = root.get_node("Locale")
+	for language: String in ["ko", "en"]:
+		locale.set_language(language)
+		_check("load controlled return fixture " + language, bool(SimReads.mutate(_world, "load_world", [OS.get_environment("M2_RETURN_FIXTURE")])))
+		await process_frame
+		_world.set_sim_speed(0.0)
+		var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+		_check("return survives absent order " + language, snapshot.get("orders", []).is_empty() and snapshot.get("returns", []).size() == 2)
+		if snapshot.get("returns", []).size() != 2: return
+		var trip: Dictionary = snapshot["returns"][1]
+		var aid: int = int(trip["agent_id"])
+		_check("return has no invented W " + language, not Text.person(locale, snapshot, aid).contains("W "))
+		_check("return destination localized " + language, Text.person(locale, snapshot, aid).contains(locale.ltr("M2_RETURN_HOME").format(trip)))
+		_check("return map state " + language, MapLabels.order_marks(snapshot).get(aid, {}).get("state", "") == "returning")
+		var held: Dictionary = snapshot["returns"][0]
+		_check("sleep pauses return on map " + language, MapLabels.order_marks(snapshot).get(int(held["agent_id"]), {}).get("state", "") == "on_hold")
+		_check("sleep pause explained " + language, Text.person_reason(locale, snapshot, int(held["agent_id"])).contains(locale.ltr("M2_HOLD_SLEEP")))
+		await _map_capture(aid, "14-return-map-" + language)
+		_panel.open()
+		await _shot("15-return-list-" + language)
+		var person_button: Button = (_panel.get("_orders") as VBoxContainer).get_node_or_null("ReturnPerson%d" % aid)
+		if person_button != null:
+			person_button.pressed.emit()
+		_check("return list opens exact person " + language, person_button != null and inspector.visible and int(inspector.get("_selected_person")) == aid)
+		await process_frame
+		var status: Label = inspector.get("_chieftain_status")
+		(inspector.get("_scroll") as ScrollContainer).ensure_control_visible(status)
+		await _shot("16-return-person-" + language)
+		_check("actual return card " + language, status.visible and KoreanText.raw(status.text).contains(locale.ltr("M2_RETURN_HOME").format(trip)))
+		_check_person_reason(inspector, snapshot, aid, "return " + language)
+		for _step: int in 60:
+			SimReads.mutate(_world, "advance_ticks", [10])
+			if Text.return_for(SimReads.read(_world, "get_chieftain_orders"), aid).is_empty(): break
+		var arrived: Dictionary = SimReads.read(_world, "get_agent_snapshot")
+		var ids: PackedInt64Array = arrived.get("agent_ids", PackedInt64Array())
+		var at: int = ids.find(aid)
+		var xs: PackedInt32Array = arrived.get("xs", PackedInt32Array())
+		var ys: PackedInt32Array = arrived.get("ys", PackedInt32Array())
+		_check("physical return ends at camp " + language, at >= 0 and absi(int(xs[at]) - int(trip["home_x"])) <= 1 and absi(int(ys[at]) - int(trip["home_y"])) <= 1 and Text.return_for(SimReads.read(_world, "get_chieftain_orders"), aid).is_empty())
+		inspector.close()

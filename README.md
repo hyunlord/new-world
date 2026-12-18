@@ -16,7 +16,7 @@
 
 [스타일 2 주민 동작 화면 모음](docs/images/mocap1_contact_sheet.png)은 실제 마을에서 베기, 통나무 운반, 바구니를 들어 올리는 순간을 담았다. INTEG1부터 스타일 2가 기본 화면이며, 이전 화면은 한 릴리스 동안 `--style=legacy`로 볼 수 있다.
 
-[M2-MIN REVIEW-2 화면 모음](docs/images/ui1_contact_sheet.png)은 통제된 30명 마을의 실제 지시 판단(지연 8·청원 22)과 먼저 휴식 후 작업 재개를 보여 준다. 예상 수락 W67.500과 실제 수락 W66.150은 PLANNER D-M2-2의 band 일치 조건을 만족한다. 1920×1080 중간 검증이며, 호위·배식·재배정, 자연 플레이 세션의 replay/perf·최종 영상은 아직 미완료다.
+[M2-MIN 화면 모음](docs/images/ui1_contact_sheet.png)은 통제된 실제 지시 판단·휴식 후 재개와 종료된 원정의 귀환 목적지/보류 표시를 보여 준다. 족장 지시 목록에서 귀환 중인 주민을 선택하면 인물 카드가 열린다. 휴식 해결책은 예상/실제 band 일치 조건(PLANNER D-M2-2)으로 검증하며, 추가 배식도 실제 음식 소비에 연결되어 있다. 1920×1080 중간 검증이며 호위·재배정, 자연 플레이 세션의 replay/perf·최종 영상은 아직 미완료다.
 
 C2 화면 모음은 Git 이력 `9f952db1e`에 보존되어 있다. C2-a 후보의 검사·게시 조건은 [C2 보고](docs/v8/c2/C2_REPORT.md)에 기록한다. 채굴부터 주석 교역과 청동 도구 사용까지의 사슬은 C2-b 작업이다. [C1 게시 기록](docs/v8/c1/C1_REPORT.md), [M-SPINE 기록](docs/v8/spine/M_SPINE_B_REPORT.md), [M6a 기록](docs/v8/m6a/M6A_REPORT.md), [물·물가·겨울 눈 비교](docs/images/mux_compare_sheet.png).
 

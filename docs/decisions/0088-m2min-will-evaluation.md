@@ -217,3 +217,15 @@ Do not clear a survival SeekTarget or cancel an unrelated commitment while
 retargeting. No reachable home still releases the hold to avoid permanent work
 exclusion. No new persisted state or dependency. Verification receipts live in
 `/Users/rexxa/work/v5m2-data/return-repath-20261219/`; final acceptance is separate.
+
+
+### Visible expedition returns (2026-12-19)
+Read existing `OrderReturn` components into a separate AgentId-sorted `returns`
+array on the cached chieftain snapshot. Expired order records are already removed;
+do not retain fictional orders, fabricate a will decision, or add saved UI state.
+Show the saved destination in the order panel and person card, with a return map
+arrow or current hold marker. Survival and commitment holds remain distinct from
+historical W. Arrival or loss of all destinations clears the existing component
+and therefore the display. Controlled fixtures and physical expiry/arrival tests
+are separate from natural-session acceptance. Evidence:
+`/Users/rexxa/work/v5m2-data/return-ui-20261219/`.

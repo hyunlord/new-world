@@ -2242,5 +2242,6 @@
   "M2_SUMMARY_MIN": "최소 {count}명 · 배정 {assigned}명",
   "M2_SUMMARY_HOLD": "보류",
   "M2_SUMMARY_DECISIONS": "기록된 판단: {counts}",
-  "M2_REFUSAL_BUBBLE": "이 일은 못 하겠어요."
+  "M2_REFUSAL_BUBBLE": "이 일은 못 하겠어요.",
+  "M2_RETURN_HOME": "마을로 귀환 ({home_x}, {home_y})"
 }

@@ -359,3 +359,12 @@ only programmatic `value`. When changing settings pages, reuse guarded
 does not leave the panel taller than the viewport. A default-on new colony needs
 no mode command: the command API rejects setting the already-current mode.
 Source: `scripts/ui/mux/settings_panel.gd`; `tools/v8/m2min_ui_check.gd`; ADR 0088.
+
+### Returning people outlive their order records
+
+Observe existing saved return components independently of retired orders. Assignment
+may replace leisure while movement still pauses for it, so return holds must report
+active Activity states as commitments. Test the physical expiry/arrival path and
+verify a clicked row's AgentId before inspecting a card; shared destination text
+cannot identify a person. Source: `rust/crates/sim-bridge/src/ffi/chieftain/mod.rs`;
+`tools/v8/m2min_ui_check.gd`; ADR0088 return UI checkpoint.

@@ -204,15 +204,25 @@ func _process(delta: float) -> void:
 func _refresh() -> void:
 	var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
 	_mode.set_pressed_no_signal(bool(snapshot.get("enabled", false)))
-	var signature: String = JSON.stringify([snapshot.get("tick", 0), snapshot.get("orders", [])])
+	var signature: String = JSON.stringify([snapshot.get("tick", 0), snapshot.get("orders", []), snapshot.get("returns", [])])
 	if signature == _signature:
 		return
 	_signature = signature
 	for child: Node in _orders.get_children():
 		_orders.remove_child(child)
 		child.queue_free()
-	if snapshot.get("orders", []).is_empty():
+	if snapshot.get("orders", []).is_empty() and snapshot.get("returns", []).is_empty():
 		_label(_orders, "").text = Text.loc(_locale, "M2_NO_ORDERS")
+	for trip: Variant in snapshot.get("returns", []):
+		if trip is not Dictionary:
+			continue
+		var person := Button.new()
+		var id: int = int(trip.get("agent_id", -1))
+		person.name = "ReturnPerson%d" % id
+		person.text = Names.display_name(id, str(_locale.get("_current_lang"))) + "\n" + Text.returning(_locale, trip)
+		person.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		person.pressed.connect(_inspect.bind(id))
+		_orders.add_child(person)
 	for raw: Variant in snapshot.get("orders", []):
 		if raw is not Dictionary:
 			continue
