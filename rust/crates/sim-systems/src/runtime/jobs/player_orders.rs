@@ -5,64 +5,177 @@ use sim_core::colony::building_site::{BuildingStatus, PiecePhase};
 use sim_core::colony::chieftain::{OrderKind, ReturnCondition};
 use sim_core::colony::{CancelReason, Carry, Designation, ItemKind, Job, JobKind};
 use sim_core::components::Agent;
+use sim_core::spatial::ChunkIndex;
 use sim_engine::SimResources;
 use std::collections::BTreeMap;
 
 /// The newest order owning this physical job, including material delivery and clearing.
 /// Re-designated targets belong to their new command, not older retained metadata.
 pub fn order_for(res: &SimResources, kind: JobKind) -> Option<u64> {
-    res.chieftain.orders.iter().rev().find_map(|(&id, order)| {
-        let matches = match &order.kind {
-            OrderKind::Build { site, .. } => {
-                let tile = match kind {
-                    JobKind::Build { site } | JobKind::Deliver { site, .. } => Some(site),
-                    JobKind::Clear { from, .. } => Some(from),
-                    _ => None,
-                };
-                tile.is_some_and(|tile| {
-                    res.colony.buildings.sites.get(site).is_some_and(|site| {
-                        site.status == BuildingStatus::Building
-                            && site.pieces.iter().any(|piece| {
-                                piece.phase == PiecePhase::Active && piece.centre() == tile
-                            })
+    res.chieftain
+        .orders
+        .iter()
+        .rev()
+        .find_map(|(&id, order)| {
+            let matches = match &order.kind {
+                OrderKind::Build { site, .. } => {
+                    let tile = match kind {
+                        JobKind::Build { site } | JobKind::Deliver { site, .. } => Some(site),
+                        JobKind::Clear { from, .. } => Some(from),
+                        _ => None,
+                    };
+                    tile.is_some_and(|tile| {
+                        res.colony.buildings.sites.get(site).is_some_and(|site| {
+                            site.status == BuildingStatus::Building
+                                && site.pieces.iter().any(|piece| {
+                                    piece.phase == PiecePhase::Active && piece.centre() == tile
+                                })
+                        })
                     })
-                })
+                }
+                OrderKind::WorkZone {
+                    resource, tiles, ..
+                } => {
+                    let tile = match kind {
+                        JobKind::Chop { tree } if *resource == ItemKind::role("tree_output") => {
+                            Some(tree)
+                        }
+                        JobKind::Quarry { node }
+                        | JobKind::DigClay { node }
+                        | JobKind::Mine { node }
+                            if res
+                                .colony
+                                .nodes
+                                .get(&node)
+                                .is_some_and(|n| n.kind.yields() == *resource) =>
+                        {
+                            Some(node)
+                        }
+                        JobKind::Harvest { plant }
+                            if res.food.plants.get(&plant).is_some_and(|p| {
+                                sim_core::colony::content::installed_or_bundled()
+                                    .plant(p.species)
+                                    .is_some_and(|def| def.yield_item == *resource)
+                            }) =>
+                        {
+                            Some(plant)
+                        }
+                        _ => None,
+                    };
+                    tile.is_some_and(|tile| tiles.contains(&tile))
+                }
+                OrderKind::FoodStock { .. } => false,
+            };
+            matches.then_some(id)
+        })
+        .or_else(|| {
+            // A zone explicitly owns its targets even if the broad food target is newer.
+            // Undesignated plants remain available to personal hunger acquisition.
+            let JobKind::Harvest { plant } = kind else {
+                return None;
+            };
+            if res.colony.designations.get(&plant) != Some(&Designation::Harvest)
+                || !edible_harvest(res, kind)
+            {
+                return None;
             }
-            OrderKind::WorkZone {
-                resource, tiles, ..
-            } => {
-                let tile = match kind {
-                    JobKind::Chop { tree } if *resource == ItemKind::role("tree_output") => {
-                        Some(tree)
-                    }
-                    JobKind::Quarry { node }
-                    | JobKind::DigClay { node }
-                    | JobKind::Mine { node }
-                        if res
-                            .colony
-                            .nodes
-                            .get(&node)
-                            .is_some_and(|n| n.kind.yields() == *resource) =>
-                    {
-                        Some(node)
-                    }
-                    JobKind::Harvest { plant }
-                        if res.food.plants.get(&plant).is_some_and(|p| {
-                            sim_core::colony::content::installed_or_bundled()
-                                .plant(p.species)
-                                .is_some_and(|def| def.yield_item == *resource)
-                        }) =>
-                    {
-                        Some(plant)
-                    }
-                    _ => None,
-                };
-                tile.is_some_and(|tile| tiles.contains(&tile))
-            }
-            OrderKind::FoodStock { .. } => false,
-        };
-        matches.then_some(id)
-    })
+            food_order(res).map(|(id, _, _)| id)
+        })
+}
+
+pub(super) fn food_order(res: &SimResources) -> Option<(u64, u8, u8)> {
+    res.chieftain
+        .orders
+        .iter()
+        .rev()
+        .find_map(|(&id, order)| match order.kind {
+            OrderKind::FoodStock { days, min_workers } => Some((id, days, min_workers)),
+            _ => None,
+        })
+}
+
+pub(super) fn edible_harvest(res: &SimResources, kind: JobKind) -> bool {
+    let JobKind::Harvest { plant } = kind else {
+        return false;
+    };
+    res.food
+        .plants
+        .get(&plant)
+        .and_then(|plant| sim_core::colony::content::installed_or_bundled().plant(plant.species))
+        .and_then(|plant| plant.yield_item.definition().food.as_ref())
+        .is_some_and(|food| food.raw_edible)
+}
+
+/// Refresh only derived designation demand; the logged standing order is its authority.
+/// No extra command log or worker state is introduced.
+pub(super) fn prepare_food(
+    world: &mut World,
+    res: &mut SimResources,
+    available: &[(u32, u32)],
+) -> (bool, usize) {
+    let Some((order, days, minimum)) = food_order(res) else {
+        return (false, 0);
+    };
+    let radius = res.rules.colony.map_or(0, |rule| rule.job_scan_radius);
+    let mut open = ChunkIndex::from_entries(
+        res.colony
+            .designations
+            .iter()
+            .filter(|(tile, designation)| {
+                **designation == Designation::Harvest
+                    && order_for(res, JobKind::Harvest { plant: **tile }) == Some(order)
+                    && super::harvest::target_exists(res, **tile)
+                    && !res
+                        .colony
+                        .reservations
+                        .contains_key(&sim_core::colony::ReserveKey::Plant(**tile))
+            })
+            .map(|(&tile, _)| (tile, ())),
+    );
+    // Match at most one local mark per available worker. A cluster reachable
+    // by one worker cannot hide a second group's missing local food offers.
+    let mut uncovered = Vec::new();
+    for &pos in available {
+        let region = res.nav.region_of(pos);
+        let nearest = open.nearest_where(pos, radius, |tile, _| res.nav.reaches(region, tile));
+        if let Some((tile, ())) = nearest {
+            open.remove(tile, ());
+        } else {
+            uncovered.push(pos);
+        }
+    }
+    let Some((short, candidates)) =
+        crate::runtime::steward::food::stock_target_harvest(world, res, days, uncovered.len())
+    else {
+        return (false, 0);
+    };
+    if !short {
+        return (false, 0);
+    }
+    let mut candidates = ChunkIndex::from_entries(candidates.into_iter().map(|tile| (tile, ())));
+    let mut selected = Vec::new();
+    for pos in uncovered {
+        let region = res.nav.region_of(pos);
+        if let Some((tile, ())) =
+            candidates.nearest_where(pos, radius, |tile, _| res.nav.reaches(region, tile))
+        {
+            candidates.remove(tile, ());
+            selected.push(tile);
+        }
+    }
+    for (x, y) in selected {
+        crate::commands::apply_command(
+            world,
+            res,
+            sim_core::colony::Command::DesignateHarvest {
+                x0: x,
+                y0: y,
+                x1: x,
+                y1: y,
+            },
+        );
+    }
+    (true, usize::from(minimum))
 }
 
 pub(super) fn counts(world: &World, res: &SimResources) -> BTreeMap<u64, usize> {

@@ -55,6 +55,44 @@ pub fn idle_harvest_tile(world: &World, res: &SimResources) -> Option<(u32, u32)
     .next()
 }
 
+/// A continuous player stock target uses the existing expiry-aware physical lots,
+/// independent of steward mode, winter policy and unbuilt storage capacity.
+/// Candidate selection reuses the ordinary reachable edible fallback; callers bound
+/// designations by free workers and retain all ordinary assignment admission gates.
+pub(crate) fn stock_target_harvest(
+    world: &World,
+    res: &SimResources,
+    days: u8,
+    wanted: usize,
+) -> Option<(bool, Vec<(u32, u32)>)> {
+    let data = sim_core::colony::steward::rules().ok()?;
+    let policy = data.rules.iter().find_map(|rule| match &rule.action {
+        sim_core::colony::steward::Action::FoodPlan(policy) => Some(policy),
+        _ => None,
+    })?;
+    let facts = summary(world, res, policy);
+    let needs = vec![facts.daily_milli; usize::from(days)];
+    let short = summary::lean_unmet(&facts.lean_lots, crate::runtime::food::day(res), &needs)
+        .iter()
+        .any(|need| *need > 0);
+    let candidates = if short && wanted > 0 {
+        crate::runtime::jobs::hearth::hearth_tiles(res)
+            .first()
+            .map_or_else(Vec::new, |&hearth| {
+                harvest::fallback_tiles(
+                    res,
+                    policy,
+                    &facts,
+                    hearth,
+                    &std::collections::BTreeSet::new(),
+                )
+            })
+    } else {
+        Vec::new()
+    };
+    Some((short, candidates))
+}
+
 /// Plan normal replayable commands from one current food snapshot.
 pub fn plan(world: &World, res: &SimResources, policy: &FoodPlan) -> Vec<Command> {
     // Optional call-local telemetry (WORLDSIM_MUX2_PROFILE=1): stage times, never read by decisions.

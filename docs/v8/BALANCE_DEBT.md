@@ -600,3 +600,5 @@ Authored starting values (D-FEATURE-FIRST). The causes, not these numbers, carry
 | Order work rate | obedience.ron accepted_speed / delayed_speed | 1000..1250 / 700 permille | Apply held will to actual extraction and construction work | Measured in controlled mechanics fixtures only; 30-person tick budget still pending |
 
 | Active will review | obedience.ron review_ticks | 10 ticks | Coalesce input changes after the 100-tick acceptance hold; skip unchanged evaluation | Up to 9 ticks ordinary-input latency; real survival interrupts retain their existing path; tick-cost acceptance not yet measured |
+
+| Food staffing | OrderFoodStock days / min_workers | Player-selected 2..12 days / 0..10 workers | Fill available edible-harvest labour while expiration-aware reserves miss the target | Floor cannot override needs, will, feasibility or disabled hauling; cooking/hunting are not counted; existing marks can overshoot the stock target; 30-person performance and balance remain unmeasured |

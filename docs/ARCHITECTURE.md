@@ -41,7 +41,9 @@ placement/designation operations; `rust/crates/sim-systems/src/runtime/steward/c
 filters new autonomous projects. `rust/crates/sim-systems/src/runtime/jobs/obedience.rs`
 reads live components and species-backed task danger for the pure will model. Assignment
 admission and active decision reviews reuse the existing jobs system; UI integration
-is still pending. No additional periodic system was added.
+is still pending. Food-stock targets reuse the physical food forecast and bounded
+harvest designations, with a minimum staffing round in JobAssignSystem (ADR 0092).
+No additional periodic system was added.
 
 ## 2. Data flow
 
@@ -188,7 +190,7 @@ Reads/writes come from each file's `//!` header.
 | 7 | `StewardDefenceSystem` | 122 | 1 | `rust/crates/sim-systems/src/runtime/steward/defence.rs` | people, health, weapons, wildlife and defence policy. | ordinary draft commands, owned defender ids and quiet-window state. |
 | 8 | `BillSystem` | 123 | 60 | `rust/crates/sim-systems/src/runtime/jobs/bills.rs` | `Job`, `Carry`; `SimResources.colony` (workshops and bills, ground items, zones, reservations), `rules.colony` | `SimResources.colony.workshops` (active bill, shelf), ground items (spilled shelf items), `knife_wear` (M5: reset without a shelved blade) |
 | 9 | `FleeSystem` | 123 | 3 | `rust/crates/sim-systems/src/runtime/wildlife/flee.rs` | `Agent`, `Position`, `Drafted`, `Fleeing`, `Hunger`, `Thirst`, `Job`; `SimResources.colony` (wildlife, rooms), `nav`, `building_kinds` (the hearth), `rules` | `Fleeing` (inserted, renewed, removed), `AgentState`, `SeekTarget`, `Job` and `Activity` (a flight cancels them); `SimResources.colony` (reservations and ground items through the cancel, wildlife tallies `flights`), `spatial.agents` |
-| 10 | `JobAssignSystem` | 124 | 1 | `rust/crates/sim-systems/src/runtime/jobs/assign.rs` | `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will) | `Job`, `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions) |
+| 10 | `JobAssignSystem` | 124 | 1 | `rust/crates/sim-systems/src/runtime/jobs/assign.rs` | `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will) | `Job`, `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.designations` (standing food demand), `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions) |
 | 11 | `ColonyMindSystem` | 125 | 1 | `rust/crates/sim-systems/src/runtime/mind/system.rs` | ? | ? |
 | 12 | `StewardSystem` | 125 | 360 | `rust/crates/sim-systems/src/runtime/steward/mod.rs` | colony, people, registered rules. | ordinary command effects and steward provenance. |
 | 13 | `StaleSeekTargetSystem` | 126 | 1 | `rust/crates/sim-systems/src/runtime/resource_regen/mod.rs` | `AgentState`, `Position`, `SeekTarget`, food/water/sleep tile maps | `SeekTarget` (insert/remove), `AgentState` |

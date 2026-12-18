@@ -277,3 +277,14 @@ A delivery's source stops being its work target after pickup. Reuse stage semant
 danger, and test both endpoints with real carried cargo and reservation invariants.
 Do not overwrite a survival state left for the existing job cleanup path.
 Source: ADR 0091; `sim-test/tests/chieftain_assignment.rs`.
+
+### Food staffing must count executable marks, not unrelated backlog
+
+A standing food target cannot subtract every edible designation from its new-work
+budget: distant/unreachable marks and worker-capped expedition marks can otherwise
+hide nearby available food. Match at most one reachable food-order mark per available
+hauling worker, then match new local candidates for uncovered workers. Use the
+existing spatial index; test capped zones and separated worker groups. Retain
+explicit zone ownership. Skip candidate rescans when the
+open-work budget is already full. Source: ADR 0092;
+`rust/crates/sim-test/tests/chieftain_food.rs`.

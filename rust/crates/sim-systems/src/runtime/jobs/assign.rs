@@ -2,7 +2,7 @@
 //!
 //! Priority: 124 (`JOB_ASSIGN_PRIORITY`). Interval: 1 tick. Gate: `WorldRules.colony`.
 //! Reads: `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will)
-//! Writes: `Job`, `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions)
+//! Writes: `Job`, `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.designations` (standing food demand), `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions)
 //! Events: none
 //!
 //! An agent is available when it is an adult or elder (no `Child`), not on a
@@ -210,6 +210,8 @@ enum Admission {
     LooseFuel,
     UrgentFuel,
     Edible,
+    /// Fill the player's minimum food staffing before ordinary discretionary work.
+    FoodMinimum,
     /// PLAY0d option A (D-PLAY0-43): the last round of the tick: an idle person (hauling enabled)
     /// takes an open unclaimed harvest order, with no food-shortfall test.
     OpenHarvest,
@@ -230,7 +232,9 @@ fn domain_order(
     let data = data();
     rounds.sort_by_key(|&(pass, work, admission)| {
         let domain = match admission {
-            Admission::Edible | Admission::OpenHarvest => Some(Domain::Food),
+            Admission::Edible | Admission::OpenHarvest | Admission::FoodMinimum => {
+                Some(Domain::Food)
+            }
             Admission::LooseFuel => None,
             Admission::Normal | Admission::UrgentFuel => work.and_then(|w| data.domain_of(w)),
         };
@@ -1702,6 +1706,26 @@ impl RuntimeSystem for JobAssignSystem {
             return;
         }
         available.sort_by_key(|row| row.0);
+        let food_available: Vec<_> = if super::player_orders::food_order(resources).is_some() {
+            available
+                .iter()
+                .filter(|row| row.3.level(WorkType::Haul) > 0)
+                .map(|row| row.2)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let (food_short, food_minimum) =
+            super::player_orders::prepare_food(world, resources, &food_available);
+        let mut food_workers = if food_short {
+            world
+                .query::<&Job>()
+                .iter()
+                .filter(|(_, job)| super::player_orders::edible_harvest(resources, job.kind))
+                .count()
+        } else {
+            0
+        };
         resources.spatial.colony.refresh(&resources.colony);
         resources
             .colony
@@ -1772,6 +1796,9 @@ impl RuntimeSystem for JobAssignSystem {
         };
         let mut rounds = rounds;
         domain_order(&mut rounds, &resources.policy);
+        if food_short && food_minimum > food_workers {
+            rounds.insert(0, (0, None, Admission::FoodMinimum));
+        }
         let mut assigned: std::collections::BTreeSet<AgentId> = std::collections::BTreeSet::new();
         // M4: today's apprenticeship sessions first (both partners must be free).
         if let Some(k) = knowledge_rule {
@@ -1801,7 +1828,7 @@ impl RuntimeSystem for JobAssignSystem {
                 .filter(|row| {
                     !assigned.contains(&row.0)
                         && work.is_none_or(|w| row.3.level(w) == pass)
-                        && (!matches!(admission, Admission::OpenHarvest)
+                        && (!matches!(admission, Admission::OpenHarvest | Admission::FoodMinimum)
                             || row.3.level(WorkType::Haul) > 0)
                 })
                 .collect();
@@ -1814,7 +1841,8 @@ impl RuntimeSystem for JobAssignSystem {
             }
             if matches!(admission, Admission::Edible)
                 && (!*immediate_food.get_or_init(|| {
-                    immediate_food_shortfall(world, resources)
+                    food_short
+                        || immediate_food_shortfall(world, resources)
                         || food_horizon_short(world, resources)
                 }) || conservative_tonight_need(resources)
                     .is_some_and(|night| super::hearth::night_fuel_shortfall(resources, night)))
@@ -1830,6 +1858,9 @@ impl RuntimeSystem for JobAssignSystem {
                 });
             }
             'person: for &&(id, entity, pos, priorities, has_tool, _, practice) in &order {
+                if matches!(admission, Admission::FoodMinimum) && food_workers >= food_minimum {
+                    break;
+                }
                 let ctx = Ctx {
                     rule: &rule,
                     sites: &sites,
@@ -1854,7 +1885,10 @@ impl RuntimeSystem for JobAssignSystem {
                     let ex = exhausted.entry(ctx.region).or_default();
                     let found = if matches!(admission, Admission::LooseFuel) {
                         loose_haul(resources, &ctx, pos, ex, true)
-                    } else if matches!(admission, Admission::Edible | Admission::OpenHarvest) {
+                    } else if matches!(
+                        admission,
+                        Admission::Edible | Admission::OpenHarvest | Admission::FoodMinimum
+                    ) {
                         super::harvest::pick_permitted(
                             resources,
                             &mut self.harvest,
@@ -2046,6 +2080,9 @@ impl RuntimeSystem for JobAssignSystem {
                 };
                 if let Some(order) = super::player_orders::order_for(resources, kind) {
                     *order_counts.entry(order).or_default() += 1;
+                }
+                if food_short && super::player_orders::edible_harvest(resources, kind) {
+                    food_workers += 1;
                 }
                 for key in job.keys() {
                     reserve(resources, key, id);
@@ -2392,6 +2429,7 @@ mod play0_domain_tests {
             Admission::UrgentFuel => 2,
             Admission::Edible => 3,
             Admission::OpenHarvest => 4,
+            Admission::FoodMinimum => 5,
         };
         (r.0, r.1, a)
     }

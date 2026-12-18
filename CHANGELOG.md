@@ -1,3 +1,15 @@
+## v5 M2-MIN — standing food target staffing (2026-12-18)
+
+### Added
+
+- Food-stock orders drive expiration-aware reserve checks and bounded edible harvest work, independently of autonomous stewardship. Available workers fill the requested minimum through ordinary feasibility and will admission; the minimum does not cap later food work (ADR 0092).
+- Specific expedition ownership remains authoritative, while undesignated plants remain available for personal hunger gathering. Existing and same-pass pending harvest jobs count toward staffing.
+
+### Changed
+
+- Reuse physical food forecasts, harvest designations, reservations and held decisions; no new dependency or save field.
+- Partial checkpoint: cooking/hunting keep existing assignment; pre-filter presentation, public refusal effects, actual remedies, return travel, UI/en+ko, 30-person evidence, owner video/replay/performance and final gate remain outstanding.
+
 ## v5 M2-MIN — refresh will during active work (2026-12-18)
 
 ### Added
