@@ -32,6 +32,7 @@ pub mod items;
 pub mod livestock;
 pub mod obedience;
 pub mod order_rest;
+pub mod order_return;
 pub mod player_orders;
 mod pot_supply;
 pub mod processing;

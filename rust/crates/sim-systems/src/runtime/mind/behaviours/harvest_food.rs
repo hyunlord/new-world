@@ -107,7 +107,10 @@ pub(super) fn start(c: &mut EffectContext<'_>) -> EffectResult {
         .get::<&sim_core::components::Hunger>(c.entity)
         .is_ok_and(|hunger| hunger.value > crate::runtime::agent_actions::needs::HUNGER_THRESHOLD)
         && !c.availability.food;
-    if !emergency && crate::runtime::jobs::order_rest::pending(c.world, c.entity) {
+    if !emergency
+        && (crate::runtime::jobs::order_rest::pending(c.world, c.entity)
+            || crate::runtime::jobs::order_return::pending(c.world, c.entity))
+    {
         return Ok(EffectStatus::Finished);
     }
     // D-CONTENT1-7: food work never preempts a craft already under way unless this person's

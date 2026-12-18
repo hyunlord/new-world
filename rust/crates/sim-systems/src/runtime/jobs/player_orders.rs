@@ -241,6 +241,7 @@ pub(super) fn retire_zones(world: &mut World, res: &mut SimResources) {
     if ended.is_empty() {
         return;
     }
+    crate::runtime::nav::ensure(res);
     let mut workers: Vec<_> = world
         .query::<(&Agent, &Job)>()
         .iter()
@@ -259,6 +260,7 @@ pub(super) fn retire_zones(world: &mut World, res: &mut SimResources) {
         } else {
             super::cancel::release_job(world, res, entity, CancelReason::Command);
         }
+        super::order_return::begin(world, res, entity);
     }
     for id in ended {
         let owned: Vec<_> = res

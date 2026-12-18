@@ -1,7 +1,7 @@
 //! AgentMovementSystem: moves agents one tile per move interval (seek step, haul home, play, tethered idle walk).
 //!
 //! Priority: 120 · Interval: 1 tick (acts every `rules.agent.move_interval_ticks`) · Gate: none
-//! Reads: `AgentState`, `SeekTarget`, `Agent`, `Child`, `Elder`, `Inventory`, `Lineage`, `Founding`, `Temperament`, `PorterTrip`, `Activity`; `SimResources.settlements`, `tile_grid`, `rules`, `nav` (colony), `food_tiles`, `water_tiles`, `sleep_tiles`, `bed_of`
+//! Reads: `AgentState`, `SeekTarget`, `Agent`, `Child`, `Elder`, `Inventory`, `Lineage`, `Founding`, `Temperament`, `PorterTrip`, `Activity`, `OrderReturn`, `Drafted`, `Fleeing`; `SimResources.settlements`, `combat_pairs`, `tile_grid`, `rules`, `nav` (colony), `food_tiles`, `water_tiles`, `sleep_tiles`, `bed_of`
 //! Writes: `Position`, `MovementRng`, `SeekTarget` (colony: an unreachable need target moves to the nearest reachable one); `SimResources.haulers`, `nav` (paths, blocked goals, the map when missing)
 //! Events: none
 //!
@@ -366,6 +366,7 @@ impl RuntimeSystem for AgentMovementSystem {
         // M3: split borrows for the colony's path walking.
         let SimResources {
             nav,
+            combat_pairs,
             water_tiles,
             sleep_tiles,
             bed_of,
@@ -401,6 +402,9 @@ impl RuntimeSystem for AgentMovementSystem {
                 founding,
                 temperament,
                 porter,
+                returning,
+                drafted,
+                fleeing,
             ),
         ) in world
             .query::<(
@@ -416,6 +420,9 @@ impl RuntimeSystem for AgentMovementSystem {
                 Option<&Founding>,
                 Option<&Temperament>,
                 Option<&PorterTrip>,
+                Option<&sim_core::colony::chieftain::OrderReturn>,
+                Option<&sim_core::colony::people::Drafted>,
+                Option<&sim_core::colony::people::Fleeing>,
             )>()
             .iter()
         {
@@ -580,6 +587,23 @@ impl RuntimeSystem for AgentMovementSystem {
                         }
                         continue;
                     }
+                }
+            }
+            if let (true, Some(agent), Some(returning), None, None) =
+                (colony, agent, returning, drafted, fleeing)
+            {
+                if !combat_pairs
+                    .iter()
+                    .any(|&(a, b)| a == agent.id || b == agent.id)
+                {
+                    let to = path_step(nav, agent.id, (pos.x, pos.y), returning.home, tick);
+                    walking.insert(agent.id);
+                    pos.x = to.0;
+                    pos.y = to.1;
+                    if (pos.x, pos.y) != before_pos {
+                        footfall_steps.push((pos.x, pos.y));
+                    }
+                    continue;
                 }
             }
             // Pass 4 haul home: a loaded idle member walks straight to its

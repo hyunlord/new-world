@@ -966,3 +966,386 @@ fn expedition_retirement_preserves_survival_and_conserves_cargo() {
         );
     }
 }
+
+fn returning_worker(stock_return: bool) -> (SimEngine, hecs::Entity) {
+    let mut engine = job_world(30, 30);
+    engine
+        .resources
+        .building_kinds
+        .insert((1, 1), sim_core::components::BuildingKind::Hearth);
+    let person = rested_worker(&mut engine, 20, 20);
+    zone(
+        &mut engine,
+        vec![(19, 19)],
+        1,
+        10,
+        if stock_return {
+            ReturnCondition::StockReached(2)
+        } else {
+            ReturnCondition::DaysElapsed
+        },
+    );
+    assign(&mut engine, 0);
+    assert!(job_of(&engine, person).is_some());
+    if stock_return {
+        drop_logs(&mut engine, (5, 5), 2);
+    }
+    (engine, person)
+}
+
+#[test]
+fn expedition_return_walks_home_before_accepting_more_work() {
+    for stock_return in [false, true] {
+        let (mut engine, person) = returning_worker(stock_return);
+        zone(
+            &mut engine,
+            vec![(25, 25)],
+            1,
+            1000,
+            ReturnCondition::DaysElapsed,
+        );
+        assign(&mut engine, 10);
+        assert!(
+            job_of(&engine, person).is_none(),
+            "return must precede the next job"
+        );
+        assert_eq!(
+            tile_of(&engine, person),
+            (20, 20),
+            "retirement cannot teleport"
+        );
+        let mut reached = false;
+        for _ in 0..30 {
+            let before = tile_of(&engine, person);
+            tick_checked(&mut engine);
+            let after = tile_of(&engine, person);
+            assert!(before.0.abs_diff(after.0) <= 1 && before.1.abs_diff(after.1) <= 1);
+            if after == (1, 1) {
+                reached = true;
+                break;
+            }
+            assert!(
+                job_of(&engine, person).is_none(),
+                "new job before physical return: {after:?}"
+            );
+        }
+        assert!(reached, "expedition worker never reached camp");
+        assert!(
+            job_of(&engine, person).is_some(),
+            "ordinary work resumes at camp"
+        );
+    }
+}
+
+#[test]
+fn expedition_return_resumes_after_survival_action() {
+    use sim_core::components::{SeekTarget, TargetKind};
+    for target in [TargetKind::Food, TargetKind::Water, TargetKind::Sleep] {
+        let (mut engine, person) = returning_worker(false);
+        let state = AgentState::Consuming { target };
+        engine
+            .world
+            .insert(person, (state, SeekTarget::new((20, 20))))
+            .unwrap();
+        assign(&mut engine, 10);
+        for _ in 0..3 {
+            tick_checked(&mut engine);
+        }
+        assert_eq!(tile_of(&engine, person), (20, 20));
+        assert_eq!(state_of(&engine, person), state);
+        engine.world.insert_one(person, AgentState::Idle).unwrap();
+        engine.world.remove_one::<SeekTarget>(person).unwrap();
+        let mut reached = false;
+        for _ in 0..30 {
+            tick_checked(&mut engine);
+            if tile_of(&engine, person) == (1, 1) {
+                reached = true;
+                break;
+            }
+        }
+        assert!(reached, "return did not resume after {target:?}");
+    }
+}
+
+#[test]
+fn expedition_return_mid_walk_save_continues_byte_identically() {
+    use sim_systems::runtime::agent::AgentMovementSystem;
+    use sim_systems::runtime::construction::ConstructionSystem;
+    use sim_systems::runtime::jobs::JobExecuteSystem;
+    use sim_systems::save;
+    let (mut engine, person) = returning_worker(false);
+    assign(&mut engine, 10);
+    tick_checked(&mut engine);
+    assert_eq!(tile_of(&engine, person), (19, 19));
+    let bytes = save::save(&mut engine).unwrap();
+    let mut restored = save::load_with(&bytes, |e| {
+        e.register_system(Box::new(AgentMovementSystem::new()));
+        e.register_system(Box::new(JobAssignSystem::new()));
+        e.register_system(Box::new(JobExecuteSystem::new()));
+        e.register_system(Box::new(ConstructionSystem::new()));
+    })
+    .unwrap();
+    assert_eq!(bytes, save::save(&mut restored).unwrap());
+    let mut reached = false;
+    for _ in 0..30 {
+        tick_checked(&mut engine);
+        tick_checked(&mut restored);
+        assert_eq!(
+            save::save(&mut engine).unwrap(),
+            save::save(&mut restored).unwrap()
+        );
+        if tile_of(&engine, person) == (1, 1) {
+            reached = true;
+            break;
+        }
+    }
+    assert!(reached, "saved return did not reach camp");
+}
+
+#[test]
+fn expedition_return_without_reachable_home_does_not_block_work() {
+    for absent in [false, true] {
+        let (mut engine, person) = returning_worker(false);
+        if absent {
+            engine.resources.building_kinds.clear();
+        } else {
+            for y in 0..30 {
+                engine
+                    .resources
+                    .nav
+                    .set_cost((10, y), sim_core::nav::IMPASSABLE);
+            }
+        }
+        zone(
+            &mut engine,
+            vec![(25, 25)],
+            1,
+            1000,
+            ReturnCondition::DaysElapsed,
+        );
+        assign(&mut engine, 10);
+        assert!(
+            job_of(&engine, person).is_some(),
+            "no home must not lock out ordinary work"
+        );
+    }
+}
+
+#[test]
+fn expedition_return_releases_work_hold_when_home_becomes_unreachable() {
+    let (mut engine, person) = returning_worker(false);
+    zone(
+        &mut engine,
+        vec![(25, 25)],
+        1,
+        1000,
+        ReturnCondition::DaysElapsed,
+    );
+    assign(&mut engine, 10);
+    assert!(job_of(&engine, person).is_none());
+    for y in 0..30 {
+        engine
+            .resources
+            .nav
+            .set_cost((10, y), sim_core::nav::IMPASSABLE);
+    }
+    assign(&mut engine, 11);
+    assert!(
+        job_of(&engine, person).is_some(),
+        "a lost route must not cause permanent work exclusion"
+    );
+}
+
+#[test]
+fn expedition_return_yields_to_draft_and_flight_movement() {
+    use sim_core::colony::chieftain::OrderReturn;
+    use sim_core::colony::people::{DraftOrder, Drafted, Fleeing};
+    use sim_core::components::{SeekTarget, TargetKind};
+    for flight in [false, true] {
+        let (mut engine, person) = returning_worker(false);
+        assign(&mut engine, 10);
+        assert!(engine.world.get::<&OrderReturn>(person).is_ok());
+        if flight {
+            engine
+                .world
+                .insert(
+                    person,
+                    (
+                        Fleeing {
+                            until: 100,
+                            from: 1,
+                            to: (25, 25),
+                            since: 0,
+                        },
+                        AgentState::Seeking {
+                            target: TargetKind::Job,
+                        },
+                        SeekTarget::new((25, 25)),
+                    ),
+                )
+                .unwrap();
+        } else {
+            engine
+                .world
+                .insert(
+                    person,
+                    (
+                        Drafted {
+                            since: 0,
+                            order: DraftOrder::Hold,
+                            arming: None,
+                        },
+                        AgentState::Consuming {
+                            target: TargetKind::Job,
+                        },
+                    ),
+                )
+                .unwrap();
+        }
+        tick_checked(&mut engine);
+        assert_eq!(
+            tile_of(&engine, person),
+            if flight { (21, 21) } else { (20, 20) }
+        );
+        assert!(engine.world.get::<&OrderReturn>(person).is_ok());
+    }
+}
+
+#[test]
+fn expedition_return_full_colony_with_routines_and_social_reaches_home() {
+    use sim_core::colony::chieftain::OrderReturn;
+    use sim_core::components::{Position, Social};
+    use sim_systems::save;
+    let mut engine = sim_test::colony_engine(100);
+    assert!(engine.resources.rules.agent.routine.is_some());
+    assert!(engine.resources.rules.agent.social_seek.is_some());
+    let home = sim_systems::worldgen::colony::hearth(&engine.resources).unwrap();
+    sim_systems::runtime::nav::ensure(&mut engine.resources);
+    let (id, person) = engine
+        .world
+        .query::<&Agent>()
+        .without::<&Child>()
+        .iter()
+        .map(|(e, a)| (a.id, e))
+        .min()
+        .unwrap();
+    let from = (0..engine.resources.tile_grid.height)
+        .flat_map(|y| (0..engine.resources.tile_grid.width).map(move |x| (x, y)))
+        .find(|&tile| {
+            let distance = tile.0.abs_diff(home.0).max(tile.1.abs_diff(home.1));
+            (8..=12).contains(&distance)
+                && engine.resources.nav.passable(tile)
+                && engine
+                    .resources
+                    .nav
+                    .reaches(engine.resources.nav.region_of(tile), home)
+        })
+        .unwrap();
+    engine
+        .world
+        .insert(
+            person,
+            (
+                Position::new(from.0, from.1),
+                AgentState::Idle,
+                OrderReturn { home },
+                Hunger::new(0.0, 0.0),
+                Thirst::new(0.0, 0.0),
+                Sleep::new(0.0, 0.0),
+                Social::new(100.0, 0.0),
+            ),
+        )
+        .unwrap();
+    let saved = save::save(&mut engine).unwrap();
+    let mut restored = save::load(&saved).unwrap();
+    assert_eq!(saved, save::save(&mut restored).unwrap());
+    let mut reached = false;
+    for _ in 0..180 {
+        engine.tick();
+        restored.tick();
+        invariants::check(&engine.world, &engine.resources).unwrap();
+        assert_eq!(
+            save::save(&mut engine).unwrap(),
+            save::save(&mut restored).unwrap()
+        );
+        let at = engine
+            .world
+            .query::<(&Position, &Agent)>()
+            .iter()
+            .find_map(|(_, (p, a))| (a.id == id).then_some((p.x, p.y)))
+            .unwrap();
+        if engine.resources.nav.arrived(at, home) {
+            reached = true;
+            break;
+        }
+    }
+    assert!(
+        reached,
+        "full colony mind must not replace return with endless leisure"
+    );
+    assert!(engine.world.get::<&OrderReturn>(person).is_err());
+}
+
+#[test]
+fn expedition_return_optional_codec_tracks_use_hash_and_empty_archetypes() {
+    use sim_core::colony::chieftain::OrderReturn;
+    use sim_systems::runtime::agent::AgentMovementSystem;
+    use sim_systems::runtime::construction::ConstructionSystem;
+    use sim_systems::runtime::jobs::JobExecuteSystem;
+    use sim_systems::save;
+    let has_codec = |engine: &mut SimEngine| {
+        // Raw world::capture reserves allocator IDs; the public save restores them.
+        let entities = engine.world.len();
+        let bytes = save::save(engine).unwrap();
+        assert_eq!(engine.world.len(), entities);
+        bytes
+            .windows(b"OrderReturn".len())
+            .any(|bytes| bytes == b"OrderReturn")
+    };
+    let (mut engine, person) = returning_worker(false);
+    assert!(
+        !has_codec(&mut engine),
+        "untouched format32 registry must stay unchanged"
+    );
+    assign(&mut engine, 10);
+    assert!(has_codec(&mut engine));
+    let mut first_hash = Vec::new();
+    save::world::write_entities(&engine.world, &mut first_hash).unwrap();
+    let before = save::save(&mut engine).unwrap();
+    engine.world.get::<&mut OrderReturn>(person).unwrap().home = (2, 2);
+    let mut second_hash = Vec::new();
+    save::world::write_entities(&engine.world, &mut second_hash).unwrap();
+    assert_ne!(
+        first_hash, second_hash,
+        "return destination is authoritative hash state"
+    );
+    assert_ne!(before, save::save(&mut engine).unwrap());
+    engine.world.get::<&mut OrderReturn>(person).unwrap().home = (1, 1);
+    for _ in 0..30 {
+        tick_checked(&mut engine);
+        if engine.world.get::<&OrderReturn>(person).is_err() {
+            break;
+        }
+    }
+    assert_eq!(tile_of(&engine, person), (1, 1));
+    assert!(engine.world.get::<&OrderReturn>(person).is_err());
+    assert!(
+        has_codec(&mut engine),
+        "empty return archetypes retain query-order identity"
+    );
+    let completed = save::save(&mut engine).unwrap();
+    let mut loaded = save::load_with(&completed, |e| {
+        e.register_system(Box::new(AgentMovementSystem::new()));
+        e.register_system(Box::new(JobAssignSystem::new()));
+        e.register_system(Box::new(JobExecuteSystem::new()));
+        e.register_system(Box::new(ConstructionSystem::new()));
+    })
+    .unwrap();
+    assert_eq!(completed, save::save(&mut loaded).unwrap());
+    tick_checked(&mut engine);
+    tick_checked(&mut loaded);
+    assert_eq!(
+        save::save(&mut engine).unwrap(),
+        save::save(&mut loaded).unwrap()
+    );
+}

@@ -1,3 +1,10 @@
+## v5 M2-MIN — active expedition workers return home (2026-12-19)
+### Added
+- Ended expeditions send active job holders home through existing navigation and normal movement cadence. Optional named `OrderReturn` persists the trip; untouched saves omit its codec.
+### Changed
+- Preserve survival/draft/flight/combat; defer new jobs, teaching, non-emergency harvesting and leisure until arrival. Missing/unreachable homes release the hold.
+- Reuse cancellation, accounting and A*; no new dependency, system or Locale key. Earlier workers without a remaining Job are not recalled. Remedies, full prefilters, owner replay/performance/video and final gate remain outstanding.
+
 ## v5 M2-MIN — idle need holds and expedition interruption safety (2026-12-19)
 ### Changed
 - Reuse the job-admission need predicate to explain food, water and sleep holds before an idle/leisure resident changes state; retain historical W separately and keep existing thresholds and availability guards.

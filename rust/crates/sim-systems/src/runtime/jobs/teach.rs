@@ -206,6 +206,7 @@ pub fn tidy(world: &mut World, res: &mut SimResources) {
 
 fn free(world: &World, e: Entity) -> bool {
     !super::order_rest::pending(world, e)
+        && !super::order_return::pending(world, e)
         && world.get::<&Job>(e).is_err()
         && world.get::<&PorterTrip>(e).is_err()
         && world.get::<&AgentState>(e).is_ok_and(|s| {

@@ -3,6 +3,9 @@ use super::context::*;
 use sim_core::components::{AgentState, TargetKind, Temperament};
 
 pub(super) fn start(c: &mut EffectContext<'_>) -> EffectResult {
+    if crate::runtime::jobs::order_return::pending(c.world, c.entity) {
+        return Ok(EffectStatus::Finished);
+    }
     let (kind, tile) = match c.target {
         ActionTarget::Routine { kind, tile } => (kind, tile),
         ActionTarget::None => return Err(EffectError::MissingTarget),

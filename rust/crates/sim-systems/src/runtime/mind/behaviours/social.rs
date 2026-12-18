@@ -14,6 +14,9 @@ fn partner(c: &EffectContext<'_>) -> Result<(u64, (u32, u32)), EffectError> {
     }
 }
 pub(super) fn start(c: &mut EffectContext<'_>) -> EffectResult {
+    if crate::runtime::jobs::order_return::pending(c.world, c.entity) {
+        return Ok(EffectStatus::Finished);
+    }
     let (peer, tile) = partner(c)?;
     c.set_state(AgentState::Seeking {
         target: TargetKind::Agent(peer),

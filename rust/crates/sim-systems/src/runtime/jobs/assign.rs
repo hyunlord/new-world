@@ -1,8 +1,8 @@
 //! JobAssignSystem: gives available colonists a job — by work type: Craft > Build (deliver, then build) > Quarry > Chop > Split > Haul.
 //!
 //! Priority: 124 (`JOB_ASSIGN_PRIORITY`). Interval: 1 tick. Gate: `WorldRules.colony`.
-//! Reads: `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will)
-//! Writes: `Job`, `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.designations` (standing food demand), `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions); `Mood` (public refusal witnesses), `chronicle`
+//! Reads: `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`, `OrderReturn`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will)
+//! Writes: `Job`, `OrderReturn` (physical expedition return), `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.designations` (standing food demand), `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions); `Mood` (public refusal witnesses), `chronicle`
 //! Events: chronicle `OrderRefused` on entry into public refusal
 //!
 //! An agent is available when it is an adult or elder (no `Child`), not on a
@@ -1613,6 +1613,8 @@ impl RuntimeSystem for JobAssignSystem {
         };
         super::player_orders::retire_zones(world, resources);
         super::order_rest::refresh(world, resources);
+        crate::runtime::nav::ensure(resources);
+        super::order_return::refresh(world, resources);
         crate::runtime::cultivation::update(resources);
         let tick = resources.current_tick;
         if tick.is_multiple_of(60) {
@@ -1675,6 +1677,7 @@ impl RuntimeSystem for JobAssignSystem {
             })
             .filter(|(entity, _)| !needy(*entity))
             .filter(|(entity, _)| !super::order_rest::pending(world, *entity))
+            .filter(|(entity, _)| !super::order_return::pending(world, *entity))
             // M5 (ADR 0030): a person in a breakdown refuses jobs.
             .filter(|(entity, _)| !crate::runtime::mood::broken(world, resources, *entity))
             .map(

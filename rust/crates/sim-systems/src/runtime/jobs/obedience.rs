@@ -135,6 +135,7 @@ pub fn admit(
     if res.rules.colony.is_none()
         || !res.chieftain.orders.contains_key(&order)
         || super::order_rest::pending(world, entity)
+        || super::order_return::pending(world, entity)
     {
         return false;
     }

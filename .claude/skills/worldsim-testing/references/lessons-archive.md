@@ -8,3 +8,9 @@ Historical evidence retained when the main skill reached its 400-line limit.
 | 2026-10-10 | each renderer rewrite broke hundreds of Rust tests that read GDScript text | tests pinned implementation literals with `src.contains(…)`, hashes and line counts | prefer behavioural tests; re-pin only to an equivalent invariant or retire with a reason | `v7-final-art:docs/art/TEST_LEDGER.md`; `v7-final-art:docs/art/production/BRIEF.md` L122-127 |
 | 2026-10-10 | per-agent-tick cost differed between 10- and 120-day runs of the same rules | cost grows with run length; the stress world is one camp | compare against the same-host, same-duration, same-build baseline, interleaved; use a natural seed set picked before measuring | `v7-final-art:docs/revitalize/DECISIONS.md` L326; `v7-final-art:docs/revitalize/PERF_BUDGET.md` §1.3 |
 | 2026-10-10 | probe runs picked up later edits; an in-place gate had to be stopped | the probe rebuilt from a working tree that kept changing | freeze probe binaries; run base probes and gates from a detached worktree of the committed head | `v7-final-art:docs/revitalize/DECISIONS.md` L296, L358, L1031 |
+
+## Archived 2026-12-19 to retain the skill size limit
+
+| date | symptom | root cause | fix | source |
+|---|---|---|---|---|
+| 2026-10-10 | the required 3-day survival test failed (11 dehydration deaths vs 0) and tuning could not make it green | a real behaviour defect | keep the failing assertion; never re-pin, ignore or delete it to make a gate green | `v7-final-art:docs/revitalize/DECISIONS.md` L28, L101–115 |

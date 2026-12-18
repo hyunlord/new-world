@@ -170,3 +170,11 @@ pub struct OrderRest {
     /// True only after the ordinary sleep lifecycle was observed consuming sleep.
     pub slept: bool,
 }
+
+/// A retired expedition worker's physical return destination.
+/// Optional format32 state; absent in worlds that have never begun a return.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderReturn {
+    /// Reachable settlement hearth selected when the owned expedition job ends.
+    pub home: (u32, u32),
+}

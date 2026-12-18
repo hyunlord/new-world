@@ -143,3 +143,19 @@ job state: cancel owned work, otherwise release the job while preserving the
 survival state and target. This is interruption safety, not completed return travel.
 No saved state, dependencies or locale keys change. Evidence:
 `/Users/rexxa/work/v5m2-data/prefilters-20261219/`.
+
+## Active expedition workers return home (2026-12-19)
+
+Retirement releases real jobs through existing cancellation, then records an
+optional `OrderReturn` destination: reachable home settlement, then hearth,
+with deterministic ties. Existing A* movement and tile cadence own travel.
+Needs, draft/flight and combat retain authority; new work, teaching and leisure
+wait for arrival. Missing or lost reachability releases the hold. The named
+codec follows OrderRest: omit it in untouched worlds, retain historical empty
+archetypes after removal, preserve the format32 tail. No new target/job kind,
+system, dependency or locale key.
+
+Only actual Job holders at retirement are recalled. Earlier completed or
+interrupted workers without Job have no retained expedition membership;
+historical W is not evidence of participation. Evidence and verification:
+`/Users/rexxa/work/v5m2-data/return-20261219/`.
