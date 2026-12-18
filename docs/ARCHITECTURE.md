@@ -40,8 +40,11 @@ format32 save tail. `rust/crates/sim-systems/src/commands/chieftain.rs` reuses e
 placement/designation operations; `rust/crates/sim-systems/src/runtime/steward/chieftain.rs`
 filters new autonomous projects. `rust/crates/sim-systems/src/runtime/jobs/obedience.rs`
 reads live components and species-backed task danger for the pure will model. Assignment
-admission and active decision reviews reuse the existing jobs system; UI integration
-is still pending. Food-stock targets reuse the physical food forecast and bounded
+admission and active decision reviews reuse the existing jobs system.
+`rust/crates/sim-bridge/src/ffi/chieftain/mod.rs` projects stored decisions and physical
+progress for `scripts/ui/panels/chieftain_panel.gd`; the existing inspector shares
+`scripts/ui/chieftain_text.gd`. Commands reuse SimReads and the map OrderTool.
+Remedy forecasts are explicitly previews until physical fulfillment exists. Food-stock targets reuse the physical food forecast and bounded
 harvest designations, with a minimum staffing round in JobAssignSystem (ADR 0092).
 No additional periodic system was added.
 

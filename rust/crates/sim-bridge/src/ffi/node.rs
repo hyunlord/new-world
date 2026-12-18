@@ -1148,6 +1148,67 @@ impl WorldSimNode {
         ))
     }
 
+    /// Player orders, physical progress and exact held will decisions.
+    #[func]
+    fn get_chieftain_orders(&self) -> VarDictionary {
+        super::chieftain::chieftain_to_dict(&super::chieftain::collect_chieftain(&self.engine))
+    }
+    /// Select player-led mode through the recorded command boundary.
+    #[func]
+    fn cmd_set_chieftain_mode(&mut self, enabled: bool) -> VarDictionary {
+        result_to_dict(super::chieftain::submit_mode(&mut self.engine, enabled))
+    }
+    /// Set a continuous food target through the recorded command boundary.
+    #[func]
+    fn cmd_order_food_stock(&mut self, days: i64, min_workers: i64) -> VarDictionary {
+        result_to_dict(super::chieftain::submit_food(
+            &mut self.engine,
+            days,
+            min_workers,
+        ))
+    }
+    /// Order an existing template with bounded priority and workers.
+    #[func]
+    fn cmd_order_build(
+        &mut self,
+        id: GString,
+        anchor: Vector2i,
+        rotation: i64,
+        station: GString,
+        priority: i64,
+        max_workers: i64,
+    ) -> VarDictionary {
+        result_to_dict(super::chieftain::submit_build(
+            &mut self.engine,
+            &id.to_string(),
+            (anchor.x, anchor.y),
+            rotation,
+            &station.to_string(),
+            priority,
+            max_workers,
+        ))
+    }
+    /// Order a named-resource expedition; stock target zero selects the deadline.
+    #[func]
+    fn cmd_order_work_zone(
+        &mut self,
+        resource: GString,
+        min: Vector2i,
+        max: Vector2i,
+        workers: i64,
+        days: i64,
+        stock_target: i64,
+    ) -> VarDictionary {
+        result_to_dict(super::chieftain::submit_zone(
+            &mut self.engine,
+            &resource.to_string(),
+            (min.x, min.y, max.x, max.y),
+            workers,
+            days,
+            stock_target,
+        ))
+    }
+
     /// Persisted steward mode and accepted-action provenance.
     #[func]
     fn get_steward(&self) -> VarDictionary {

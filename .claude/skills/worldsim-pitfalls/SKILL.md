@@ -304,3 +304,11 @@ syllables. Compare visible-text expectations after removing U+2060 on both sides
 as the existing food-evidence locale tests do; preserve literal score/content
 assertions and the production typography. Source: `tools/v8/test_locale_trf.gd`
 (public refusal W24.975 boundary); ADR 0093.
+
+### Chieftain UI captures need real construction materials
+
+A fresh paused tick-zero colony has no logs; known templates still fail the
+existing affordability preview. Gather through recorded designations and advance
+the actual simulation before asserting placement. Preserve the rejected preview
+and never inject inventory or skip the placement assertion. Source:
+`tools/v8/m2min_ui_check.gd`; ADR 0088 UI checkpoint.

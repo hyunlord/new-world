@@ -27,6 +27,10 @@ impl HeldDecision {
             ready_at,
         })
     }
+    /// Exact inputs retained with this decision, for read-only counterfactual explanations.
+    pub fn inputs(&self) -> Inputs {
+        self.inputs
+    }
     /// Current decision, including the exact inputs' terms (not today's unevaluated terms).
     pub fn evaluation(&self) -> &Evaluation {
         &self.evaluation

@@ -61,3 +61,14 @@ is justified by calculator tests alone.
 - `/Users/rexxa/work/art-img-data/v5m2/BRIEF_M2MIN.md`, sections 2.3–2.4.
 - `/Users/rexxa/work/art-img-data/v5m2/REUSE-MAP.md`.
 - `rust/crates/sim-core/src/colony/obedience/`.
+
+## UI checkpoint — 2026-12-19
+
+Following PLANNER D-M2-1, expose the existing recorded commands and held
+assignment decisions before extending remedy lifecycles. The order panel reuses
+template placement and resource rectangle selection; the resident view reads
+stored milli-point scores and signed terms from the bridge. Missing decisions
+mean not yet evaluated, never inferred refusal. Preserve exact fractional scores
+at band edges. Remedy predictions remain explicitly non-executable previews;
+no button changes fatigue, grants rations or fabricates physical escorts.
+No new save layout, dependency or periodic simulation system is required.

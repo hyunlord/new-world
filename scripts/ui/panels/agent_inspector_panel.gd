@@ -13,7 +13,7 @@
 #
 # Temperament and family use separate selected-agent getters.
 # The nine-key detail schema remains unchanged.
-# Bridge methods: get_agent_detail and get_tile_detail (direct); via SimReads get_agent_snapshot (incl. M1.5 ages_years, infants,
+# Bridge methods: SimReads get_chieftain_orders; get_agent_detail and get_tile_detail (direct); via SimReads get_agent_snapshot (incl. M1.5 ages_years, infants,
 #   pregnant_days), get_porter_snapshot, get_world_info (ticks_per_day, ticks_per_year, clock_offset_ticks),
 #   get_activity_snapshot; via person_read_cache.gd get_person, get_person_chronicle, get_agent_family,
 #   get_agent_temperament; M2 get_agent_economy (direct, once per tick for the selected person: skills with
@@ -142,6 +142,8 @@ var _house_link: LinkButton
 var _house_id: int = -1
 var _vbox: VBoxContainer
 var _label_id: Label
+const ChieftainText = preload("res://scripts/ui/chieftain_text.gd")
+var _chieftain_status: Label
 var _porter_status: Label
 var _label_age: Label
 var _label_pos: Label
@@ -292,6 +294,9 @@ func _ready() -> void:
 	add_child(_tooltips)
 	_porter_status = _make_label("")
 	_porter_status.hide()
+	_chieftain_status = _make_label("")
+	_chieftain_status.name = "ChieftainDecision"
+	_chieftain_status.hide()
 	_village_label = _make_label("")
 	_dwelling_label = _make_label("")
 	_dwelling_label.name = "Dwelling"
@@ -546,6 +551,8 @@ func display_agent(detail: Dictionary) -> void:
 		var job_code: int = _carried_amount_byte(agent_id, "jobs")
 		_label_target.text = _loc("INSPECTOR_TARGET_FMT") % _loc(job_name_key(job_code))
 	_refresh_porter_status()
+	_chieftain_status.text = ChieftainText.person(_locale, SimReads.read(_world_sim, "get_chieftain_orders"), agent_id)
+	_chieftain_status.visible = not _chieftain_status.text.is_empty()
 	_hunger_bar.value = hunger
 	_thirst_bar.value = thirst
 	_sleep_bar.value = sleep_val

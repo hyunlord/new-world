@@ -1,0 +1,62 @@
+# Presentation of authoritative chieftain decisions. No bridge calls or simulation policy.
+extends RefCounted
+
+const BANDS: Dictionary = {"accept": "M2_BAND_ACCEPT", "delay": "M2_BAND_DELAY", "petition": "M2_BAND_PETITION", "refuse": "M2_BAND_REFUSE"}
+const TERMS: Dictionary = {"legitimacy": "M2_TERM_LEGITIMACY", "duty": "M2_TERM_DUTY", "trust": "M2_TERM_TRUST", "reward": "M2_TERM_REWARD", "fit": "M2_TERM_FIT", "risk": "M2_TERM_RISK", "fear": "M2_TERM_FEAR", "fatigue": "M2_TERM_FATIGUE", "discontent": "M2_TERM_DISCONTENT", "value_conflict": "M2_TERM_VALUE_CONFLICT"}
+const FAMILIES: Dictionary = {"build": "M2_BUILD", "food_stock": "M2_FOOD", "work_zone": "M2_ZONE"}
+const ICONS: Dictionary = {"accept": "●", "delay": "◷", "petition": "?", "refuse": "×"}
+
+static func loc(locale: Node, key: String) -> String:
+	return str(locale.call("ltr", key)) if locale != null else key
+
+static func score(value: int) -> String:
+	return "%.3f" % (float(value) / 1000.0)
+
+static func family(locale: Node, value: String) -> String:
+	return loc(locale, str(FAMILIES.get(value, "UI_UNKNOWN")))
+
+static func band(locale: Node, value: String) -> String:
+	return "%s %s" % [ICONS.get(value, "?"), loc(locale, str(BANDS.get(value, "UI_UNKNOWN")))]
+
+static func decision(locale: Node, row: Dictionary, details: bool = true, tick: int = 0) -> String:
+	var text: String = "%s · W %s" % [band(locale, str(row.get("band", ""))), score(int(row.get("score_milli", 0)))]
+	if not bool(row.get("active", false)):
+		text += " · " + loc(locale, "M2_LAST_DECISION")
+	if str(row.get("band", "")) == "delay":
+		text += " · " + loc(locale, "M2_DELAY_LEFT").format({"ticks": maxi(0, int(row.get("ready_at", 0)) - tick)})
+	if details:
+		for raw: Variant in row.get("terms", []):
+			if raw is Dictionary:
+				var value: int = int(raw.get("value_milli", 0))
+				text += "\n%s %s%s" % [loc(locale, str(TERMS.get(str(raw.get("term", "")), "UI_UNKNOWN"))), "+" if value >= 0 else "", score(value)]
+		for raw: Variant in row.get("remedies", []):
+			if raw is Dictionary:
+				var key: String = "M2_REMEDY_RATION" if str(raw.get("kind", "")) == "extra_ration" else "M2_REMEDY_REST"
+				text += "\n%s: +%s → W %s · %s" % [loc(locale, key), score(int(raw.get("delta_milli", 0))), score(int(raw.get("score_milli", 0))), band(locale, str(raw.get("band", "")))]
+		if not row.get("remedies", []).is_empty():
+			text += "\n" + loc(locale, "M2_PREVIEW_ONLY")
+	return text
+
+static func person(locale: Node, snapshot: Dictionary, agent_id: int) -> String:
+	var lines := PackedStringArray()
+	for raw: Variant in snapshot.get("orders", []):
+		if raw is not Dictionary:
+			continue
+		for row: Variant in raw.get("decisions", []):
+			if row is Dictionary and int(row.get("agent_id", -1)) == agent_id:
+				lines.append("%s #%s\n%s" % [family(locale, str(raw.get("family", ""))), raw.get("id", 0), decision(locale, row, true, int(snapshot.get("tick", 0)))])
+	return "\n\n".join(lines)
+
+static func order_status(locale: Node, row: Dictionary) -> String:
+	var keys: Dictionary = {"building": "M2_STATUS_BUILDING", "complete": "M2_STATUS_COMPLETE", "cancelled": "M2_STATUS_CANCELLED", "unavailable": "M2_STATUS_UNAVAILABLE", "active": "M2_STATUS_ACTIVE"}
+	return loc(locale, str(keys.get(str(row.get("status", "")), "UI_UNKNOWN")))
+
+static func parameters(locale: Node, row: Dictionary) -> String:
+	match str(row.get("family", "")):
+		"build":
+			return loc(locale, "M2_BUILD_PARAMETERS").format(row)
+		"food_stock":
+			return loc(locale, "M2_FOOD_PARAMETERS").format(row)
+		"work_zone":
+			return loc(locale, "M2_ZONE_PARAMETERS").format(row)
+	return ""

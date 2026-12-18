@@ -1,0 +1,229 @@
+//! Real-engine chieftain bridge contracts and a diagnostic thirty-resident danger comparison.
+mod spine_support;
+
+use sim_bridge::ffi::chieftain::{
+    collect_chieftain, submit_build, submit_food, submit_mode, submit_zone,
+};
+use sim_core::colony::obedience::{Band, Model, Term};
+use sim_core::colony::people::Mood;
+use sim_core::colony::wildlife::{Animal, AnimalKind, AnimalState};
+use sim_core::colony::{JobKind, SkillKind, Skills};
+use sim_core::components::{Agent, Sleep, Temperament};
+use sim_engine::SimEngine;
+use sim_systems::runtime::jobs::obedience::{admit, candidate_inputs};
+use sim_systems::{commands::submit, save};
+
+fn tree(engine: &SimEngine) -> (u32, u32) {
+    engine
+        .resources
+        .colony
+        .trees
+        .keys()
+        .copied()
+        .find(|tile| sim_systems::commands::camp_reaches(&engine.resources, *tile))
+        .expect("fixture has a reachable tree")
+}
+
+fn rectangle(tile: (u32, u32)) -> (i32, i32, i32, i32) {
+    let x = i32::try_from(tile.0).unwrap();
+    let y = i32::try_from(tile.1).unwrap();
+    (x, y, x, y)
+}
+
+#[test]
+fn bridge_order_commands_preserve_parameters_and_replay_saved_world() {
+    let mut engine = spine_support::scene();
+    let initial_records = engine.resources.colony.command_log.len();
+    assert!(submit_mode(&mut engine, false).accepted);
+    assert!(submit_mode(&mut engine, true).accepted);
+    assert!(submit_food(&mut engine, 6, 3).accepted);
+    let tile = tree(&engine);
+    assert!(submit_zone(&mut engine, "log", rectangle(tile), 3, 2, 40).accepted);
+    let anchor = spine_support::anchor(&engine, "log_house");
+    assert!(
+        submit_build(
+            &mut engine,
+            "log_house",
+            (
+                i32::try_from(anchor.0).unwrap(),
+                i32::try_from(anchor.1).unwrap()
+            ),
+            0,
+            "",
+            2,
+            4,
+        )
+        .accepted
+    );
+    assert_eq!(
+        engine.resources.colony.command_log.len(),
+        initial_records + 5
+    );
+    let view = collect_chieftain(&engine);
+    assert!(view.enabled);
+    assert_eq!(view.orders.len(), 3);
+    for row in &view.orders {
+        assert_eq!(row.order, engine.resources.chieftain.orders[&row.id]);
+        assert!(row.decisions.is_empty());
+    }
+    let mut replay = spine_support::scene();
+    for record in &engine.resources.colony.command_log[initial_records..] {
+        assert_eq!(submit(&mut replay, record.command.clone()), record.result);
+    }
+    assert_eq!(
+        save::save(&mut engine).unwrap(),
+        save::save(&mut replay).unwrap()
+    );
+}
+
+#[test]
+fn invalid_bridge_numbers_and_resource_names_never_change_the_world() {
+    let mut engine = sim_test::colony_engine(100);
+    let before = save::save(&mut engine).unwrap();
+    for value in [-1, i64::MAX] {
+        assert!(!submit_food(&mut engine, value, 3).accepted);
+        assert!(!submit_food(&mut engine, 6, value).accepted);
+        assert!(!submit_zone(&mut engine, "log", (1, 1, 2, 2), value, 2, 0).accepted);
+        assert!(!submit_zone(&mut engine, "log", (1, 1, 2, 2), 3, value, 0).accepted);
+        assert!(!submit_zone(&mut engine, "log", (1, 1, 2, 2), 3, 2, value).accepted);
+        assert!(!submit_build(&mut engine, "log_house", (1, 1), value, "", 2, 4).accepted);
+    }
+    assert!(!submit_zone(&mut engine, "missing-resource", (1, 1, 2, 2), 3, 2, 0).accepted);
+    assert!(!submit_zone(&mut engine, "log", (-1, 1, 2, 2), 3, 2, 0).accepted);
+    assert!(!submit_build(&mut engine, "log_house", (-1, 1), 0, "", 2, 4).accepted);
+    assert_eq!(save::save(&mut engine).unwrap(), before);
+}
+
+#[test]
+fn collector_preserves_actual_admission_terms_deadlines_and_read_only_state() {
+    let mut engine = sim_test::colony_engine(100);
+    engine.resources.colony.wildlife.animals.clear();
+    let tile = tree(&engine);
+    assert!(submit_zone(&mut engine, "log", rectangle(tile), 1, 2, 0).accepted);
+    let (entity, id) = engine
+        .world
+        .query::<&Agent>()
+        .iter()
+        .map(|(entity, agent)| (entity, agent.id))
+        .min_by_key(|(_, id)| *id)
+        .unwrap();
+    // Controlled need fixture; the production admission function creates the decision.
+    engine
+        .world
+        .insert(
+            entity,
+            (Sleep::new(60.5, 0.0), Mood::default(), Skills::default()),
+        )
+        .unwrap();
+    assert!(!admit(
+        &mut engine.world,
+        &mut engine.resources,
+        entity,
+        0,
+        JobKind::Chop { tree: tile },
+        tile,
+    ));
+    let held = engine.resources.chieftain.decisions[&(0, id)].clone();
+    assert_eq!(held.evaluation().band, Band::Delay);
+    assert_eq!(held.evaluation().score, 57375);
+    assert_eq!(held.evaluation().top_terms()[0], (Term::Fatigue, -15125));
+    let before = save::save(&mut engine).unwrap();
+    let fingerprint = sim_test::probe::colony::colony_fingerprint(&engine);
+    let view = collect_chieftain(&engine);
+    assert_eq!(view.orders.len(), 1);
+    let row = &view.orders[0].decisions[0];
+    assert_eq!(row.agent_id, id);
+    assert_eq!(row.held, held);
+    assert!(
+        !row.active,
+        "held approval is not proof of an owned physical job"
+    );
+    let model = Model::authored().unwrap();
+    for remedy in &row.remedies {
+        assert_eq!(model.evaluate(remedy.inputs).unwrap(), remedy.evaluation);
+        assert_eq!(
+            remedy.delta,
+            remedy.evaluation.score - held.evaluation().score
+        );
+    }
+    assert_eq!(
+        sim_test::probe::colony::colony_fingerprint(&engine),
+        fingerprint
+    );
+    assert_eq!(save::save(&mut engine).unwrap(), before);
+    let restored = save::load(&before).unwrap();
+    let after = collect_chieftain(&restored);
+    assert_eq!(after.orders[0].decisions[0].held, held);
+}
+
+#[test]
+fn thirty_founders_same_danger_table_uses_real_temperaments_without_assignment_claims() {
+    let seed = 100;
+    let mut engine = sim_systems::worldgen::build_world_with(
+        &sim_systems::worldgen::WorldGenConfig::colony_stress(seed, 30, 192),
+        sim_core::rules::WorldRules::colony(seed),
+    );
+    let tile = tree(&engine);
+    assert!(submit_zone(&mut engine, "log", rectangle(tile), 3, 2, 0).accepted);
+    // One controlled predator gives every candidate the identical task-site danger.
+    engine.resources.colony.wildlife.animals.clear();
+    engine.resources.colony.wildlife.animals.insert(
+        900,
+        Animal {
+            id: 900,
+            kind: AnimalKind::from_name("wolf").unwrap(),
+            hp: 100,
+            state: AnimalState::Hunt,
+            pos: tile,
+            pack: None,
+            born_tick: 0,
+            path: vec![],
+            goal: None,
+            home: None,
+        },
+    );
+    let mut residents: Vec<_> = engine
+        .world
+        .query::<(&Agent, &Temperament)>()
+        .iter()
+        .map(|(entity, (agent, temperament))| (agent.id, entity, temperament.ha))
+        .collect();
+    residents.sort_by_key(|row| row.0);
+    assert_eq!(residents.len(), 30);
+    let model = Model::authored().unwrap();
+    let before = save::save(&mut engine).unwrap();
+    let mut fears = std::collections::BTreeSet::new();
+    let mut risks = std::collections::BTreeSet::new();
+    println!("M2_W_TABLE scope=candidate_comparison seed={seed} founders=30 controlled_predator=Hunt assigned=false");
+    for (id, entity, fear) in residents {
+        let inputs = candidate_inputs(
+            &engine.world,
+            &engine.resources,
+            &model,
+            entity,
+            SkillKind::Chop,
+            tile,
+            false,
+        )
+        .unwrap();
+        assert_eq!(inputs.get(Term::Fear), fear);
+        let evaluation = model.evaluate(inputs).unwrap();
+        let neutral_fear = model
+            .evaluate(inputs.with(Term::Fear, 500).unwrap())
+            .unwrap();
+        let risk_index = Term::Risk as usize;
+        assert_eq!(
+            evaluation.score - neutral_fear.score,
+            evaluation.contributions[risk_index] - neutral_fear.contributions[risk_index]
+        );
+        fears.insert(fear);
+        risks.insert(inputs.get(Term::Risk));
+        println!("M2_W_ROW agent={id} fear={fear} risk={} fatigue={} discontent={} fit={} score_milli={} band={:?} risk_term={} fear_only_delta={}",
+            inputs.get(Term::Risk), inputs.get(Term::Fatigue), inputs.get(Term::Discontent), inputs.get(Term::Fit),
+            evaluation.score, evaluation.band, evaluation.contributions[risk_index], evaluation.score - neutral_fear.score);
+    }
+    assert!(fears.len() > 1);
+    assert_eq!(risks, std::collections::BTreeSet::from([1000]));
+    assert!(engine.resources.chieftain.decisions.is_empty());
+    assert_eq!(save::save(&mut engine).unwrap(), before);
+}

@@ -1,0 +1,153 @@
+# Real-scene chieftain controls and authoritative display checkpoint.
+# SimReads: reset_world, advance_ticks, get_chieftain_orders; panel/tool command handlers.
+extends SceneTree
+const Text = preload("res://scripts/ui/chieftain_text.gd")
+const Store = preload("res://scripts/ui/mux/settings_store.gd")
+var _out: String
+var _failures: Array[String] = []
+var _main: Node
+var _world: Node
+var _panel: Control
+func _init() -> void:
+	call_deferred("_run")
+func _check(label: String, ok: bool) -> void:
+	print("M2_UI_%s %s" % ["PASS" if ok else "FAIL", label])
+	if not ok: _failures.append(label)
+func _run() -> void:
+	_out = OS.get_environment("M2_UI_OUT")
+	if _out.is_empty():
+		quit(2)
+		return
+	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	_main.get_node("UI/MuxHud").set("store", Store.new(_out.path_join("settings.cfg")))
+	root.add_child(_main)
+	for _i: int in 10: await process_frame
+	_world = _main.get_node("WorldSim")
+	_world.set_sim_speed(0.0)
+	_check("new colony", bool(SimReads.mutate(_world, "reset_world", [0])))
+	await process_frame
+	_world.set_sim_speed(0.0)
+	_panel = _main.get_node("UI/ChieftainPanel")
+	var locale: Node = root.get_node("Locale")
+	locale.set_language("ko")
+	var button: Button = _main.get_node("UI/MuxHud/Actions/ChieftainButton")
+	button.pressed.emit()
+	_check("HUD opens panel", _panel.visible)
+	_check("new colony chief on", bool(SimReads.read(_world, "get_chieftain_orders").get("enabled", false)))
+	_panel.call("_order_food")
+	var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+	_check("food target six", snapshot.get("orders", []).size() == 1 and int(snapshot["orders"][0].get("days", 0)) == 6)
+	await _shot("01-orders-ko")
+	await _gather_materials()
+	_panel.open()
+	var world_info: Dictionary = SimReads.read(_world, "get_world_info")
+	var tool: Node = _main.get_node("ColonyView/OrderTool")
+	var templates: OptionButton = _panel.get("_templates")
+	var placed: bool = false
+	for option: int in templates.item_count:
+		var choice: Dictionary = templates.get_item_metadata(option)
+		if not _choice_affordable(choice):
+			continue
+		templates.select(option)
+		_panel.call("_order_build")
+		for y: int in range(1, int(world_info.get("height", 128)) - 4, 3):
+			for x: int in range(1, int(world_info.get("width", 128)) - 4, 3):
+				var result: Dictionary = tool.place_at(Vector2i(x, y))
+				if bool(result.get("accepted", false)):
+					placed = true
+					break
+			if placed: break
+		if placed: break
+	if not placed:
+		print("M2_UI_PLACEMENT_DIAGNOSTIC ", JSON.stringify({"preview": tool.template_preview(), "building": SimReads.read(_world, "get_building_snapshot")}))
+	_check("chief construction placement", placed)
+	tool.set_build("hut")
+	_check("normal tool clears chief parameters", (tool.get("_chieftain_build") as Array).is_empty())
+	_panel.open()
+	var resources: OptionButton = _panel.get("_resources")
+	var zone_sent: bool = false
+	for index: int in resources.item_count:
+		resources.select(index)
+		_panel.call("_order_zone")
+		var result: Dictionary = tool.area(Vector2i(95, 95), Vector2i(32, 32))
+		if bool(result.get("accepted", false)):
+			zone_sent = true
+			break
+	_check("reversed zone rectangle", zone_sent)
+	tool.set_mode(0)
+	SimReads.mutate(_world, "advance_ticks", [600])
+	_panel.open()
+	await _shot("02-decisions-ko")
+	snapshot = SimReads.read(_world, "get_chieftain_orders")
+	var seen: Dictionary = {}
+	var person: int = -1
+	for row: Variant in snapshot.get("orders", []):
+		seen[str(row.get("family", ""))] = true
+		for decision: Variant in row.get("decisions", []):
+			person = int(decision.get("agent_id", -1))
+	_check("three families retained", seen.size() == 3)
+	_check("live decision observed", person >= 0)
+	if person >= 0:
+		_panel.call("_inspect", person)
+		await _shot("03-person-ko")
+		var inspector: Node = _main.get_node("UI/AgentInspectorPanel")
+		var status: Label = inspector.get("_chieftain_status")
+		_check("person card actual W", status.visible and status.text.contains("W "))
+		inspector.close()
+	locale.set_language("en")
+	_panel.open()
+	await _shot("04-orders-en")
+	_check("result relocalized", str((_panel.get("_result") as Label).text) == "Order recorded.")
+	var boundary: String = Text.decision(locale, {"band": "refuse", "score_milli": 24975, "active": false}, false)
+	_check("fractional refusal exact", boundary.contains("24.975") and boundary.contains("Refuse"))
+	_check("unobserved person empty", Text.person(locale, snapshot, -999).is_empty())
+	_check("cancelled status explicit", Text.order_status(locale, {"status": "cancelled"}) == "Cancelled")
+	var delay: Dictionary = {"band": "delay", "score_milli": 50000, "ready_at": 100}
+	_check("delay tracks clock", Text.decision(locale, delay, false, 1) != Text.decision(locale, delay, false, 2))
+	var file: FileAccess = FileAccess.open(_out.path_join("ui-check.json"), FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify({"failures": _failures, "snapshot": snapshot, "windowed": DisplayServer.get_name() != "headless"}, "  "))
+	print("M2_UI_DONE failures=%d" % _failures.size())
+	quit(0 if _failures.is_empty() else 1)
+func _shot(name: String) -> void:
+	for _i: int in 4: await process_frame
+	if DisplayServer.get_name() == "headless": return
+	await RenderingServer.frame_post_draw
+	var image: Image = root.get_texture().get_image()
+	_check("capture " + name, image.save_png(_out.path_join(name + ".png")) == OK)
+
+func _gather_materials() -> void:
+	var initial: Dictionary = SimReads.read(_world, "get_building_snapshot")
+	print("M2_UI_INITIAL_OPTIONS ", JSON.stringify(initial.get("template_options", [])))
+	if _has_materials(initial):
+		return
+	# Ordinary gathered logs supply real template costs; never inject stock or bypass affordability.
+	SimReads.mutate(_world, "cmd_set_steward", [false, 0])
+	var people: Dictionary = SimReads.read(_world, "get_agent_snapshot")
+	var xs: PackedInt32Array = people.get("xs", PackedInt32Array())
+	var ys: PackedInt32Array = people.get("ys", PackedInt32Array())
+	var center := Vector2i(64, 64)
+	if not xs.is_empty() and not ys.is_empty():
+		center = Vector2i(int(xs[0]), int(ys[0]))
+	var gathered: Variant = SimReads.mutate(_world, "cmd_designate_chop", [maxi(0, center.x - 24), maxi(0, center.y - 24), center.x + 24, center.y + 24])
+	print("M2_UI_MATERIAL_ORDER ", JSON.stringify(gathered))
+	for _day: int in 4:
+		SimReads.mutate(_world, "advance_ticks", [1440])
+		await process_frame
+		var snapshot: Dictionary = SimReads.read(_world, "get_building_snapshot")
+		print("M2_UI_MATERIAL_PROGRESS ", JSON.stringify(snapshot.get("template_options", [])))
+		if _has_materials(snapshot):
+			return
+
+func _has_materials(snapshot: Dictionary) -> bool:
+	for row: Variant in snapshot.get("template_options", []):
+		if row is Dictionary and bool(row.get("known", false)) and bool(row.get("affordable", false)):
+			return true
+	return false
+
+func _choice_affordable(choice: Dictionary) -> bool:
+	var snapshot: Dictionary = SimReads.read(_world, "get_building_snapshot")
+	for row: Variant in snapshot.get("template_options", []):
+		if row is Dictionary and row.get("id") == choice["row"]["id"] and row.get("station", "") == choice["station"]:
+			return bool(row.get("affordable", false))
+	return false

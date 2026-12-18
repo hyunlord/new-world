@@ -1,0 +1,180 @@
+//! Read-only player orders and held will explanations; commands use the existing replay log.
+use sim_core::colony::building_site::{BuildingStatus, PiecePhase};
+use sim_core::colony::chieftain::{Order, OrderKind};
+use sim_core::colony::obedience::{HeldDecision, Model, RemedyPrediction};
+use sim_core::colony::{ItemKind, Job};
+use sim_core::components::{Agent, AgentId};
+use sim_engine::SimEngine;
+use std::collections::{BTreeMap, BTreeSet};
+
+mod commands;
+mod marshal;
+pub use commands::{submit_build, submit_food, submit_mode, submit_zone};
+pub(super) use marshal::chieftain_to_dict;
+
+/// One authoritative held decision; an inactive row is not a current assignment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionView {
+    /// Stable person identity, not entity bits or snapshot row.
+    pub agent_id: AgentId,
+    /// Exact saved evaluation and clocks.
+    pub held: HeldDecision,
+    /// A current physical Job is owned by this order.
+    pub active: bool,
+    /// Pure counterfactuals only; none has an executable action in this checkpoint.
+    pub remedies: Vec<RemedyPrediction>,
+}
+
+/// Persisted order with observed physical or elapsed-time progress.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrderView {
+    /// Stable command-owned order identity.
+    pub id: u64,
+    /// Original parameters and admission tick.
+    pub order: Order,
+    /// Build lifecycle or active for standing/expedition orders.
+    pub status: &'static str,
+    /// Progress unit: pieces, food_units or ticks.
+    pub progress_kind: &'static str,
+    /// Exact observed numerator; never inferred completion from a missing job.
+    pub progress_done: u64,
+    /// Target in the same units; zero means unavailable.
+    pub progress_total: u64,
+    /// Retained per-person decisions sorted by AgentId.
+    pub decisions: Vec<DecisionView>,
+}
+
+/// A stable ordered projection of the simulation, without mutation or policy duplication.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChieftainView {
+    /// Player-led mode.
+    pub enabled: bool,
+    /// Current engine command boundary.
+    pub tick: u64,
+    /// Actual map resource yields, ordered by name.
+    pub resources: Vec<String>,
+    /// Orders in stable identity order.
+    pub orders: Vec<OrderView>,
+}
+
+/// Collect current physical progress and exact held values. Previewing changes no state.
+pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
+    let res = &engine.resources;
+    let tick = engine.current_tick();
+    let model = Model::authored().ok();
+    let active: BTreeMap<AgentId, u64> = engine
+        .world
+        .query::<(&Agent, &Job)>()
+        .iter()
+        .filter_map(|(_, (agent, job))| {
+            sim_systems::runtime::jobs::player_orders::order_for(res, job.kind)
+                .map(|id| (agent.id, id))
+        })
+        .collect();
+    let food = if res
+        .chieftain
+        .orders
+        .values()
+        .any(|order| matches!(order.kind, OrderKind::FoodStock { .. }))
+    {
+        super::food::collect_food_summary(&engine.world, res)
+    } else {
+        None
+    };
+    let orders = res
+        .chieftain
+        .orders
+        .iter()
+        .map(|(&id, order)| {
+            let (status, progress_kind, progress_done, progress_total) = match &order.kind {
+                OrderKind::Build { site, .. } => res.colony.buildings.sites.get(site).map_or(
+                    ("unavailable", "pieces", 0, 0),
+                    |site| {
+                        let status = match site.status {
+                            BuildingStatus::Building => "building",
+                            BuildingStatus::Complete => "complete",
+                            BuildingStatus::Cancelled => "cancelled",
+                        };
+                        (
+                            status,
+                            "pieces",
+                            site.pieces
+                                .iter()
+                                .filter(|p| p.phase == PiecePhase::Complete)
+                                .count() as u64,
+                            site.pieces.len() as u64,
+                        )
+                    },
+                ),
+                OrderKind::FoodStock { days, .. } => (
+                    "active",
+                    "food_units",
+                    food.as_ref().map_or(0, |f| f.stored),
+                    food.as_ref().map_or(0, |f| {
+                        f.daily_milli
+                            .saturating_mul(u64::from(*days))
+                            .div_ceil(1000)
+                    }),
+                ),
+                OrderKind::WorkZone { until, .. } => {
+                    let duration = until.saturating_sub(order.issued);
+                    (
+                        "active",
+                        "ticks",
+                        tick.saturating_sub(order.issued).min(duration),
+                        duration,
+                    )
+                }
+            };
+            let decisions = res
+                .chieftain
+                .decisions
+                .range((id, 0)..=(id, u64::MAX))
+                .map(|(&(_, agent_id), held)| DecisionView {
+                    agent_id,
+                    held: held.clone(),
+                    active: active.get(&agent_id) == Some(&id),
+                    // No escort/candidate eligibility is invented; unavailable previews are explicit.
+                    remedies: model
+                        .as_ref()
+                        .and_then(|m| m.remedies(held.inputs(), &[], false).ok())
+                        .unwrap_or_default(),
+                })
+                .collect();
+            OrderView {
+                id,
+                order: order.clone(),
+                status,
+                progress_kind,
+                progress_done,
+                progress_total,
+                decisions,
+            }
+        })
+        .collect();
+    let mut resources = BTreeSet::new();
+    if !res.colony.trees.is_empty() {
+        resources.insert(ItemKind::role("tree_output").name().to_owned());
+    }
+    resources.extend(
+        res.colony
+            .nodes
+            .values()
+            .filter(|n| n.left > 0)
+            .map(|n| n.kind.yields().name().to_owned()),
+    );
+    let catalog = sim_core::colony::content::installed_or_bundled();
+    resources.extend(
+        res.food
+            .plants
+            .values()
+            .filter_map(|p| catalog.plant(p.species))
+            .map(|p| p.yield_item.name().to_owned()),
+    );
+    ChieftainView {
+        enabled: res.chieftain.enabled,
+        tick,
+        resources: resources.into_iter().collect(),
+        orders,
+    }
+}

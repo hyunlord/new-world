@@ -1,3 +1,15 @@
+## v5 M2-MIN — visible order controls (2026-12-19)
+
+### Added
+
+- Chieftain order bridge and Korean/English UI for recorded mode, food-stock, template-build and resource-zone commands; reuse the existing placement and rectangle-selection tools.
+- Active order and resident will views expose stored bands, exact signed terms and delay/hold deadlines. Remedy counterfactuals are previews only until physical fulfillment is implemented.
+
+### Changed
+
+- Keep presentation on the SimReads boundary and append the UI decision to ADR 0088. No new dependency or simulation subsystem.
+- Partial checkpoint: physical remedies, complete pre-filter/progress presentation, expedition return movement, 30-person evidence, review clip, owner-session replay/performance and final gate remain outstanding.
+
 ## v5 M2-MIN — public refusal consequences (2026-12-19)
 
 ### Added

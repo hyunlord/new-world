@@ -24,7 +24,7 @@ const THEME = preload("res://assets/ui/worldsim_theme.tres")
 const PLAQUE_MIN_WIDTH: float = 560.0
 const LEARNING_PANELS: Dictionary = {"AgentInspectorPanel": "person_selected", "PriorityPanel": "priorities_opened", "RoomPanel": "rooms_opened", "TechPanel": "tech_opened", "NeighboursPanel": "neighbours_opened"}
 ## M-LOOP §1.2d: popup categories — at most one panel per category open at a time.
-const LIST_PANELS: Array[String] = ["ChroniclePanel", "PriorityPanel", "TechPanel", "TeachPanel", "RoomPanel", "FieldPanel", "NeighboursPanel", "MigrantPanel", "TradePanel", "WorkshopPanel"]
+const LIST_PANELS: Array[String] = ["ChieftainPanel", "ChroniclePanel", "PriorityPanel", "TechPanel", "TeachPanel", "RoomPanel", "FieldPanel", "NeighboursPanel", "MigrantPanel", "TradePanel", "WorkshopPanel"]
 const POPUP_PANELS: Array[String] = ["ItemPanel", "CausalPanel", "WhyPanel"]
 var store: Store = Store.new()
 var catalog: Catalog = Catalog.new()
@@ -52,6 +52,7 @@ var _why_button: Button
 var _help_button: Button
 var _goals_button: Button
 var _settings_button: Button
+var _chieftain_button: Button
 var _policy_button: Button
 var _legacy: LegacyLayout
 var _mux2_profile: bool = OS.get_environment("WORLDSIM_MUX2_PROFILE") == "1"
@@ -160,6 +161,10 @@ func _ready() -> void:
 	for entry: Array in [["PrioritiesButton", "priorities", "PriorityPanel", "toggle_visible", "priorities"], ["TechButton", "book", "TechPanel", "open", "tech"], ["NeighboursButton", "people", "NeighboursPanel", "open", "neighbours"]]:
 		var button: Button = _button(str(entry[0]), str(entry[1]), _open_panel.bind(str(entry[2]), str(entry[3])))
 		button.set_meta("mux_control", str(entry[4]))
+	var chieftain := preload("res://scripts/ui/panels/chieftain_panel.gd").new()
+	chieftain.name = "ChieftainPanel"
+	get_parent().add_child.call_deferred(chieftain)
+	_chieftain_button = _button("ChieftainButton", "", _open_panel.bind("ChieftainPanel", "toggle_visible"))
 	_policy_button = _button("PolicyButton", "", _open_panel.bind("PolicyPanel", "toggle_visible"))
 	_settings_button = _button("SettingsButton", "settings", settings.toggle_panel)
 	_help_button = _button("HelpButton", "", help.toggle_panel)
@@ -223,6 +228,7 @@ func _locale_changed(_language: String) -> void:
 	_goals_button.text = _loc("MUX_GOALS_TITLE")
 	_goals_button.tooltip_text = catalog.tooltip("goals")
 	_settings_button.text = _loc("MUX_SETTINGS_TITLE")
+	_chieftain_button.text = _loc("M2_TITLE")
 	_policy_button.text = _loc("PLAY0_POLICY_BUTTON")
 	_policy_button.tooltip_text = _loc("PLAY0_POLICY_TITLE")
 	_settings_button.tooltip_text = _loc("MUX_SETTINGS_TITLE")

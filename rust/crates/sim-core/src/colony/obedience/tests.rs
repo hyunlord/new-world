@@ -301,3 +301,19 @@ fn active_review_schedule_uses_authored_cadence_and_saved_hold_deadline() {
     assert_eq!(decoded, held);
     assert!(decoded.review_due(&model, 113));
 }
+
+#[test]
+fn explanation_inputs_are_the_held_inputs_not_an_unaccepted_refresh() {
+    let model = model();
+    let inputs = model.defaults();
+    let mut held = HeldDecision::new(&model, inputs, 10).unwrap();
+    assert_eq!(held.evaluation().band, Band::Accept);
+    let changed = changed(inputs, Term::Fatigue, 1000);
+    assert!(!held.refresh(&model, changed, 11, false).unwrap());
+    assert_eq!(held.inputs(), inputs);
+    assert_eq!(model.evaluate(held.inputs()).unwrap(), *held.evaluation());
+    assert!(held
+        .refresh(&model, changed, held.held_until(), false)
+        .unwrap());
+    assert_eq!(held.inputs(), changed);
+}

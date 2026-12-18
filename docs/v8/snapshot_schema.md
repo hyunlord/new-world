@@ -2701,3 +2701,67 @@ registry identity/name key, real worker/tile/tick, knowledge/proficiency/require
 threshold and method. A quarry cause additionally keeps its real quarry tile.
 Why terminal link5 resolves this evidence; its code is a witness index, never a
 recursive entry link. A disappeared deposit does not erase its discovery cause.
+
+### `get_chieftain_orders`
+`collect_chieftain(&SimEngine) -> ChieftainView` → `chieftain_to_dict` (`ffi/chieftain/`).
+Pure observation of logged M2-MIN orders and saved decisions, sorted by order id and AgentId.
+`active` is derived from a real Job's existing order ownership; a held decision alone does not
+prove a current assignment, feasibility, or work. `may_work` describes only the will timer.
+Food progress counts raw stored edible units and ignores future spoilage, unlike the staffing
+forecast; a full stock bar does not prove the target is satisfied. Expedition progress is elapsed
+time, not completed harvesting or physical return. Remedies are exact held-input counterfactuals
+using the shared evaluator, displayed as unavailable previews. No action is implemented by
+this getter, and no escort or alternative-candidate eligibility is invented.
+
+| key | type | meaning |
+|---|---|---|
+| `enabled` | bool | player-led mode from persisted state |
+| `tick` | int | engine command boundary, completed ticks |
+| `resources` | Array[String] | sorted unique resource names yielded by current map trees, nonempty nodes and plants; admission still validates the chosen rectangle |
+| `orders` | Array[Dictionary] | retained orders; expired expeditions and superseded food targets are removed by simulation |
+| `id` | int | stable order id |
+| `issued` | int | logged order admission tick |
+| `status` | String | active for food/zone; building, complete, cancelled or unavailable for builds |
+| `progress_kind` | String | pieces, food_units (raw stored satiety), or ticks |
+| `progress_done` | int | exact completed building pieces, stored edible satiety units, or elapsed expedition ticks |
+| `progress_total` | int | piece count, food days × daily demand rounded up, or expedition duration; zero means unavailable |
+| `family` | String | build, food_stock, work_zone |
+| `site` | int | build's stable template site id |
+| `priority` | int | build priority 1..3 |
+| `max_workers` | int | build worker cap 1..8 |
+| `days` | int | food target 2..12 or expedition duration 1..4 |
+| `min_workers` | int | food minimum 0..10 |
+| `resource` | String | expedition's data-defined item name |
+| `min_x` | int | inclusive expedition lower x |
+| `min_y` | int | inclusive expedition lower y |
+| `max_x` | int | inclusive expedition upper x |
+| `max_y` | int | inclusive expedition upper y |
+| `workers` | int | expedition cap 1..6 |
+| `until` | int | expedition deadline |
+| `stock_target` | int | earlier stock return target; zero means deadline only |
+| `decisions` | Array[Dictionary] | saved per-person observations belonging to this order |
+| `agent_id` | int | AgentId, never entity bits |
+| `active` | bool | person currently owns a physical Job belonging to this order |
+| `score_milli` | int | held W, or remedy-predicted W, in thousandths of a point |
+| `band` | String | accept, delay, petition, refuse |
+| `speed_permille` | int | held work multiplier; no assertion of actual work |
+| `ready_at` | int | will delay deadline |
+| `held_until` | int | accepted-input hold deadline |
+| `may_work` | bool | held band/timer permits work; ordinary admission filters remain separate |
+| `terms` | Array[Dictionary] | up to three nonzero contributions sorted by absolute magnitude, formula order breaks ties |
+| `term` | String | legitimacy, duty, trust, reward, fit, risk, fear, fatigue, discontent, value_conflict |
+| `value_milli` | int | exact signed W contribution |
+| `remedies` | Array[Dictionary] | at most two positive-improvement preview rows |
+| `kind` | String | extra_ration or rest_first; reserved escorts/pick_someone_else names are never emitted without eligibility |
+| `delta_milli` | int | predicted improvement from the held score |
+| `available` | bool | false: prediction only, no player action exists yet |
+
+### `cmd_set_chieftain_mode(enabled: bool)`
+### `cmd_order_food_stock(days: int, min_workers: int)`
+### `cmd_order_build(id: String, anchor: Vector2i, rotation: int, station: String, priority: int, max_workers: int)`
+### `cmd_order_work_zone(resource: String, min: Vector2i, max: Vector2i, workers: int, days: int, stock_target: int)`
+Existing replayable chieftain commands through `commands::submit`; all return the shared
+`{accepted, count, reason}` result contract. Empty station selects the template default.
+Zero expedition stock target means deadline only. Negative coordinates, unknown resource
+names and integer transport overflow reject before submission; normal simulation validation
+owns feasible placement, target ranges and resources. No GDScript state writes are involved.

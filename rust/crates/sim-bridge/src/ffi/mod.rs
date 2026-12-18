@@ -19,6 +19,7 @@ pub mod appearance;
 pub mod building_templates;
 pub mod card_targets;
 pub mod causal;
+pub mod chieftain;
 pub mod chronicle;
 pub mod colony;
 pub mod content;

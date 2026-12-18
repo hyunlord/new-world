@@ -37,6 +37,7 @@
 #   SimReads get_workshops, get_agent_snapshot, get_drafted, get_colony_overlay; via SimReads.mutate cmd_designate_chop,
 #   cmd_cancel_area, cmd_add_stockpile, cmd_remove_zone_area, cmd_place_blueprint, cmd_designate_quarry,
 #   cmd_place_line, cmd_place_rect, cmd_designate_dig, cmd_designate_deconstruct, cmd_designate_clay, cmd_draft,
+#   cmd_order_build, cmd_order_work_zone;
 #   cmd_draft_move, cmd_draft_attack, cmd_draft_attack_person, cmd_designate_hunt, cmd_add_hunt_zone, cmd_cancel_hunt, cmd_build_template.
 extends Node2D
 
@@ -50,7 +51,7 @@ const DRAFT_KEY: Key = KEY_D
 
 ## BUILD places the blueprint kind `build_kind` (M1's HUT mode, same code 3); M3 adds DIG (7) and DECONSTRUCT (8);
 ## C2-b adds MINE (16, revealed ore outcrops, `cmd_designate_mine`). M4 adds CLAY (9, clay pits); M5 HUNT (10, click a deer) and HUNT_ZONE (11, a hunt zone rectangle).
-enum Mode { NONE, CHOP, STOCKPILE, BUILD, REMOVE_ZONE, CANCEL, QUARRY, DIG, DECONSTRUCT, CLAY, HUNT, HUNT_ZONE, HARVEST, FIELD, ERASE_FIELD, HOUSING, MINE }
+enum Mode { NONE, CHOP, STOCKPILE, BUILD, REMOVE_ZONE, CANCEL, QUARRY, DIG, DECONSTRUCT, CLAY, HUNT, HUNT_ZONE, HARVEST, FIELD, ERASE_FIELD, HOUSING, MINE, CHIEFTAIN_ZONE }
 ## `get_place_preview` shapes: one tile, line, hollow rectangle, filled rectangle.
 const SHAPE_TILE: int = 0
 const SHAPE_LINE: int = 1
@@ -103,6 +104,8 @@ var mode: int = Mode.NONE
 ## The blueprint kind the build mode places ("hut", "knapping_spot", "wood_bench", "drying_rack").
 var build_kind: String = "hut"
 var _world_sim: Node = null
+var _chieftain_build: Array = []
+var _chieftain_zone: Array = []
 ## The active build template ({} when none): {id, station, rotation, footprint}; its last preview and query.
 var _template: Dictionary = {}
 var _template_anchor: Vector2i = Vector2i.ZERO
@@ -150,6 +153,18 @@ func set_template(row: Dictionary, station: String) -> void:
 	_template_query = []
 	_refresh_template()
 	mode_changed.emit(mode)
+
+
+## Reuse template previews and placement for a player-owned construction order.
+func set_chieftain_template(row: Dictionary, station: String, priority: int, workers: int) -> void:
+	set_template(row, station)
+	_chieftain_build = [priority, workers]
+
+
+## Reuse the ordinary map drag and overlay for the expedition rectangle.
+func set_chieftain_zone(resource: String, workers: int, days: int, stock_target: int) -> void:
+	set_mode(Mode.CHIEFTAIN_ZONE)
+	_chieftain_zone = [resource, workers, days, stock_target]
 
 
 func rotate_template() -> void:
@@ -241,6 +256,8 @@ func drag_tiles() -> Array[Vector2i]:
 
 ## Enter `new_mode` (Mode.NONE leaves any mode).
 func set_mode(new_mode: int) -> void:
+	_chieftain_build = []
+	_chieftain_zone = []
 	_template = {}
 	_template_preview = {}
 	_template_query = []
@@ -286,7 +303,7 @@ func place_at(tile: Vector2i) -> Dictionary:
 		_hover = tile
 		_has_template_cursor = true
 		_refresh_template()
-		_finish("cmd_build_template", _place_template())
+		_finish("cmd_order_build" if not _chieftain_build.is_empty() else "cmd_build_template", _place_template())
 		return _last_result
 	var origin: Vector2i = build_origin(tile)
 	_send("cmd_place_blueprint", [build_kind, origin.x, origin.y])
@@ -298,7 +315,13 @@ func place_at(tile: Vector2i) -> Dictionary:
 func _place_template() -> Dictionary:
 	if not bool(_template_preview.get("accepted", false)) or not bool(_template_preview.get("affordable", false)):
 		return {"accepted": false, "reason": str(_template_preview.get("reason", "unavailable"))}
-	var raw: Variant = SimReads.mutate(_world_sim, "cmd_build_template", [_template["id"], _template_anchor.x, _template_anchor.y, _template["rotation"], _template["station"]])
+	var arguments: Array = [_template["id"], _template_anchor.x, _template_anchor.y, _template["rotation"], _template["station"]]
+	var command: String = "cmd_build_template"
+	if not _chieftain_build.is_empty():
+		arguments = [_template["id"], _template_anchor, _template["rotation"], _template["station"]]
+		arguments.append_array(_chieftain_build)
+		command = "cmd_order_build"
+	var raw: Variant = SimReads.mutate(_world_sim, command, arguments)
 	_template_query = []
 	return raw if raw is Dictionary else {"accepted": false, "reason": "unavailable"}
 
@@ -382,6 +405,9 @@ static func drag_toast(result: Dictionary, preview_read: Dictionary, locale: Nod
 
 ## Send the current area mode's command over the rectangle `a`..`b` (also used by tools); returns the result.
 func area(a: Vector2i, b: Vector2i) -> Dictionary:
+	if mode == Mode.CHIEFTAIN_ZONE and _chieftain_zone.size() == 4:
+		_send("cmd_order_work_zone", [_chieftain_zone[0], a, b, _chieftain_zone[1], _chieftain_zone[2], _chieftain_zone[3]])
+		return _last_result
 	if not AREA_COMMANDS.has(mode):
 		return {}
 	if mode == Mode.CANCEL and _world_sim != null:

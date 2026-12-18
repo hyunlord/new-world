@@ -38,7 +38,7 @@ smoke are this repo's validators).
 - **Do** feature-detect keys (`snap.has(k)` and the packed type) and clamp/ignore unknown enum codes; add an explicit mapping plus en/ko keys for every new code. *Reason:* new FFI codes were drawn as the wrong thing (exposure as combat, unknown states as Idle).
 - **Do** join people by `AgentId` and porters/activities by signed entity bits, never by snapshot row. *Reason:* three id spaces cross the bridge.
 - **Do** expect `world_reset` to arrive deferred; evict caches immediately inside the reset call (as `SimReads.mutate_raw` does). *Reason:* same-frame reads after a reset returned the old world's terrain.
-- **Do** keep a `#[func]` at ≤ 14 parameters (pack into `Vector2i`/`PackedInt32Array`). *Reason:* godot-core 0.4.5 implements `#[func]` argument tuples only up to 14.
+- **Do** pack coordinate arguments into `Vector2i`/`PackedInt32Array` before a `#[func]` exceeds seven Rust parameters including `self`; gdext also has a hard limit of 14 exported arguments. *Reason:* workspace Clippy rejects the earlier seven-scalar M2-MIN order API before the gdext limit (`ffi/node.rs`, `tools/v8/m2min_ui_check.gd`). Update GDScript callers and snapshot schema together.
 - **Do** run `cd rust && cargo build -p sim-bridge` before any Godot run; adding a `#[func]` to an already imported checkout needs no re-import. *Reason:* Godot loads `rust/target/debug/libsim_bridge.dylib`, which `cargo test` does not rebuild; new methods are "not found" and renamed ones run the old body.
 
 ### Headless runs and tools

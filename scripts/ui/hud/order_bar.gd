@@ -520,6 +520,8 @@ func _on_mode_changed(mode: int) -> void:
 		_hint.text = _loc("UI_ORDER_HINT_CLAY")
 	elif mode == QUARRY_MODE and dig_menu_open():
 		_hint.text = _loc("UI_ORDER_HINT_DIG_MENU")
+	if mode == 17:
+		_hint.text = _loc("M2_ZONE") + " · " + _loc("UI_ORDER_HINT_AREA")
 	if mode == HOUSING_MODE:
 		_hint.text = _loc("ZONE_HOUSING") + " · " + _loc("UI_ORDER_HINT_AREA")
 	if mode == 0 and _tool != null and int(_tool.call("selected_housing_zone")) >= 0:
