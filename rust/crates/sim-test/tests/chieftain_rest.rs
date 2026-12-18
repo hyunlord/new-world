@@ -144,6 +144,17 @@ fn ordinary_sleep_fulfills_rest_then_order_work_resumes() {
     if let Ok(path) = std::env::var("M2_REST_FIXTURE_OUT") {
         std::fs::write(path, save::save(&mut engine).unwrap()).unwrap();
     }
+    let prediction = Model::authored()
+        .unwrap()
+        .remedies(
+            engine.resources.chieftain.decisions[&(0, agent)].inputs(),
+            &[],
+            false,
+        )
+        .unwrap()
+        .into_iter()
+        .find(|prediction| prediction.remedy == Remedy::RestFirst)
+        .unwrap();
     assert!(submit(&mut engine, Command::OrderRestFirst { order: 0, agent }).accepted);
     let mut slept = false;
     let mut recovered = false;
@@ -185,6 +196,26 @@ fn ordinary_sleep_fulfills_rest_then_order_work_resumes() {
             .band,
         Band::Accept
     );
+    let actual = engine.resources.chieftain.decisions[&(0, agent)].evaluation();
+    assert_eq!(
+        actual.band, prediction.evaluation.band,
+        "PLANNER D-M2-2: predicted and actual band must agree after real sleep"
+    );
+    if let Ok(out) = std::env::var("M2_DECISIONS_OUT") {
+        std::fs::write(
+            std::path::Path::new(&out).join("rest-predicted-actual.json"),
+            serde_json::to_vec_pretty(&serde_json::json!({
+                "scope": "controlled fixture, ordinary live sleep and job resumption",
+                "agent": agent, "order": 0, "resumed_tick": engine.current_tick(),
+                "predicted_score_milli": prediction.evaluation.score,
+                "predicted_band": prediction.evaluation.band,
+                "actual_score_milli": actual.score, "actual_band": actual.band,
+                "band_matches": actual.band == prediction.evaluation.band
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    }
     let saved = save::save(&mut engine).unwrap();
     let mut loaded = save::load(&saved).unwrap();
     assert_eq!(

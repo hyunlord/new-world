@@ -115,3 +115,18 @@ not proof of task feasibility. This checkpoint covers existing decision rows;
 people never considered for an offer and impossible-task causes still need
 separate admission evidence. Verification artifacts live in
 `/Users/rexxa/work/v5m2-data/onhold-20261219/`.
+
+## REVIEW-2 evidence and forecast acceptance (2026-12-19)
+
+PLANNER D-M2-2 clarifies that predicted and actual **bands** must match;
+legitimate input changes may move W within that band. This supersedes the
+open exact-W requirement recorded in the rest checkpoint above. Retain both
+values and assert the observed resumed band in Rust and the live UI.
+
+A controlled 30-resident generated colony isolates temperament differences
+under one dangerous zone order. Export actual JobAssignSystem held decisions
+and load that saved state through the ordinary bridge for the review clip.
+The fixture explicitly documents controlled inputs; it is not evidence that
+a natural owner-play session or the unfinished escort remedy is accepted.
+No production simulation policy, save schema, dependency or locale key is added.
+Evidence directory: `/Users/rexxa/work/v5m2-data/review2-20261219/`.

@@ -108,6 +108,8 @@ func _run() -> void:
 	var delay: Dictionary = {"band": "delay", "score_milli": 50000, "ready_at": 100}
 	_check("delay tracks clock", Text.decision(locale, delay, false, 1) != Text.decision(locale, delay, false, 2))
 	_hold_text_checks(locale)
+	if not OS.get_environment("M2_THIRTY_FIXTURE").is_empty():
+		await _thirty_flow()
 	if not OS.get_environment("M2_REST_FIXTURE").is_empty():
 		await _rest_flow()
 	var file: FileAccess = FileAccess.open(_out.path_join("ui-check.json"), FileAccess.WRITE)
@@ -121,6 +123,9 @@ func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	var image: Image = root.get_texture().get_image()
 	_check("capture " + name, image.save_png(_out.path_join(name + ".png")) == OK)
+	# Optional movie pacing holds actual rendered frames; it never advances the sim.
+	for _frame: int in clampi(int(OS.get_environment("M2_SHOT_HOLD_FRAMES")), 0, 300):
+		await process_frame
 
 func _gather_materials() -> void:
 	var initial: Dictionary = SimReads.read(_world, "get_building_snapshot")
@@ -236,12 +241,14 @@ func _rest_flow() -> void:
 	var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
 	var selected: int = -1
 	var order_id: int = -1
+	var prediction: Dictionary = {}
 	for order: Variant in snapshot.get("orders", []):
 		for row: Variant in order.get("decisions", []):
 			for remedy: Variant in row.get("remedies", []):
 				if remedy.get("kind", "") == "rest_first" and bool(remedy.get("available", false)):
 					selected = int(row.get("agent_id", -1))
 					order_id = int(order.get("id", -1))
+					prediction = remedy.duplicate(true)
 	_check("actual rest remedy available", selected >= 0)
 	if selected < 0:
 		return
@@ -287,6 +294,7 @@ func _rest_flow() -> void:
 	inspector.show_person(selected)
 	locale.set_language("ko")
 	var resumed: bool = false
+	var actual: Dictionary = {}
 	for _step: int in 144:
 		SimReads.mutate(_world, "advance_ticks", [30])
 		snapshot = SimReads.read(_world, "get_chieftain_orders")
@@ -294,14 +302,16 @@ func _rest_flow() -> void:
 			for row: Variant in order.get("decisions", []):
 				if int(row.get("agent_id", -1)) == selected and bool(row.get("active", false)) and not _has_rest_pending(snapshot, selected):
 					resumed = true
+					actual = row.duplicate(true)
 		if resumed: break
 		await process_frame
 	_check("sleep completes and actual work resumes", resumed)
+	_check("rest predicted band matches actual resumed decision", resumed and not prediction.is_empty() and prediction.get("band", "predicted missing") == actual.get("band", "actual missing"))
 	inspector.show_person(selected)
 	await _shot("08-rest-resumed-ko")
 	var evidence: FileAccess = FileAccess.open(_out.path_join("rest-final.json"), FileAccess.WRITE)
 	if evidence != null:
-		evidence.store_string(JSON.stringify({"fixture": "controlled Rust integration fixture", "person": selected, "resumed": resumed, "snapshot": snapshot}, "  "))
+		evidence.store_string(JSON.stringify({"fixture": "controlled Rust integration fixture", "person": selected, "resumed": resumed, "prediction": prediction, "actual": actual, "snapshot": snapshot}, "  "))
 
 
 func _has_rest_pending(snapshot: Dictionary, person: int) -> bool:
@@ -354,3 +364,30 @@ func _hold_order_layout(language: String) -> void:
 	_check(language + " hold panel fits viewport", root.get_visible_rect().encloses(_panel.get_global_rect()))
 	await _shot("07-hold-order-" + language)
 	_panel.hide()
+
+
+func _thirty_flow() -> void:
+	_check("load controlled thirty-person actual-admission fixture", bool(SimReads.mutate(_world, "load_world", [OS.get_environment("M2_THIRTY_FIXTURE")])))
+	await process_frame
+	_world.set_sim_speed(0.0)
+	root.get_node("Locale").set_language("ko")
+	var inspector: Control = _main.get_node("UI/AgentInspectorPanel")
+	inspector.close()
+	_panel.open()
+	var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+	var people: Dictionary = {}
+	var bands: Dictionary = {}
+	for order: Variant in snapshot.get("orders", []):
+		for row: Variant in order.get("decisions", []):
+			people[int(row.get("agent_id", -1))] = true
+			bands[str(row.get("band", ""))] = int(row.get("agent_id", -1))
+	_check("thirty actual held decisions cross bridge", people.size() == 30)
+	_check("same danger produces different observed bands", bands.size() >= 2)
+	await _shot("09-thirty-actual-orders-ko")
+	for band: String in bands:
+		_panel.call("_inspect", int(bands[band]))
+		await _shot("10-thirty-person-" + band + "-ko")
+		inspector.close()
+	var file: FileAccess = FileAccess.open(_out.path_join("thirty-bridge.json"), FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify({"fixture": "controlled thirty-person actual JobAssign admission; not natural colony acceptance", "snapshot": snapshot}, "  "))

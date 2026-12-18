@@ -1,3 +1,10 @@
+## v5 M2-MIN — REVIEW-2 decision evidence (2026-12-19)
+### Added
+- Controlled 30-resident scenario exporting actual job-admission decisions, generated temperament inputs and a loadable UI fixture; comparison data is explicitly distinct from natural colony play.
+- Rest-first acceptance compares predicted and resumed bands, retaining both W values as required by PLANNER D-M2-2; live UI captures exercise the same comparison.
+### Changed
+- Existing scene checks optionally hold rendered frames for a short review clip. Physical escorts/rations/reassignment, full prefilters/return travel and final owner-session replay/performance/gate remain outstanding.
+
 ## v5 M2-MIN — current on-hold reasons (2026-12-19)
 ### Added
 - Read-only order/person hold reasons from current needs and commitments, localized in Korean and English separately from the saved will band.

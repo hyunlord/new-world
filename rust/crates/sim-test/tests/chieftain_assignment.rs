@@ -5,10 +5,13 @@ use sim_core::colony::building_site::{
     BuildCause, BuildingPiece, BuildingSite, BuildingStatus, PiecePhase,
 };
 use sim_core::colony::chieftain::{OrderKind, ReturnCondition};
-use sim_core::colony::obedience::Band;
+use sim_core::colony::obedience::{Band, Term};
 use sim_core::colony::wildlife::{Animal, AnimalKind, AnimalState};
-use sim_core::colony::{BlueprintKind, Command, Designation, ItemKind, Job, JobKind};
-use sim_core::components::{Agent, Sleep, Temperament};
+use sim_core::colony::{
+    people::Mood, BlueprintKind, Command, Designation, ItemKind, Job, JobKind, Skills,
+    WorkPriorities, WorkType,
+};
+use sim_core::components::{Agent, AgentState, Child, Hunger, Sleep, Temperament, Thirst};
 use sim_engine::{RuntimeSystem, SimEngine};
 use sim_systems::runtime::jobs::{invariants, JobAssignSystem};
 
@@ -225,6 +228,151 @@ fn dangerous_feasible_assignment_petitions_without_reserving_or_counting_a_job()
             .evaluation()
             .band,
         Band::Accept
+    );
+}
+
+#[test]
+fn thirty_founders_receive_real_held_decisions_for_the_same_dangerous_order() {
+    let seed = 100;
+    let mut config = sim_systems::worldgen::WorldGenConfig::colony(seed);
+    config.starting_agents = 30;
+    config.colony.as_mut().unwrap().min_adults = 30;
+    let mut engine =
+        sim_systems::worldgen::build_world_with(&config, sim_core::rules::WorldRules::colony(seed));
+    let mut residents: Vec<_> = engine
+        .world
+        .query::<(&Agent, &Temperament)>()
+        .iter()
+        .map(|(entity, (agent, temperament))| (agent.id, entity, temperament.ha))
+        .collect();
+    residents.sort_unstable_by_key(|row| row.0);
+    assert_eq!(residents.len(), 30);
+    let camp = sim_systems::worldgen::colony::hearth(&engine.resources).unwrap();
+    let tile = engine
+        .resources
+        .colony
+        .trees
+        .keys()
+        .copied()
+        .filter(|tile| sim_systems::commands::camp_reaches(&engine.resources, *tile))
+        .min_by_key(|tile| (tile.0.abs_diff(camp.0).max(tile.1.abs_diff(camp.1)), *tile))
+        .unwrap();
+    // Controlled comparison: generated fear stays intact; founders are awake,
+    // fed, neutral and untrained so differing bands isolate the existing trait.
+    // No decision is injected: normal assignment owns every held row.
+    for &(_, entity, _) in &residents {
+        assert!(engine.world.get::<&Child>(entity).is_err());
+        engine.world.get::<&mut Hunger>(entity).unwrap().value = 0.0;
+        engine.world.get::<&mut Thirst>(entity).unwrap().value = 0.0;
+        engine.world.get::<&mut Sleep>(entity).unwrap().fatigue = 0.0;
+        let mut priorities = WorkPriorities::defaults(false);
+        priorities.levels.fill(0);
+        priorities.levels[usize::from(WorkType::Chop.code())] = 1;
+        engine
+            .world
+            .insert(
+                entity,
+                (
+                    AgentState::Idle,
+                    Skills::default(),
+                    Mood::default(),
+                    priorities,
+                ),
+            )
+            .unwrap();
+    }
+    engine.resources.colony.wildlife.animals.clear();
+    engine.resources.colony.wildlife.animals.insert(
+        900,
+        Animal {
+            id: 900,
+            kind: AnimalKind::from_name("wolf").unwrap(),
+            hp: 100,
+            state: AnimalState::Hunt,
+            pos: tile,
+            pack: None,
+            born_tick: 0,
+            path: vec![],
+            goal: None,
+            home: None,
+        },
+    );
+    let command = Command::OrderWorkZone {
+        resource: ItemKind::Log,
+        min: tile,
+        max: tile,
+        workers: 3,
+        days: 2,
+        return_when: ReturnCondition::DaysElapsed,
+    };
+    assert!(sim_systems::commands::submit(&mut engine, command.clone()).accepted);
+    assert!(engine
+        .resources
+        .colony
+        .command_log
+        .iter()
+        .any(|entry| entry.command == command && entry.result.accepted));
+    assign(&mut engine, 0);
+    assert_eq!(engine.resources.chieftain.decisions.len(), 30);
+    assert_eq!(engine.world.query::<&Job>().iter().count(), 0);
+    assert!(engine.resources.colony.reservations.is_empty());
+    let mut table = String::from("order\tagent\tfear_permille\trisk_permille\tfatigue_permille\tdiscontent_permille\tscore_milli\tband\n");
+    let mut rows = Vec::new();
+    for &(agent, _, fear) in &residents {
+        let held = &engine.resources.chieftain.decisions[&(0, agent)];
+        let inputs = held.inputs();
+        let evaluation = held.evaluation();
+        assert_eq!(inputs.get(Term::Fear), fear);
+        assert_eq!(inputs.get(Term::Risk), 1000);
+        assert_eq!(inputs.get(Term::Fatigue), 0);
+        assert_eq!(inputs.get(Term::Discontent), 0);
+        // 50 + 20*0.5 + 15*0.5 + 10*0.5 - 30*(0.5 + fear).
+        assert_eq!(evaluation.score, 57_500 - 30 * i32::from(fear));
+        assert!(matches!(evaluation.band, Band::Delay | Band::Petition));
+        table.push_str(&format!(
+            "0\t{agent}\t{fear}\t1000\t0\t0\t{}\t{:?}\n",
+            evaluation.score, evaluation.band
+        ));
+        rows.push(
+            serde_json::json!({"order": 0, "agent": agent, "fear_permille": fear,
+            "inputs": inputs, "evaluation": evaluation, "held": held, "has_job": false}),
+        );
+    }
+    let low = residents.iter().min_by_key(|row| row.2).unwrap();
+    let high = residents.iter().max_by_key(|row| row.2).unwrap();
+    assert_eq!(
+        engine.resources.chieftain.decisions[&(0, low.0)]
+            .evaluation()
+            .band,
+        Band::Delay
+    );
+    assert_eq!(
+        engine.resources.chieftain.decisions[&(0, high.0)]
+            .evaluation()
+            .band,
+        Band::Petition
+    );
+    let saved = sim_systems::save::save(&mut engine).unwrap();
+    let mut loaded = sim_systems::save::load(&saved).unwrap();
+    assert_eq!(saved, sim_systems::save::save(&mut loaded).unwrap());
+    assert_eq!(
+        loaded.resources.chieftain.decisions,
+        engine.resources.chieftain.decisions
+    );
+    if let Ok(out) = std::env::var("M2_DECISIONS_OUT") {
+        let out = std::path::Path::new(&out);
+        std::fs::write(out.join("thirty-decisions.tsv"), &table).unwrap();
+        std::fs::write(out.join("thirty-decisions.wsave"), saved).unwrap();
+        std::fs::write(out.join("thirty-decisions.json"), serde_json::to_vec_pretty(&serde_json::json!({
+            "scope": "controlled real JobAssignSystem admission, not natural population gameplay",
+            "seed": seed, "founders": 30, "min_adults": 30, "tile": tile,
+            "controls": "awake/fed/neutral/untrained; only Chop enabled; one Hunt predator; generated fear unchanged",
+            "low_fear_agent": low.0, "high_fear_agent": high.0, "rows": rows
+        })).unwrap()).unwrap();
+    }
+    println!(
+        "M2_ACTUAL_W_TABLE seed={seed} founders=30 held=30 low={} high={}\n{table}",
+        low.0, high.0
     );
 }
 
