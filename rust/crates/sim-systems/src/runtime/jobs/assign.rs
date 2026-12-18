@@ -2309,32 +2309,51 @@ pub(super) fn needy(
     e: Entity,
     food: &crate::runtime::food::choice::FoodChoiceIndex,
 ) -> bool {
+    need_hold(world, res, e, food).is_some()
+}
+
+/// Current need that excludes new work, using the same admission availability guards.
+/// This does not assign a need target or mutate the person's historical will decision.
+pub fn need_hold(
+    world: &World,
+    res: &SimResources,
+    e: Entity,
+    food: &crate::runtime::food::choice::FoodChoiceIndex,
+) -> Option<TargetKind> {
     use crate::runtime::agent_actions::needs as n;
-    res.rules.colony.is_some_and(|c| c.space.is_some())
-        && (world
-            .get::<&sim_core::components::Hunger>(e)
-            .is_ok_and(|h| {
-                h.value >= n::HUNGER_THRESHOLD
-                    && world
-                        .get::<&Agent>(e)
-                        .ok()
-                        .zip(world.get::<&Position>(e).ok())
-                        .is_some_and(|(agent, pos)| {
-                            food.available_to(
-                                res,
-                                (pos.x, pos.y),
-                                agent.id,
-                                world
-                                    .get::<&sim_core::colony::Carry>(e)
-                                    .ok()
-                                    .map(|carry| *carry),
-                            )
-                        })
-            })
-            || world
-                .get::<&sim_core::components::Thirst>(e)
-                .is_ok_and(|t| t.value >= n::THIRST_THRESHOLD)
-            || sleep_due(world, res, e))
+    if res.rules.colony.is_none_or(|c| c.space.is_none()) {
+        return None;
+    }
+    if world
+        .get::<&sim_core::components::Hunger>(e)
+        .is_ok_and(|h| {
+            h.value >= n::HUNGER_THRESHOLD
+                && world
+                    .get::<&Agent>(e)
+                    .ok()
+                    .zip(world.get::<&Position>(e).ok())
+                    .is_some_and(|(agent, pos)| {
+                        food.available_to(
+                            res,
+                            (pos.x, pos.y),
+                            agent.id,
+                            world
+                                .get::<&sim_core::colony::Carry>(e)
+                                .ok()
+                                .map(|carry| *carry),
+                        )
+                    })
+        })
+    {
+        return Some(TargetKind::Food);
+    }
+    if world
+        .get::<&sim_core::components::Thirst>(e)
+        .is_ok_and(|t| t.value >= n::THIRST_THRESHOLD)
+    {
+        return Some(TargetKind::Water);
+    }
+    sleep_due(world, res, e).then_some(TargetKind::Sleep)
 }
 
 /// Match the sleep decision before reserving work, without withholding jobs

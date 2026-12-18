@@ -130,3 +130,16 @@ The fixture explicitly documents controlled inputs; it is not evidence that
 a natural owner-play session or the unfinished escort remedy is accepted.
 No production simulation policy, save schema, dependency or locale key is added.
 Evidence directory: `/Users/rexxa/work/v5m2-data/review2-20261219/`.
+
+## Idle admission holds and interrupted expedition cleanup (2026-12-19)
+
+Expose the existing assignment need predicate as a target-valued read and let
+its boolean admission wrapper use the same result. The bridge builds one local
+food-choice index per snapshot and reuses it for idle/leisure held-decision rows.
+Food requires available edible stock; thirst and personal sleep retain their
+existing admission semantics. Never generate W for a person not yet offered work.
+Expedition retirement compares the current state with the executor's expected
+job state: cancel owned work, otherwise release the job while preserving the
+survival state and target. This is interruption safety, not completed return travel.
+No saved state, dependencies or locale keys change. Evidence:
+`/Users/rexxa/work/v5m2-data/prefilters-20261219/`.

@@ -308,6 +308,17 @@ fn current_holds_are_separate_from_saved_will_and_clear_without_mutating_reads()
         tile
     ));
     let held = engine.resources.chieftain.decisions[&(0, id)].clone();
+    engine
+        .world
+        .insert(
+            entity,
+            (
+                Sleep::new(0.0, 0.0),
+                sim_core::components::Hunger::new(0.0, 0.0),
+                sim_core::components::Thirst::new(0.0, 0.0),
+            ),
+        )
+        .unwrap();
     for (target, reason) in [
         (TargetKind::Food, "food"),
         (TargetKind::Water, "water"),
@@ -414,4 +425,123 @@ fn current_holds_are_separate_from_saved_will_and_clear_without_mutating_reads()
     let view = collect_chieftain(&engine);
     assert!(!view.orders[0].decisions[0].active);
     assert_eq!(view.orders[0].decisions[0].hold_reason, "commitment");
+}
+
+#[test]
+fn idle_need_holds_match_admission_without_changing_saved_decisions() {
+    use sim_core::components::{Hunger, Thirst};
+    let mut engine = sim_test::colony_engine(100);
+    engine.resources.colony.wildlife.animals.clear();
+    let tile = tree(&engine);
+    assert!(submit_zone(&mut engine, "log", rectangle(tile), 1, 2, 0).accepted);
+    let (person, id) = engine
+        .world
+        .query::<&Agent>()
+        .iter()
+        .map(|(e, a)| (e, a.id))
+        .min_by_key(|(_, id)| *id)
+        .unwrap();
+    engine
+        .world
+        .insert(
+            person,
+            (
+                Sleep::new(60.5, 0.0),
+                Mood::default(),
+                Skills::default(),
+                AgentState::Idle,
+                Hunger::new(0.0, 0.0),
+                Thirst::new(0.0, 0.0),
+            ),
+        )
+        .unwrap();
+    assert!(!admit(
+        &mut engine.world,
+        &mut engine.resources,
+        person,
+        0,
+        JobKind::Chop { tree: tile },
+        tile
+    ));
+    let held = engine.resources.chieftain.decisions[&(0, id)].clone();
+    engine
+        .world
+        .insert_one(person, Sleep::new(0.0, 0.0))
+        .unwrap();
+    for state in [
+        AgentState::Idle,
+        AgentState::Seeking {
+            target: TargetKind::Activity,
+        },
+    ] {
+        engine
+            .world
+            .insert(person, (state, Thirst::new(100.0, 0.0)))
+            .unwrap();
+        let bytes = save::save(&mut engine).unwrap();
+        let view = collect_chieftain(&engine);
+        assert_eq!(view.orders[0].decisions[0].hold_reason, "water");
+        assert_eq!(view.orders[0].decisions[0].held, held);
+        assert_eq!(save::save(&mut engine).unwrap(), bytes);
+    }
+    engine
+        .world
+        .insert(
+            person,
+            (
+                AgentState::Idle,
+                Thirst::new(0.0, 0.0),
+                Sleep::new(100.0, 0.0),
+            ),
+        )
+        .unwrap();
+    engine.resources.sleep_tiles.insert((1, 1), 1);
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
+        "sleep"
+    );
+    engine.resources.sleep_tiles.clear();
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
+        ""
+    );
+    // A hungry idle person can still forage if no reachable meal exists.
+    engine
+        .world
+        .insert(person, (Sleep::new(0.0, 0.0), Hunger::new(100.0, 0.0)))
+        .unwrap();
+    engine.resources.colony.ground_items.clear();
+    engine.resources.food.pots.clear();
+    sim_systems::runtime::nav::ensure(&mut engine.resources);
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
+        ""
+    );
+    let pos = *engine
+        .world
+        .get::<&sim_core::components::Position>(person)
+        .unwrap();
+    sim_systems::runtime::food::items::create_ground(
+        &mut engine.resources,
+        (pos.x, pos.y),
+        sim_core::colony::ItemSpec::raw(ItemKind::from_name("roots").unwrap(), None),
+        2,
+        0,
+        sim_systems::runtime::food::items::FoodSource::Harvest,
+    )
+    .unwrap();
+    let bytes = save::save(&mut engine).unwrap();
+    let view = collect_chieftain(&engine);
+    assert_eq!(view.orders[0].decisions[0].hold_reason, "food");
+    assert_eq!(view.orders[0].decisions[0].held, held);
+    assert_eq!(save::save(&mut engine).unwrap(), bytes);
+    engine.resources.rules.colony.as_mut().unwrap().space = None;
+    engine
+        .world
+        .insert_one(person, Thirst::new(100.0, 0.0))
+        .unwrap();
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
+        ""
+    );
 }

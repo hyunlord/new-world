@@ -905,3 +905,64 @@ fn active_review_does_not_overwrite_an_interrupted_job_state() {
     assert!(engine.resources.colony.reservations.is_empty());
     assert_eq!(*engine.world.get::<&AgentState>(person).unwrap(), state);
 }
+
+#[test]
+fn expedition_retirement_preserves_survival_and_conserves_cargo() {
+    use sim_core::colony::{Carry, ItemSpec};
+    use sim_core::components::{SeekTarget, TargetKind};
+    for (target, consuming, stock_return) in
+        [TargetKind::Food, TargetKind::Water, TargetKind::Sleep]
+            .into_iter()
+            .flat_map(|target| {
+                [false, true].into_iter().flat_map(move |consuming| {
+                    [false, true].map(|stock| (target, consuming, stock))
+                })
+            })
+    {
+        let mut engine = job_world(30, 30);
+        let person = rested_worker(&mut engine, 1, 1);
+        let id = zone(
+            &mut engine,
+            vec![(8, 8)],
+            1,
+            10,
+            if stock_return {
+                ReturnCondition::StockReached(2)
+            } else {
+                ReturnCondition::DaysElapsed
+            },
+        );
+        assign(&mut engine, 0);
+        assert!(engine.world.get::<&Job>(person).is_ok());
+        let state = if consuming {
+            AgentState::Consuming { target }
+        } else {
+            AgentState::Seeking { target }
+        };
+        engine.resources.colony.item_ledger.create(ItemKind::Log, 2);
+        engine
+            .world
+            .insert(
+                person,
+                (
+                    state,
+                    SeekTarget::new((3, 3)),
+                    Carry::of(ItemSpec::raw(ItemKind::Log, None), 2),
+                ),
+            )
+            .unwrap();
+        assign(&mut engine, if stock_return { 1 } else { 10 });
+        assert!(!engine.resources.chieftain.orders.contains_key(&id));
+        assert!(engine.world.get::<&Job>(person).is_err());
+        assert!(engine.resources.colony.reservations.is_empty());
+        assert_eq!(*engine.world.get::<&AgentState>(person).unwrap(), state);
+        assert_eq!(
+            engine.world.get::<&SeekTarget>(person).unwrap().tile,
+            (3, 3)
+        );
+        assert_eq!(
+            ground_logs(&engine) + u64::from(carry_of(&engine, person).map_or(0, |c| c.count)),
+            2
+        );
+    }
+}

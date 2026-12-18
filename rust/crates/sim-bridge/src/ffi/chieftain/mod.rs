@@ -94,6 +94,10 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
     } else {
         None
     };
+    let mut food_choices = sim_systems::runtime::food::choice::FoodChoiceIndex::default();
+    if !res.chieftain.decisions.is_empty() {
+        food_choices.refresh(res);
+    }
     let orders = res
         .chieftain
         .orders
@@ -151,7 +155,13 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
                         sim_systems::runtime::jobs::order_rest::pending(&engine.world, entity)
                     }),
                     hold_reason: residents.get(&agent_id).map_or("", |&entity| {
-                        hold_reason(engine, entity, agent_id, active.get(&agent_id) == Some(&id))
+                        hold_reason(
+                            engine,
+                            entity,
+                            agent_id,
+                            active.get(&agent_id) == Some(&id),
+                            &food_choices,
+                        )
                     }),
                     rest_available: residents.get(&agent_id).is_some_and(|&entity| {
                         sim_systems::runtime::jobs::order_rest::available_for_entity(
@@ -211,6 +221,7 @@ fn hold_reason(
     entity: hecs::Entity,
     agent_id: AgentId,
     owns_order_job: bool,
+    food: &sim_systems::runtime::food::choice::FoodChoiceIndex,
 ) -> &'static str {
     let world = &engine.world;
     if sim_systems::runtime::jobs::order_rest::pending(world, entity) {
@@ -257,5 +268,10 @@ fn hold_reason(
     {
         return "commitment";
     }
-    ""
+    match sim_systems::runtime::jobs::assign::need_hold(world, &engine.resources, entity, food) {
+        Some(TargetKind::Food) => "food",
+        Some(TargetKind::Water) => "water",
+        Some(TargetKind::Sleep) => "sleep",
+        _ => "",
+    }
 }

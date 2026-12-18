@@ -1,3 +1,9 @@
+## v5 M2-MIN — idle need holds and expedition interruption safety (2026-12-19)
+### Changed
+- Reuse the job-admission need predicate to explain food, water and sleep holds before an idle/leisure resident changes state; retain historical W separately and keep existing thresholds and availability guards.
+- Expedition retirement releases job reservations/cargo without resetting an intervening survival action or its destination. Job-owned actions still cancel normally.
+- No save fields, dependencies or locale keys added. Undecided-person/impossible-task explanations, physical return travel and remaining remedies/final acceptance are still outstanding.
+
 ## v5 M2-MIN — REVIEW-2 decision evidence (2026-12-19)
 ### Added
 - Controlled 30-resident scenario exporting actual job-admission decisions, generated temperament inputs and a loadable UI fixture; comparison data is explicitly distinct from natural colony play.

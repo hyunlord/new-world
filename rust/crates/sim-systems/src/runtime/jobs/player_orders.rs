@@ -4,7 +4,7 @@ use hecs::World;
 use sim_core::colony::building_site::{BuildingStatus, PiecePhase};
 use sim_core::colony::chieftain::{OrderKind, ReturnCondition};
 use sim_core::colony::{CancelReason, Carry, Designation, ItemKind, Job, JobKind};
-use sim_core::components::Agent;
+use sim_core::components::{Agent, AgentState};
 use sim_core::spatial::ChunkIndex;
 use sim_engine::SimResources;
 use std::collections::BTreeMap;
@@ -245,11 +245,20 @@ pub(super) fn retire_zones(world: &mut World, res: &mut SimResources) {
         .query::<(&Agent, &Job)>()
         .iter()
         .filter(|(_, (_, job))| order_for(res, job.kind).is_some_and(|id| ended.contains(&id)))
-        .map(|(entity, (agent, _))| (agent.id, entity))
+        .map(|(entity, (agent, job))| (agent.id, entity, *job))
         .collect();
     workers.sort_unstable_by_key(|row| row.0);
-    for (_, entity) in workers {
-        super::cancel::cancel(world, res, entity, CancelReason::Command);
+    for (_, entity, job) in workers {
+        // The decision pass may already have interrupted the job for survival.
+        // Release its resources without erasing the new action or destination.
+        let owns_state = world.get::<&AgentState>(entity).is_ok_and(|state| {
+            *state == super::execute::expected_state(job.kind, job.stage, false)
+        });
+        if owns_state {
+            super::cancel::cancel(world, res, entity, CancelReason::Command);
+        } else {
+            super::cancel::release_job(world, res, entity, CancelReason::Command);
+        }
     }
     for id in ended {
         let owned: Vec<_> = res
