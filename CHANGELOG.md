@@ -1,3 +1,10 @@
+## v5 M2-MIN — will calculation foundation (2026-12-18)
+
+### Added
+
+- Pure, data-driven integer will model with signed explanations, band/speed/delay evaluation, assignment-local decision holds and shared remedy counterfactuals (`sim-core::colony::obedience`, ADR 0088).
+- Formula, exact-edge, malformed-data, delay/hold, serialization and remedy consistency regression tests. This library is not yet connected to live orders, UI or save32.
+
 ## v5 M2-MIN — landing gate (2026-12-18)
 
 ### Added

@@ -1,0 +1,63 @@
+# M2-MIN shared will evaluation
+
+## Context
+
+The three player order families need one deterministic explanation and remedy
+calculator. Existing temperament, sleep, mood and skill components remain the
+sources of individual inputs. Assignment, command replay and save migration
+must be integrated together; this first slice does not enable player orders.
+
+## Decision
+
+Keep a pure `sim_core::colony::obedience` model, loaded fallibly from
+`rust/crates/sim-core/data/colony/obedience.ron`. Inputs are bounded permille;
+will and signed contributions are milli-points. Integer risk multiplication
+rounds toward zero only after applying both danger and fear. Band thresholds
+are continuous (64.999 remains delay, 65.000 accepts). Accepted speed grows
+linearly to the authored cap score; delay spans 300 to 60 ticks across its band.
+All balance values, fallbacks and remedy deltas are authored data.
+
+An assignment-local cache retains accepted decisions for 100 ticks. Changed
+inputs recompute after the hold, and real threat/critical-need interruptions
+bypass it. Unchanged inputs never require recalculation. A delay retains its
+first deadline while changed inputs remain in the same band. Leaving the band
+or a genuine interruption starts a new decision. Callers can schedule the exposed hold deadline after a deferred input change.
+Cache reuse across different
+orders or changed model data is forbidden.
+
+Remedies use the same evaluation function. Rank beneficial single-action
+predictions by score improvement, then stable action/candidate ID, returning
+at most two. Select the best eligible alternate with an ID tie break. Display
+predictions are conditional on unchanged other inputs. Extra ration is an
+idempotent entitlement, and escort proposals require explicit unused-pair
+availability with no escort remedy already assigned: escorts must physically
+arrive, ration entitlement must be granted, and sleep must actually lower
+fatigue. The calculator never mutates needs, drafts people or grants food.
+
+## Alternatives considered
+
+- A second mood/trait subsystem would duplicate authoritative resident data.
+- Float scores would lose exact, inspectable boundary and replay semantics.
+- Restarting delay whenever fatigue changes would prevent workers ever starting.
+- Applying a prediction to live inputs immediately would fabricate a fulfilled
+  remedy, especially sleep and physical escorts.
+
+## Consequences
+
+This slice is a tested library seam, not a playable milestone. Runtime input
+adapters, admission states, order commands, task assignment, work progression,
+public-refusal witnesses, authoritative model/state hashing, format32 migration,
+bridge/UI localization, real-world remedy fulfillment and videos remain open.
+The serializable decision cache is not yet part of a save body. Preserve the
+real format31 fixture when adding that body. No landing or Step2 review marker
+is justified by calculator tests alone.
+
+## Date
+
+2026-12-18
+
+## Source
+
+- `/Users/rexxa/work/art-img-data/v5m2/BRIEF_M2MIN.md`, sections 2.3–2.4.
+- `/Users/rexxa/work/art-img-data/v5m2/REUSE-MAP.md`.
+- `rust/crates/sim-core/src/colony/obedience/`.

@@ -33,6 +33,7 @@ pub mod mind_job_origins;
 pub mod mind_records;
 pub mod mind_state;
 pub mod neighbours;
+pub mod obedience;
 mod orders;
 pub mod ore;
 pub mod paths;
