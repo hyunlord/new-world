@@ -344,3 +344,7 @@ Engine-consumed flags such as `--write-movie` may be absent from `OS.get_cmdline
 ### Authoritative camera mirroring (M1c)
 
 A rig distance/cap update synchronously mirrors the old focus into Camera2D. Preserve a requested minimap destination before updating the cap, then submit that saved destination to the rig. Keep full-range geometry fixtures independent of map-sized integration caps, without changing their tolerances. Reuse the HUD decimal zoom formatter for continuous zoom; integer-only labels can display zero. Sources: `scripts/world/camera_controller.gd`, `tools/v8/m1c_camera_state_test.gd`, `scripts/ui/mux/map_controls.gd`.
+
+### Launcher cache completeness (M2-MIN)
+
+A copied `.godot` cache without resource `.import` sidecars is not warm: `tools/play.sh` sees an existing cache and chooses a single import, but the project theme can load before font import completes. Use a genuinely fresh double import or reuse a complete, validated gate-owned play directory. Keep failed evidence and rerun the full gate; never ignore font errors. Source: `tools/play.sh`, `tools/v8/gate_lite.sh`, `docs/decisions/0087-m2min-lite-landing-gate.md`.

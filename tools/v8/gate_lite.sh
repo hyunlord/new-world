@@ -3,6 +3,7 @@
 # MacBook landing gate. pass_dir contains gate-config.json and gatelock.json
 # with the same fixture environment and unchanged crash configuration as M1b.
 # Raw evidence stays outside the checkout; every build/Godot run holds mux2.
+# GATE_LITE_PLAY_ROOT may reuse a gate-owned launcher cache across fresh attempts.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 PD="${1:?usage: gate_lite.sh <pass_dir>}"
@@ -48,6 +49,8 @@ assert not subprocess.check_output(['git', 'status', '--porcelain', '--untracked
 assert lock['crash']['seeds'] == '0..8' and lock['crash']['days'] == 48
 PY
 source "$TPL/gate-env.sh"
+export PLAY_ROOT="${GATE_LITE_PLAY_ROOT:-$PLAY_ROOT}"
+mkdir -p "$PLAY_ROOT"
 export TMPDIR="$OUT/tmp" PLAY_DATA="$OUT/play-data" WORLDSIM_TEST_SETTINGS_DIR="$OUT/settings"
 mkdir -p "$TMPDIR" "$PLAY_DATA" "$WORLDSIM_TEST_SETTINGS_DIR"
 # A private portable editor and explicit logs keep editor state out of ~/Library.
