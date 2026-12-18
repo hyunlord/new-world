@@ -32,7 +32,7 @@ fn format23_requires_exact_published_revision_and_preserved_c2_suffix() {
 }
 
 #[test]
-fn genuine_c2b_save_loads_resaves_stably_and_continues() {
+fn genuine_c2b_save_requires_life_clock() {
     let Ok(path) = std::env::var("C3_C2B_SAVE_PATH") else {
         return;
     };
@@ -44,28 +44,16 @@ fn genuine_c2b_save_loads_resaves_stably_and_continues() {
     let envelope: super::super::Envelope =
         super::super::decode(super::super::read_header(&bytes).expect("header")).expect("envelope");
     assert_eq!(envelope.revision, REVISION);
-    let old: super::super::Body = super::super::decode(&envelope.payload).expect("genuine body");
-    // When the production loader authenticates it against the installed catalog.
-    let mut restored = super::super::load(&bytes).expect("genuine23 load");
-    // Then history survives, the re-save is stable, and twins continue identically.
-    assert_eq!(restored.current_tick(), old.current_tick);
+    let _old: super::super::Body = super::super::decode(&envelope.payload).expect("genuine body");
+    // Pre-31 colony fixtures authenticate but cannot be converted to the life clock.
+    let mut registered = false;
+    let refused = super::super::load_with(&bytes, |_| registered = true)
+        .err()
+        .expect("pre-life-clock colony save must be refused");
+    assert_eq!(refused, super::super::SaveError::LifeClock { found: 23 });
     assert_eq!(
-        super::super::encode(&restored.resources.chronicle).expect("restored history"),
-        super::super::encode(&old.resources.chronicle).expect("original history")
+        refused.to_string(),
+        "colony save format 23 predates the life clock (format 31: 1,200-tick days, ages in seasons) and cannot be converted; start a new colony"
     );
-    let current = super::super::save(&mut restored).expect("current23 save");
-    assert_eq!(&current[8..12], &super::super::FORMAT_VERSION.to_le_bytes());
-    let mut roundtrip = super::super::load(&current).expect("current23 load");
-    assert_eq!(
-        super::super::save(&mut roundtrip).expect("immediate23 save"),
-        current
-    );
-    for _ in 0..60 {
-        restored.tick();
-        roundtrip.tick();
-    }
-    assert_eq!(
-        super::super::save(&mut restored).expect("continued genuine"),
-        super::super::save(&mut roundtrip).expect("continued roundtrip")
-    );
+    assert!(!registered, "refused saves must not register systems");
 }

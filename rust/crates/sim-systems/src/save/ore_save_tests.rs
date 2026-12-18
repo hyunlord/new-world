@@ -119,7 +119,7 @@ fn format21_requires_exact_published_revision_and_preserved_identity_prefix() {
 }
 
 #[test]
-fn genuine_base21_keeps_history_and_starts_with_empty_ore() {
+fn genuine_base21_save_requires_life_clock() {
     let Ok(path) = std::env::var("C2_BASE_SAVE_PATH") else {
         return;
     };
@@ -130,57 +130,16 @@ fn genuine_base21_keeps_history_and_starts_with_empty_ore() {
     let envelope: super::super::Envelope =
         super::super::decode(super::super::read_header(&bytes).expect("header")).expect("envelope");
     assert_eq!(envelope.revision, REVISION);
-    let old: LegacyBodyV21 = super::super::decode(&envelope.payload).expect("genuine old body");
-    // When the production loader authenticates and migrates it.
-    let mut restored = super::super::load(&bytes).expect("genuine21 migration");
-    // Then no ore is invented, old system state/history survives, and current saves are stable.
-    assert_eq!(restored.current_tick(), old.current_tick);
+    let _old: LegacyBodyV21 = super::super::decode(&envelope.payload).expect("genuine old body");
+    // Pre-31 colony fixtures authenticate but cannot be converted to the life clock.
+    let mut registered = false;
+    let refused = super::super::load_with(&bytes, |_| registered = true)
+        .err()
+        .expect("pre-life-clock colony save must be refused");
+    assert_eq!(refused, super::super::SaveError::LifeClock { found: 21 });
     assert_eq!(
-        restored.resources.ore,
-        sim_core::colony::ore::OreState::default()
+        refused.to_string(),
+        "colony save format 21 predates the life clock (format 31: 1,200-tick days, ages in seasons) and cannot be converted; start a new colony"
     );
-    assert_eq!(
-        super::super::encode(&restored.resources.chronicle).expect("restored history"),
-        super::super::encode(&old.resources.chronicle).expect("original history")
-    );
-    let slots = restored.system_states().expect("systems");
-    assert_eq!(
-        slots
-            .iter()
-            .filter(|row| row.0 == "OreDiscoverySystem")
-            .count(),
-        1
-    );
-    for added in ["PathDaySystem", "HouseGrowthSystem"] {
-        assert_eq!(
-            slots.iter().filter(|row| row.0 == added).count(),
-            1,
-            "exactly one authenticated {added} slot"
-        );
-    }
-    assert_eq!(
-        slots
-            .into_iter()
-            .filter(|row| !matches!(
-                row.0.as_str(),
-                "OreDiscoverySystem" | "PathDaySystem" | "HouseGrowthSystem"
-            ))
-            .collect::<Vec<_>>(),
-        old.systems
-    );
-    let current = super::super::save(&mut restored).expect("migrated22 save");
-    assert_eq!(&current[8..12], &super::super::FORMAT_VERSION.to_le_bytes());
-    let mut roundtrip = super::super::load(&current).expect("current22 load");
-    assert_eq!(
-        super::super::save(&mut roundtrip).expect("immediate22 save"),
-        current
-    );
-    for _ in 0..60 {
-        restored.tick();
-        roundtrip.tick();
-    }
-    assert_eq!(
-        super::super::save(&mut restored).expect("continued migration"),
-        super::super::save(&mut roundtrip).expect("continued restored")
-    );
+    assert!(!registered, "refused saves must not register systems");
 }

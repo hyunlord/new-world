@@ -174,7 +174,7 @@ pub(super) fn validate(res: &SimResources) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::save::{decode, encode, load, load_with, save, BodyV24, BodyV27, BodyV30, Envelope};
+    use crate::save::{decode, encode, load_with, save, BodyV24, BodyV27, BodyV30, Envelope};
 
     fn engine() -> sim_engine::SimEngine {
         sim_core::colony::content::bootstrap(sim_core::colony::content::BootSelection::Bundled)
@@ -509,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn genuine_c3_save_migrates_then_continues_identically() {
+    fn genuine_c3_save_requires_life_clock() {
         let Ok(path) = std::env::var("MGROW_C3_SAVE_PATH") else {
             return;
         };
@@ -517,51 +517,17 @@ mod tests {
         let bytes = std::fs::read(path).expect("genuine C3 fixture");
         assert_eq!(&bytes[8..12], &23_u32.to_le_bytes());
         let envelope: Envelope = decode(&bytes[12..]).expect("C3 envelope");
-        let old: crate::save::Body = decode(&envelope.payload).expect("genuine C3 body");
-        let mut restored = load(&bytes).expect("genuine C3 load");
-        let systems = restored.system_states().expect("migrated systems");
-        for name in ["PathDaySystem", "HouseGrowthSystem"] {
-            assert_eq!(systems.iter().filter(|entry| entry.0 == name).count(), 1);
-        }
-        let retained: Vec<_> = systems
-            .into_iter()
-            .filter(|entry| !matches!(entry.0.as_str(), "PathDaySystem" | "HouseGrowthSystem"))
-            .collect();
+        let _old: crate::save::Body = decode(&envelope.payload).expect("genuine C3 body");
+        // Pre-31 colony fixtures authenticate but cannot be converted to the life clock.
+        let mut registered = false;
+        let refused = crate::save::load_with(&bytes, |_| registered = true)
+            .err()
+            .expect("pre-life-clock colony save must be refused");
+        assert_eq!(refused, crate::save::SaveError::LifeClock { found: 23 });
         assert_eq!(
-            retained, old.systems,
-            "every C3 slot retains its original bytes"
+            refused.to_string(),
+            "colony save format 23 predates the life clock (format 31: 1,200-tick days, ages in seasons) and cannot be converted; start a new colony"
         );
-        assert!(restored
-            .resources
-            .colony
-            .footfall
-            .iter()
-            .all(|count| *count == 0));
-        validate(&restored.resources).expect("valid migrated growth, including physical roads");
-        for (&(tile, layer), identity) in &restored.resources.content_state.completed {
-            if layer != sim_core::colony::content_state::CompletedLayer::Floor {
-                continue;
-            }
-            let Some(stage) = identity.blueprint.definition().completed_path_stage else {
-                continue;
-            };
-            let index = restored.resources.tile_grid.idx(tile.0, tile.1);
-            assert_eq!(
-                restored.resources.colony.path_stage[index], stage,
-                "legacy completed roads restore their authored surface stage"
-            );
-        }
-        assert!(restored.resources.colony.buildings.zone_causes.is_empty());
-        let current = save(&mut restored).expect("migrated24 save");
-        let mut twin = load(&current).expect("migrated24 load");
-        assert_eq!(save(&mut twin).expect("stable migrated24"), current);
-        for _ in 0..60 {
-            restored.tick();
-            twin.tick();
-        }
-        assert_eq!(
-            save(&mut restored).expect("continued C3"),
-            save(&mut twin).expect("continued24")
-        );
+        assert!(!registered, "refused saves must not register systems");
     }
 }
