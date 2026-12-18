@@ -1,7 +1,7 @@
 //! JobExecuteSystem: moves each held job along — arrive, chop, pick up, drop, deliver, hand a builder to the V7 site flow.
 //!
 //! Priority: 127 (`JOB_EXECUTE_PRIORITY`). Interval: 1 tick. Gate: `WorldRules.colony`.
-//! Reads: `Agent`, `Job`, `AgentState`, `Position`, `Carry`; `SimResources.colony` (trees, designations, ground items, zones), `rules.colony`, `current_tick`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`)
+//! Reads: `Agent`, `Job`, `AgentState`, `Position`, `Carry`; `SimResources.colony` (trees, designations, ground items, zones), `rules.colony`, `current_tick`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will)
 //! Writes: `Job`, `Carry`, `AgentState`, `SeekTarget`, `MaterialNeeds` (delivered); `SimResources.colony` (trees, trees_version, designations, ground items, reservations, item_ledger, overlay_version, tallies)
 //! Events: none
 //!
@@ -541,10 +541,11 @@ fn step(
                     return;
                 }
             }
+            let work_units = super::obedience::work_units(world, res, entity);
             if let JobKind::Build { site } = job.kind {
                 // A builder: ConstructionSystem does the work; it trains Build (M2).
                 if rule.economy.is_some() {
-                    craft::train(world, entity, SkillKind::Build, 1);
+                    craft::train(world, entity, SkillKind::Build, work_units);
                 }
                 // M3: a space site is worked from beside it, by the job layer.
                 if space {
@@ -552,9 +553,12 @@ fn step(
                 }
                 return;
             }
-            if ticks_left > 1 {
+            if work_units == 0 {
+                return;
+            }
+            if ticks_left > work_units {
                 job.stage = JobStage::Working {
-                    ticks_left: ticks_left - 1,
+                    ticks_left: ticks_left - work_units,
                 };
                 put_job(world, entity, job);
                 return;
@@ -675,12 +679,16 @@ fn build_space(world: &mut World, res: &mut SimResources, entity: Entity, site: 
         .map_or(KnowledgeMask::ZERO, |s| {
             sim_core::colony::knowledge::gates().build(s.kind)
         });
-    if !crate::runtime::knowledge::work_this_tick(world, res, entity, mask) {
-        return;
-    }
+    let units = super::obedience::construction_units(world, res, entity, mask);
     let done = world
         .get::<&mut sim_core::components::ConstructionSite>(site_entity)
-        .map(|mut c| c.advance())
+        .map(|mut c| {
+            let mut completed = false;
+            for _ in 0..units {
+                completed |= c.advance();
+            }
+            completed
+        })
         .unwrap_or(false);
     if done {
         crate::runtime::knowledge::used(world, res, entity, mask);

@@ -70,7 +70,7 @@ pub struct HarvestQuery {
 
 /// Pick one free, reachable, ripe designation without scanning every plant.
 pub fn pick(res: &SimResources, index: &mut HarvestIndex, query: HarvestQuery) -> Option<Job> {
-    pick_filtered(res, index, query, false)
+    pick_permitted(res, index, query, false, |_| true)
 }
 
 /// Pick an immediately edible harvest for an urgent meal without hiding it behind fibre or grain.
@@ -79,14 +79,16 @@ pub fn pick_edible(
     index: &mut HarvestIndex,
     query: HarvestQuery,
 ) -> Option<Job> {
-    pick_filtered(res, index, query, true)
+    pick_permitted(res, index, query, true, |_| true)
 }
 
-fn pick_filtered(
+/// Pick with caller-owned admission constraints after the shared readiness cache.
+pub(super) fn pick_permitted(
     res: &SimResources,
     index: &mut HarvestIndex,
     query: HarvestQuery,
     edible_only: bool,
+    mut permitted: impl FnMut((u32, u32)) -> bool,
 ) -> Option<Job> {
     res.rules.colony?;
     if gates().designation(Designation::Harvest) & !query.practice != 0 {
@@ -117,9 +119,11 @@ fn pick_filtered(
         })
     })?;
     let (plant, ()) = ready.nearest_where(query.pos, query.radius, |tile, _| {
-        !res.colony
-            .reservations
-            .contains_key(&ReserveKey::Plant(tile))
+        permitted(tile)
+            && !res
+                .colony
+                .reservations
+                .contains_key(&ReserveKey::Plant(tile))
             && (!edible_only
                 || res
                     .food

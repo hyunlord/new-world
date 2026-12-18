@@ -1,7 +1,7 @@
 //! ConstructionSystem: advances construction sites worked by co-located agents and turns finished sites into buildings.
 //!
 //! Priority: 133 · Interval: 1 tick · Gate: none
-//! Reads: `Position`, `AgentState`, `ConstructionSite`, `MaterialNeeds`, `ColonySite`; `SimResources.tile_grid`, `causal_log` (`ConstructionStarted`), `site_owner`, `settlements`, `rules`
+//! Reads: `Position`, `AgentState`, `ConstructionSite`, `MaterialNeeds`, `ColonySite`; `SimResources.tile_grid`, `causal_log` (`ConstructionStarted`), `site_owner`, `settlements`, `rules`; `SimResources.chieftain` (player orders and held will)
 //! Writes: `ConstructionSite` (progress, despawn), `AgentState`; `SimResources.causal_log`, `building_registry`, `building_kinds`, `building_owner`, `site_owner`, sleep tiles, `colony` (footprints, item ledger, tallies)
 //! Events: `CausalEvent::ConstructionCompleted`, `CausalEvent::BuildingPlaced`; chronicle `HutBuilt` (M1)
 //!
@@ -222,9 +222,12 @@ impl RuntimeSystem for ConstructionSystem {
                 .map_or(sim_core::colony::knowledge::KnowledgeMask::ZERO, |site| {
                     sim_core::colony::knowledge::gates().build(site.kind)
                 });
-            if !crate::runtime::knowledge::work_this_tick(world, resources, agent_entity, mask) {
-                continue;
-            }
+            let work_units = crate::runtime::jobs::obedience::construction_units(
+                world,
+                resources,
+                agent_entity,
+                mask,
+            );
             // Scope the mutable borrow tightly so the loop can re-enter
             // hecs queries below.
             let edge: Option<(BuildingBlueprint, (u32, u32))> = {
@@ -232,7 +235,10 @@ impl RuntimeSystem for ConstructionSystem {
                     Ok(s) => s,
                     Err(_) => continue,
                 };
-                let just_completed = site_ref.advance();
+                let mut just_completed = false;
+                for _ in 0..work_units {
+                    just_completed |= site_ref.advance();
+                }
                 if just_completed {
                     Some((
                         site_ref.blueprint,

@@ -46,6 +46,7 @@ fn run(
     frozen: bool,
 ) -> Option<Pick> {
     let ctx = Ctx {
+        order_counts: &BTreeMap::new(),
         rule: res.rules.colony.as_ref().unwrap(),
         sites: &BTreeMap::new(),
         site_index: &ChunkIndex::new(),

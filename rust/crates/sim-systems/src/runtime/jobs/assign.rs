@@ -1,8 +1,8 @@
 //! JobAssignSystem: gives available colonists a job — by work type: Craft > Build (deliver, then build) > Quarry > Chop > Split > Haul.
 //!
 //! Priority: 124 (`JOB_ASSIGN_PRIORITY`). Interval: 1 tick. Gate: `WorldRules.colony`.
-//! Reads: `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`)
-//! Writes: `Job`, `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed)
+//! Reads: `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will)
+//! Writes: `Job`, `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions)
 //! Events: none
 //!
 //! An agent is available when it is an adult or elder (no `Child`), not on a
@@ -505,6 +505,7 @@ struct Ctx<'a> {
     agent: AgentId,
     /// The agent's practitioner bitset (M4; all bits without the knowledge rule).
     practice: KnowledgeMask,
+    order_counts: &'a BTreeMap<u64, usize>,
 }
 
 /// A picked job: kind, amount, item.
@@ -525,6 +526,45 @@ fn pick_work(
     harvest: &mut super::harvest::HarvestIndex,
     fuel_bill_only: bool,
 ) -> Option<Pick> {
+    if work == WorkType::Build
+        && res.chieftain.orders.values().any(|order| match order.kind {
+            sim_core::colony::chieftain::OrderKind::Build { site, .. } => {
+                res.colony.buildings.sites.get(&site).is_some_and(|site| {
+                    site.status == sim_core::colony::building_site::BuildingStatus::Building
+                })
+            }
+            _ => false,
+        })
+    {
+        for priority in 1..=4 {
+            // Priority-specific misses cannot poison another priority's search memo.
+            if let Some(pick) = pick_work_priority(
+                res,
+                ctx,
+                work,
+                pos,
+                &mut Exhausted::default(),
+                harvest,
+                (fuel_bill_only, Some(priority)),
+            ) {
+                return Some(pick);
+            }
+        }
+        return None;
+    }
+    pick_work_priority(res, ctx, work, pos, ex, harvest, (fuel_bill_only, None))
+}
+
+fn pick_work_priority(
+    res: &SimResources,
+    ctx: &Ctx,
+    work: WorkType,
+    pos: (u32, u32),
+    ex: &mut Exhausted,
+    harvest: &mut super::harvest::HarvestIndex,
+    selection: (bool, Option<u8>),
+) -> Option<Pick> {
+    let (fuel_bill_only, build_priority) = selection;
     let colony = &res.colony;
     let index = &res.spatial.colony;
     let rule = ctx.rule;
@@ -545,6 +585,11 @@ fn pick_work(
     let reach = |tile: (u32, u32)| res.nav.reaches(ctx.region, tile);
     let stack_of = |tile: (u32, u32), kind: Option<ItemKind>, zoned: Option<bool>| {
         stack_of(tile, kind, zoned) && reach(tile)
+    };
+    let permitted = |kind| {
+        super::player_orders::has_room(res, ctx.order_counts, kind)
+            && build_priority
+                .is_none_or(|priority| super::player_orders::build_priority(res, kind) == priority)
     };
     match work {
         WorkType::Craft | WorkType::Split => {
@@ -798,7 +843,11 @@ fn pick_work(
                 pos,
                 radius,
                 ex.memo(Search::ClearStack),
-                |t, _| on_space_site(t) && stack_of(t, None, None),
+                |t, _| {
+                    on_space_site(t)
+                        && stack_of(t, None, None)
+                        && permitted(JobKind::Clear { from: t, to: t })
+                },
             ) {
                 if let Some(stack) = colony.ground_items.get(&from) {
                     let spec = stack.spec();
@@ -835,7 +884,9 @@ fn pick_work(
                 pos,
                 radius,
                 ex.memo(Search::ShortSite),
-                |c, _| reach(c) && !short_kinds(&c).is_empty(),
+                |c, _| {
+                    reach(c) && !short_kinds(&c).is_empty() && permitted(JobKind::Build { site: c })
+                },
             );
             if let Some((site, ())) = short {
                 for kind in short_kinds(&site) {
@@ -866,7 +917,8 @@ fn pick_work(
             // space site also needs its tile clear of items).
             let ready = |centre: (u32, u32)| {
                 ctx.sites.get(&centre).is_some_and(|view| {
-                    view.needs.complete()
+                    permitted(JobKind::Build { site: centre })
+                        && view.needs.complete()
                         && view.progress < view.required
                         && !colony.reservations.contains_key(&ReserveKey::Site(centre))
                         && !(on_space_site(centre) && colony.ground_items.contains_key(&centre))
@@ -909,6 +961,7 @@ fn pick_work(
             let open = |t: (u32, u32)| {
                 colony.designations.get(&t) == Some(&sim_core::colony::Designation::Deconstruct)
                     && !colony.reservations.contains_key(&ReserveKey::Work(t))
+                    && permitted(JobKind::Deconstruct { tile: t })
                     && super::space::built_at(res, t).is_some()
                     && reach(t)
             };
@@ -985,6 +1038,7 @@ fn pick_work(
             let clay = |t: (u32, u32)| {
                 colony.designations.get(&t) == Some(&sim_core::colony::Designation::ClayPit)
                     && colony.nodes.contains_key(&t)
+                    && permitted(JobKind::DigClay { node: t })
                     && !colony.reservations.contains_key(&ReserveKey::Node(t))
                     && reach(t)
             };
@@ -1005,6 +1059,7 @@ fn pick_work(
         WorkType::Quarry => {
             let quarriable = |tile: (u32, u32)| {
                 colony.nodes.contains_key(&tile)
+                    && permitted(JobKind::Quarry { node: tile })
                     && !colony.reservations.contains_key(&ReserveKey::Node(tile))
                     && reach(tile)
             };
@@ -1056,6 +1111,7 @@ fn pick_work(
             // The nearest marked tree no one has taken.
             let choppable = |tile: (u32, u32)| {
                 colony.trees.contains_key(&tile)
+                    && permitted(JobKind::Chop { tree: tile })
                     && !colony.reservations.contains_key(&ReserveKey::Tree(tile))
                     && reach(tile)
             };
@@ -1159,7 +1215,11 @@ fn pick_work(
             let memo = ex.harvest.entry((ctx.region, ctx.practice)).or_default();
             if !memo.empty {
                 // R2-3: same contract as `search` — a map-wide miss is memoised for the tick.
-                if let Some(job) = super::harvest::pick(res, harvest, query) {
+                if let Some(job) =
+                    super::harvest::pick_permitted(res, harvest, query, false, |plant| {
+                        permitted(JobKind::Harvest { plant })
+                    })
+                {
                     memo.seen = true;
                     return Some((job.kind, job.amount, job.item));
                 }
@@ -1168,7 +1228,12 @@ fn pick_work(
                         radius: u32::MAX,
                         ..query
                     };
-                    if radius == u32::MAX || super::harvest::pick(res, harvest, wide).is_none() {
+                    if radius == u32::MAX
+                        || super::harvest::pick_permitted(res, harvest, wide, false, |plant| {
+                            permitted(JobKind::Harvest { plant })
+                        })
+                        .is_none()
+                    {
                         memo.empty = true;
                     } else {
                         memo.seen = true;
@@ -1542,6 +1607,7 @@ impl RuntimeSystem for JobAssignSystem {
         let Some(rule) = resources.rules.colony else {
             return;
         };
+        super::player_orders::retire_zones(world, resources);
         crate::runtime::cultivation::update(resources);
         let tick = resources.current_tick;
         if tick.is_multiple_of(60) {
@@ -1666,6 +1732,7 @@ impl RuntimeSystem for JobAssignSystem {
         let hearth = std::cell::OnceCell::new();
         let urgent_food = std::cell::OnceCell::new();
         let immediate_food = std::cell::OnceCell::new();
+        let mut order_counts = super::player_orders::counts(world, resources);
         let mut taken: Vec<(Entity, Job, (u32, u32))> = Vec::new();
         // M3: the "found nothing" memos hold per nav region (the searches filter by it).
         let mut exhausted: BTreeMap<u32, Exhausted> = BTreeMap::new();
@@ -1779,6 +1846,7 @@ impl RuntimeSystem for JobAssignSystem {
                     region: resources.nav.region_of(pos),
                     practice,
                     agent: id,
+                    order_counts: &order_counts,
                 };
                 // FRAME1 F0: the PLAY0d bedtime re-offer was removed (it broke c2_chain_bronze); one offer per round.
                 let (kind, amount, item, fetch, target) = 'offer: {
@@ -1786,7 +1854,7 @@ impl RuntimeSystem for JobAssignSystem {
                     let found = if matches!(admission, Admission::LooseFuel) {
                         loose_haul(resources, &ctx, pos, ex, true)
                     } else if matches!(admission, Admission::Edible | Admission::OpenHarvest) {
-                        super::harvest::pick_edible(
+                        super::harvest::pick_permitted(
                             resources,
                             &mut self.harvest,
                             super::harvest::HarvestQuery {
@@ -1794,6 +1862,14 @@ impl RuntimeSystem for JobAssignSystem {
                                 region: ctx.region,
                                 pos,
                                 radius: rule.job_scan_radius,
+                            },
+                            true,
+                            |plant| {
+                                super::player_orders::has_room(
+                                    resources,
+                                    &order_counts,
+                                    JobKind::Harvest { plant },
+                                )
                             },
                         )
                         .map(|job| (job.kind, job.amount, job.item))
@@ -1827,7 +1903,7 @@ impl RuntimeSystem for JobAssignSystem {
                     {
                         // Replace only automatic reserve gathering, preserving explicit
                         // work priorities and the ordinary reservation/commit path.
-                        super::harvest::pick_edible(
+                        super::harvest::pick_permitted(
                             resources,
                             &mut self.harvest,
                             super::harvest::HarvestQuery {
@@ -1835,6 +1911,14 @@ impl RuntimeSystem for JobAssignSystem {
                                 region: ctx.region,
                                 pos,
                                 radius: rule.job_scan_radius,
+                            },
+                            true,
+                            |plant| {
+                                super::player_orders::has_room(
+                                    resources,
+                                    &order_counts,
+                                    JobKind::Harvest { plant },
+                                )
                             },
                         )
                         .map(|job| (job.kind, job.amount, job.item))
@@ -1938,6 +2022,14 @@ impl RuntimeSystem for JobAssignSystem {
                     ) {
                         continue 'person;
                     }
+                    if !super::player_orders::has_room(resources, &order_counts, kind) {
+                        continue 'person;
+                    }
+                    if let Some(order) = super::player_orders::order_for(resources, kind) {
+                        if !super::obedience::admit(world, resources, entity, order, kind, target) {
+                            continue 'person;
+                        }
+                    }
                     break 'offer (kind, amount, item, fetch, target);
                 };
                 let job = Job {
@@ -1951,6 +2043,9 @@ impl RuntimeSystem for JobAssignSystem {
                     best_distance: chebyshev(pos, fetch.unwrap_or(target)),
                     progress_tick: tick,
                 };
+                if let Some(order) = super::player_orders::order_for(resources, kind) {
+                    *order_counts.entry(order).or_default() += 1;
+                }
                 for key in job.keys() {
                     reserve(resources, key, id);
                 }

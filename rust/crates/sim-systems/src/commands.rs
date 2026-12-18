@@ -1145,11 +1145,29 @@ fn cancel_area(world: &mut World, res: &mut SimResources, tiles: &[Tile]) -> usi
     for tile in &marks {
         res.colony.designations.remove(tile);
     }
+    // Relinquish cancelled targets before a later designation can reuse the tile.
+    // Keep category ownership, but never leave an empty (invalid) active zone.
+    let mut relinquished = 0;
+    res.chieftain.orders.retain(|_, order| {
+        if let sim_core::colony::chieftain::OrderKind::WorkZone { tiles, .. } = &mut order.kind {
+            let before = tiles.len();
+            tiles.retain(|tile| !area.contains(tile));
+            relinquished += before - tiles.len();
+            !tiles.is_empty()
+        } else {
+            true
+        }
+    });
+    res.chieftain
+        .decisions
+        .retain(|(order, _), _| res.chieftain.orders.contains_key(order));
     let marked: BTreeSet<Tile> = marks.iter().copied().collect();
     cancel_jobs_where(world, res, |job| match job.kind {
         JobKind::Chop { tree } => marked.contains(&tree),
         JobKind::Harvest { plant } => marked.contains(&plant),
-        JobKind::Quarry { node } | JobKind::Mine { node } => marked.contains(&node),
+        JobKind::Quarry { node } | JobKind::Mine { node } | JobKind::DigClay { node } => {
+            marked.contains(&node)
+        }
         JobKind::Dig { tile } | JobKind::Deconstruct { tile } => marked.contains(&tile),
         _ => false,
     });
@@ -1184,10 +1202,10 @@ fn cancel_area(world: &mut World, res: &mut SimResources, tiles: &[Tile]) -> usi
             }
         }
     }
-    if !marks.is_empty() || !sites.is_empty() {
+    if !marks.is_empty() || !sites.is_empty() || relinquished > 0 {
         res.colony.touch(false);
     }
-    marks.len() + sites.len() + livestock_removed
+    marks.len().max(relinquished) + sites.len() + livestock_removed
 }
 
 /// Whether `tile` may become a stockpile cell (M3: only where items may lie,

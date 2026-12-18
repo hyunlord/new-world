@@ -238,3 +238,115 @@ fn genuine_format31_loads_autonomous_without_orders() {
         Default::default()
     );
 }
+
+#[test]
+fn cancelled_zone_relinquishes_tiles_before_ordinary_or_ordered_reissue() {
+    let mut engine = sim_test::colony_engine(0);
+    let tile = engine
+        .resources
+        .colony
+        .trees
+        .keys()
+        .copied()
+        .find(|tile| sim_systems::commands::camp_reaches(&engine.resources, *tile))
+        .unwrap();
+    let order = Command::OrderWorkZone {
+        resource: ItemKind::Log,
+        min: tile,
+        max: tile,
+        workers: 1,
+        days: 1,
+        return_when: ReturnCondition::DaysElapsed,
+    };
+    assert!(submit(&mut engine, order.clone()).accepted);
+    assert!(
+        submit(
+            &mut engine,
+            Command::CancelArea {
+                x0: tile.0,
+                y0: tile.1,
+                x1: tile.0,
+                y1: tile.1,
+            }
+        )
+        .accepted
+    );
+    assert!(engine.resources.chieftain.orders.is_empty());
+    assert!(engine.resources.chieftain.suppresses(OrderFamily::WorkZone));
+    assert!(
+        submit(
+            &mut engine,
+            Command::DesignateChopTiles { tiles: vec![tile] }
+        )
+        .accepted
+    );
+    assert_eq!(
+        sim_systems::runtime::jobs::player_orders::order_for(
+            &engine.resources,
+            sim_core::colony::JobKind::Chop { tree: tile }
+        ),
+        None
+    );
+    assert!(
+        submit(
+            &mut engine,
+            Command::CancelArea {
+                x0: tile.0,
+                y0: tile.1,
+                x1: tile.0,
+                y1: tile.1,
+            }
+        )
+        .accepted
+    );
+    assert!(submit(&mut engine, order).accepted);
+    assert_eq!(
+        sim_systems::runtime::jobs::player_orders::order_for(
+            &engine.resources,
+            sim_core::colony::JobKind::Chop { tree: tile }
+        ),
+        Some(1)
+    );
+    engine.resources.chieftain.validate().unwrap();
+}
+
+#[test]
+fn cancel_zone_with_completed_marks_still_reports_ownership_change() {
+    let mut engine = sim_test::colony_engine(0);
+    let tile = engine
+        .resources
+        .colony
+        .trees
+        .keys()
+        .copied()
+        .find(|tile| sim_systems::commands::camp_reaches(&engine.resources, *tile))
+        .unwrap();
+    assert!(
+        submit(
+            &mut engine,
+            Command::OrderWorkZone {
+                resource: ItemKind::Log,
+                min: tile,
+                max: tile,
+                workers: 1,
+                days: 1,
+                return_when: ReturnCondition::DaysElapsed,
+            }
+        )
+        .accepted
+    );
+    engine.resources.colony.designations.remove(&tile);
+    assert!(
+        submit(
+            &mut engine,
+            Command::CancelArea {
+                x0: tile.0,
+                y0: tile.1,
+                x1: tile.0,
+                y1: tile.1,
+            }
+        )
+        .accepted
+    );
+    assert!(engine.resources.chieftain.orders.is_empty());
+}

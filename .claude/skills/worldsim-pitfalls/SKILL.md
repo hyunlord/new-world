@@ -257,3 +257,15 @@ over it; the test "passed" until `find <dir> -type f -exec touch {} +`). Most of
 evidence (p71, p76) was this. Any bisect must use git checkout (or touch every source after extracting) and a fresh or per-commit
 target dir; git checkout (the gate) is safe. Compare builds with `tools/v8/first_divergence.sh` (per-phase state hash), not with one test verdict.
 Source: `tools/v8/first_divergence.sh`; `rust/crates/sim-test/src/phase_hash.rs`.
+
+### Player ownership must cover alternate admission and cancellation
+
+A job cap at JobAssignSystem is insufficient when mind's harvest effect creates jobs directly.
+Keep player-owned plant offers on the ordinary order admission path before any reservation.
+CancelArea must relinquish a zone's tile ownership as well as remove its designation; otherwise
+reissue inherits stale caps/deadlines. Reproduce both with real command/mind paths before fixing.
+Sources: ADR 0090; `runtime/mind/harvest_food_tests.rs`; `chieftain_commands.rs` regressions.
+
+Compose simultaneous fixed-point speed rates before quantization: multiplying two 700-permille
+tick gates yields phase-dependent 400–700 rather than 490 work units per 1,000 ticks. Preserve
+legacy unowned timing and test multiple saved job-clock phases. Source: ADR 0090.

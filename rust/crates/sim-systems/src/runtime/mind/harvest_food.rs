@@ -154,6 +154,10 @@ fn ripe_food(res: &SimResources, tile: (u32, u32)) -> bool {
 
 pub(super) fn eligible(res: &SimResources, tile: (u32, u32)) -> bool {
     ripe_food(res, tile)
+        // Player zones enter through JobAssignSystem's cap and will admission.
+        && crate::runtime::jobs::player_orders::order_for(
+            res, sim_core::colony::JobKind::Harvest { plant: tile },
+        ).is_none()
         && res
             .colony
             .designations

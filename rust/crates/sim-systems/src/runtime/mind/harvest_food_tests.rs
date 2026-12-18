@@ -437,3 +437,38 @@ fn reserved_ripe_candidate_is_not_mislabeled_as_no_ripe_in_region() {
     assert!(!res.food.evidence.active.contains_key(&7));
     assert_eq!(res.food.plants[&(2, 2)].units_left, 5);
 }
+
+#[test]
+fn player_zone_harvest_waits_for_order_admission_instead_of_mind_bypass() {
+    use sim_core::colony::chieftain::{OrderKind, ReturnCondition};
+    let (mut world, mut res, entity) = fixture();
+    let plant = res.food.plants[&(2, 2)];
+    let resource = installed_or_bundled()
+        .plant(plant.species)
+        .unwrap()
+        .yield_item;
+    res.colony.designations.insert((2, 2), Designation::Harvest);
+    res.chieftain
+        .record(
+            OrderKind::WorkZone {
+                resource,
+                min: (2, 2),
+                max: (2, 2),
+                tiles: vec![(2, 2)],
+                workers: 1,
+                days: 1,
+                until: 1000,
+                return_when: ReturnCondition::DaysElapsed,
+            },
+            0,
+        )
+        .unwrap();
+    let mut mind = ColonyMindSystem::new(MindProgram::load(POLICY).expect("policy"));
+    mind.try_tick(&mut world, &mut res).expect("mind selection");
+    assert!(
+        world.get::<&Job>(entity).is_err(),
+        "mind bypassed order admission"
+    );
+    assert!(res.colony.reservations.is_empty());
+    assert!(res.chieftain.decisions.is_empty());
+}

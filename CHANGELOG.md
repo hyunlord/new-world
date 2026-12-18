@@ -1,3 +1,16 @@
+## v5 M2-MIN — physical assignment and held will (2026-12-18)
+
+### Added
+
+- Build order priority and worker caps, and resource-zone caps, count real jobs plus same-pass pending offers. Zone deadlines/physical stock targets release work through existing cancellation and ledgers.
+- Feasible build/zone offers now use saved will decisions before reserving work. Delay deadlines survive reoffers and saves; petitions/refusals take no reservations. Cached speed scales actual extraction and construction work with a deterministic integer phase from the existing job clock.
+- Regression coverage for real assignment, physical chopping, save/load decisions, cancellation ownership and autonomous harvest admission boundaries (ADR 0090).
+
+### Changed
+
+- Reuse existing job, designation, cancellation and command infrastructure; no new component, save layout, dependency or parallel task queue.
+- Partial checkpoint: food staffing, active-job input refresh, public refusal effects, actual remedies, explicit expedition return travel, UI/en+ko, video/replay/performance acceptance and final gate remain outstanding.
+
 ## v5 M2-MIN — persisted orders and player ownership (2026-12-18)
 
 ### Added

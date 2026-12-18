@@ -31,6 +31,7 @@ pub mod invariants;
 pub mod items;
 pub mod livestock;
 pub mod obedience;
+pub mod player_orders;
 mod pot_supply;
 pub mod processing;
 pub mod space;
@@ -112,3 +113,6 @@ mod cooking_heat_tests;
 
 #[cfg(test)]
 mod processing_tests;
+
+#[cfg(test)]
+mod obedience_tests;
