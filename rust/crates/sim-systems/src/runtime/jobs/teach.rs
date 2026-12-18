@@ -205,7 +205,8 @@ pub fn tidy(world: &mut World, res: &mut SimResources) {
 }
 
 fn free(world: &World, e: Entity) -> bool {
-    world.get::<&Job>(e).is_err()
+    !super::order_rest::pending(world, e)
+        && world.get::<&Job>(e).is_err()
         && world.get::<&PorterTrip>(e).is_err()
         && world.get::<&AgentState>(e).is_ok_and(|s| {
             matches!(
@@ -501,5 +502,31 @@ const SEEKING: AgentState = AgentState::Seeking {
 fn set_state(world: &mut World, entity: Entity, next: AgentState) {
     if let Ok(mut state) = world.get::<&mut AgentState>(entity) {
         *state = next;
+    }
+}
+
+#[cfg(test)]
+mod rest_tests {
+    use super::*;
+
+    #[test]
+    fn rest_permission_blocks_both_teaching_partner_admissions() {
+        let mut world = World::new();
+        let person = world.spawn((AgentState::Idle,));
+        assert!(free(&world, person));
+        world
+            .insert_one(
+                person,
+                sim_core::colony::chieftain::OrderRest {
+                    order: 0,
+                    slept: false,
+                },
+            )
+            .unwrap();
+        assert!(!free(&world, person));
+        world
+            .remove_one::<sim_core::colony::chieftain::OrderRest>(person)
+            .unwrap();
+        assert!(free(&world, person));
     }
 }

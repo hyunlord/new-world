@@ -16,7 +16,7 @@
 
 [스타일 2 주민 동작 화면 모음](docs/images/mocap1_contact_sheet.png)은 실제 마을에서 베기, 통나무 운반, 바구니를 들어 올리는 순간을 담았다. INTEG1부터 스타일 2가 기본 화면이며, 이전 화면은 한 릴리스 동안 `--style=legacy`로 볼 수 있다.
 
-[M2-MIN 주문 UI 화면 모음](docs/images/ui1_contact_sheet.png)은 실제 식량·건설·원정 주문 입력과 인물의 W·해결책 예상치를 보여 준다. 1920×1080 한국어·영어 창에서 촬영한 중간 결과이며, 해결책 적용과 최종 플레이 영상은 아직 미완료다.
+[M2-MIN 휴식 해결책 화면 모음](docs/images/ui1_contact_sheet.png)은 인물 카드의 한국어·영어 휴식 요청, 수면 회복 대기, 실제 작업 재개를 보여 준다. 1920×1080 통제된 테스트 마을의 중간 결과이며, 호위·배식·재배정, 예상 W와 이후 실제 W의 정확한 일치, 최종 플레이 영상은 아직 미완료다.
 
 C2 화면 모음은 Git 이력 `9f952db1e`에 보존되어 있다. C2-a 후보의 검사·게시 조건은 [C2 보고](docs/v8/c2/C2_REPORT.md)에 기록한다. 채굴부터 주석 교역과 청동 도구 사용까지의 사슬은 C2-b 작업이다. [C1 게시 기록](docs/v8/c1/C1_REPORT.md), [M-SPINE 기록](docs/v8/spine/M_SPINE_B_REPORT.md), [M6a 기록](docs/v8/m6a/M6A_REPORT.md), [물·물가·겨울 눈 비교](docs/images/mux_compare_sheet.png).
 

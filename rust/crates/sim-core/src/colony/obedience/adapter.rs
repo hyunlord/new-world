@@ -66,6 +66,11 @@ impl Model {
         mood.value = (neutral - (discontent * neutral + 999) / 1000) as i16;
     }
 
+    /// Authored recovery target for a real rest-first remedy, in fatigue permille.
+    pub fn rested_fatigue(&self) -> u16 {
+        self.0.rested_fatigue
+    }
+
     /// Entitlement is supplied by the recorded order; this does not create food.
     pub fn ration_reward(&self) -> u16 {
         self.0.ration_reward

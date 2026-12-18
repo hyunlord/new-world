@@ -1,3 +1,11 @@
+## v5 M2-MIN — rest-first player action (2026-12-19)
+### Added
+- Recorded rest-first request, real sleep recovery through existing needs, and authoritative pending/availability on the person card (ko/en).
+- Optional named ECS rest state preserves existing save32 tail and format31 migration; rest commands use the ordinary replay log. Tests cover eligibility, no instant fatigue change, real recovery, save/hash and replay.
+### Changed
+- Excuse resting residents from ordinary work; retain urgent needs and recompute actual will after recovery. Forecasts explicitly assume unchanged other inputs.
+- Partial checkpoint: escorts/rations/reassignment, full prefilters, expedition return, 30-person actual-order table/clip, owner session replay/performance and final gate remain outstanding. No final playable acceptance claim.
+
 ## v5 M2-MIN — new-colony mode selection (2026-12-19)
 
 ### Added

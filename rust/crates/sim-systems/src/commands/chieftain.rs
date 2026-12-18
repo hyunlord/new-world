@@ -11,6 +11,9 @@ pub(super) fn apply(
     command: Command,
     tick: u64,
 ) -> CommandResult {
+    if let Command::OrderRestFirst { order, agent } = command {
+        return crate::runtime::jobs::order_rest::apply(world, res, order, agent);
+    }
     if let Command::SetChieftainMode { enabled } = command {
         if res.chieftain.enabled == enabled {
             return CommandResult::rejected(RejectReason::Nothing);

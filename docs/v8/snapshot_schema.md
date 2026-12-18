@@ -2754,8 +2754,11 @@ this getter, and no escort or alternative-candidate eligibility is invented.
 | `remedies` | Array[Dictionary] | at most two positive-improvement preview rows |
 | `kind` | String | extra_ration or rest_first; reserved escorts/pick_someone_else names are never emitted without eligibility |
 | `delta_milli` | int | predicted improvement from the held score |
-| `available` | bool | false: prediction only, no player action exists yet |
+| `available` | bool | true only for an eligible rest_first action; other remedies remain forecasts |
+| `rest_pending` | bool | actual rest request excuses this person from work until sleep recovery |
 
+### `cmd_order_rest_first(order: int, agent: int)`
+Recorded request for an eligible person to rest before resuming work. It never changes fatigue immediately.
 ### `cmd_set_chieftain_mode(enabled: bool)`
 ### `cmd_order_food_stock(days: int, min_workers: int)`
 ### `cmd_order_build(id: String, anchor: Vector2i, rotation: int, station: String, priority: int, max_workers: int)`

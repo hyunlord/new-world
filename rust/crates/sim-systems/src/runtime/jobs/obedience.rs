@@ -132,7 +132,10 @@ pub fn admit(
     kind: JobKind,
     site: (u32, u32),
 ) -> bool {
-    if res.rules.colony.is_none() || !res.chieftain.orders.contains_key(&order) {
+    if res.rules.colony.is_none()
+        || !res.chieftain.orders.contains_key(&order)
+        || super::order_rest::pending(world, entity)
+    {
         return false;
     }
     let Ok(agent) = world.get::<&Agent>(entity) else {

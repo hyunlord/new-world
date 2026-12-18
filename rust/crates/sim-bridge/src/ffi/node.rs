@@ -1167,6 +1167,15 @@ impl WorldSimNode {
             min_workers,
         ))
     }
+    /// Excuse a person from work until actual sleep recovery, through the command log.
+    #[func]
+    fn cmd_order_rest_first(&mut self, order: i64, agent: i64) -> VarDictionary {
+        result_to_dict(super::chieftain::submit_rest(
+            &mut self.engine,
+            order,
+            agent,
+        ))
+    }
     /// Order an existing template with bounded priority and workers.
     #[func]
     fn cmd_order_build(

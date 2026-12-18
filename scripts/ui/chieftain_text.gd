@@ -20,7 +20,9 @@ static func band(locale: Node, value: String) -> String:
 
 static func decision(locale: Node, row: Dictionary, details: bool = true, tick: int = 0) -> String:
 	var text: String = "%s · W %s" % [band(locale, str(row.get("band", ""))), score(int(row.get("score_milli", 0)))]
-	if not bool(row.get("active", false)):
+	if bool(row.get("rest_pending", false)):
+		text = loc(locale, "M2_REST_PENDING") + " · " + loc(locale, "M2_LAST_DECISION") + ": " + text
+	elif not bool(row.get("active", false)):
 		text += " · " + loc(locale, "M2_LAST_DECISION")
 	if str(row.get("band", "")) == "delay":
 		text += " · " + loc(locale, "M2_DELAY_LEFT").format({"ticks": maxi(0, int(row.get("ready_at", 0)) - tick)})
@@ -34,7 +36,7 @@ static func decision(locale: Node, row: Dictionary, details: bool = true, tick: 
 				var key: String = "M2_REMEDY_RATION" if str(raw.get("kind", "")) == "extra_ration" else "M2_REMEDY_REST"
 				text += "\n%s: +%s → W %s · %s" % [loc(locale, key), score(int(raw.get("delta_milli", 0))), score(int(raw.get("score_milli", 0))), band(locale, str(raw.get("band", "")))]
 		if not row.get("remedies", []).is_empty():
-			text += "\n" + loc(locale, "M2_PREVIEW_ONLY")
+			text += "\n" + loc(locale, "M2_REMEDY_FORECAST_NOTE")
 	return text
 
 static func person(locale: Node, snapshot: Dictionary, agent_id: int) -> String:

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod commands;
 mod marshal;
-pub use commands::{submit_build, submit_food, submit_mode, submit_zone};
+pub use commands::{submit_build, submit_food, submit_mode, submit_rest, submit_zone};
 pub(super) use marshal::chieftain_to_dict;
 
 /// One authoritative held decision; an inactive row is not a current assignment.
@@ -21,7 +21,11 @@ pub struct DecisionView {
     pub held: HeldDecision,
     /// A current physical Job is owned by this order.
     pub active: bool,
-    /// Pure counterfactuals only; none has an executable action in this checkpoint.
+    /// Whether an actual rest request currently excuses this person from work.
+    pub rest_pending: bool,
+    /// Authoritative command eligibility for the rest remedy.
+    pub rest_available: bool,
+    /// Counterfactuals; only eligible rest actions are executable.
     pub remedies: Vec<RemedyPrediction>,
 }
 
@@ -70,6 +74,12 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
             sim_systems::runtime::jobs::player_orders::order_for(res, job.kind)
                 .map(|id| (agent.id, id))
         })
+        .collect();
+    let residents: BTreeMap<_, _> = engine
+        .world
+        .query::<&Agent>()
+        .iter()
+        .map(|(entity, agent)| (agent.id, entity))
         .collect();
     let food = if res
         .chieftain
@@ -134,6 +144,17 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
                     agent_id,
                     held: held.clone(),
                     active: active.get(&agent_id) == Some(&id),
+                    rest_pending: residents.get(&agent_id).is_some_and(|&entity| {
+                        sim_systems::runtime::jobs::order_rest::pending(&engine.world, entity)
+                    }),
+                    rest_available: residents.get(&agent_id).is_some_and(|&entity| {
+                        sim_systems::runtime::jobs::order_rest::available_for_entity(
+                            &engine.world,
+                            res,
+                            id,
+                            entity,
+                        )
+                    }),
                     // No escort/candidate eligibility is invented; unavailable previews are explicit.
                     remedies: model
                         .as_ref()

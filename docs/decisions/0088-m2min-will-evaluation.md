@@ -84,3 +84,22 @@ when the fresh authoritative mode differs from the selection. Setting an already
 matching mode is rejected by the existing command API, so a default-on start must
 not treat that no-op as failure. Save migration and replay ownership stay in Rust. This UI slice does not complete
 physical remedies, expedition returns or the owner-facing acceptance video.
+
+### Rest-first executable remedy — 2026-12-19
+
+`OrderRestFirst` excuses an eligible delayed/petitioned/refused person from ordinary
+work until existing sleep actually reduces fatigue to the authored threshold.
+Critical needs and ordinary bed/sleep decisions retain authority; applying the
+command never edits fatigue or copies a forecast into the held decision. Recovery
+invalidates the old observation so the next feasible offer evaluates actual inputs.
+Optional named ECS state preserves the already-published format32 tail; the codec
+is absent from worlds that never used rest, retaining baseline identities.
+The bridge exposes runtime eligibility and pending recovery; the existing person
+card sends the recorded command and shows forecasts conditional on other inputs.
+Escorts, rations and alternative assignment remain separate unfinished work.
+
+Rest checkpoint verification: 289 targeted Rust tests, workspace/all-target Clippy,
+configured game-profile bridge, strict GDScript/FFI, locale/smoke and the windowed
+Korean/English rest flow passed. The controlled scene displayed W67.500 forecast
+and W66.150 at resumed work; exact forecast-to-later-W acceptance is still open.
+Retained evidence: `/Users/rexxa/work/v5m2-data/rest-finish-20261219/`.

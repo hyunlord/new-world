@@ -13,7 +13,7 @@
 #
 # Temperament and family use separate selected-agent getters.
 # The nine-key detail schema remains unchanged.
-# Bridge methods: SimReads get_chieftain_orders; get_agent_detail and get_tile_detail (direct); via SimReads get_agent_snapshot (incl. M1.5 ages_years, infants,
+# Bridge methods: SimReads get_chieftain_orders, cmd_order_rest_first; get_agent_detail and get_tile_detail (direct); via SimReads get_agent_snapshot (incl. M1.5 ages_years, infants,
 #   pregnant_days), get_porter_snapshot, get_world_info (ticks_per_day, ticks_per_year, clock_offset_ticks),
 #   get_activity_snapshot; via person_read_cache.gd get_person, get_person_chronicle, get_agent_family,
 #   get_agent_temperament; M2 get_agent_economy (direct, once per tick for the selected person: skills with
@@ -144,6 +144,9 @@ var _vbox: VBoxContainer
 var _label_id: Label
 const ChieftainText = preload("res://scripts/ui/chieftain_text.gd")
 var _chieftain_status: Label
+var _chieftain_actions: VBoxContainer
+var _chieftain_action_signature: String = ""
+var _chieftain_result: Label
 var _porter_status: Label
 var _label_age: Label
 var _label_pos: Label
@@ -297,6 +300,11 @@ func _ready() -> void:
 	_chieftain_status = _make_label("")
 	_chieftain_status.name = "ChieftainDecision"
 	_chieftain_status.hide()
+	_chieftain_actions = VBoxContainer.new()
+	_chieftain_actions.name = "ChieftainRemedies"
+	_vbox.add_child(_chieftain_actions)
+	_chieftain_result = _make_label("")
+	_chieftain_result.hide()
 	_village_label = _make_label("")
 	_dwelling_label = _make_label("")
 	_dwelling_label.name = "Dwelling"
@@ -551,7 +559,9 @@ func display_agent(detail: Dictionary) -> void:
 		var job_code: int = _carried_amount_byte(agent_id, "jobs")
 		_label_target.text = _loc("INSPECTOR_TARGET_FMT") % _loc(job_name_key(job_code))
 	_refresh_porter_status()
-	_chieftain_status.text = ChieftainText.person(_locale, SimReads.read(_world_sim, "get_chieftain_orders"), agent_id)
+	var chief_snapshot: Dictionary = SimReads.read(_world_sim, "get_chieftain_orders")
+	_chieftain_status.text = ChieftainText.person(_locale, chief_snapshot, agent_id)
+	_refresh_chieftain_actions(chief_snapshot, agent_id)
 	_chieftain_status.visible = not _chieftain_status.text.is_empty()
 	_hunger_bar.value = hunger
 	_thirst_bar.value = thirst
@@ -1506,3 +1516,40 @@ func _refresh_food() -> void:
 	if bool(_food_data.get("found", false)):
 		_food_label.text = KoreanText.words(FoodText.person(_locale, _food_data))
 		_food_label.show()
+
+
+func _refresh_chieftain_actions(snapshot: Dictionary, agent_id: int) -> void:
+	var actions: Array[Dictionary] = []
+	for raw: Variant in snapshot.get("orders", []):
+		if raw is not Dictionary:
+			continue
+		for row: Variant in raw.get("decisions", []):
+			if row is not Dictionary or int(row.get("agent_id", -1)) != agent_id:
+				continue
+			for remedy: Variant in row.get("remedies", []):
+				if remedy is Dictionary and str(remedy.get("kind", "")) == "rest_first" and bool(remedy.get("available", false)):
+					actions.append({"order": int(raw.get("id", -1)), "agent": agent_id})
+	_chieftain_actions.visible = not actions.is_empty()
+	_chieftain_result.visible = not _chieftain_result.text.is_empty()
+	var signature: String = JSON.stringify([agent_id, actions, _locale.get("_current_lang")])
+	if signature == _chieftain_action_signature:
+		return
+	_chieftain_action_signature = signature
+	_chieftain_result.text = ""
+	_chieftain_result.hide()
+	for child: Node in _chieftain_actions.get_children():
+		_chieftain_actions.remove_child(child)
+		child.queue_free()
+	for action: Dictionary in actions:
+		var button := Button.new()
+		button.text = "%s · #%s" % [_loc("M2_REMEDY_REST"), action["order"]]
+		button.pressed.connect(_request_order_rest.bind(int(action["order"]), agent_id))
+		_chieftain_actions.add_child(button)
+	_chieftain_actions.visible = not actions.is_empty()
+
+
+func _request_order_rest(order_id: int, agent_id: int) -> void:
+	var result: Variant = SimReads.mutate(_world_sim, "cmd_order_rest_first", [order_id, agent_id])
+	show_person(agent_id)
+	_chieftain_result.text = _loc("M2_REST_REQUESTED") if result is Dictionary and bool(result.get("accepted", false)) else _loc("M2_REMEDY_UNAVAILABLE")
+	_chieftain_result.show()

@@ -312,3 +312,28 @@ existing affordability preview. Gather through recorded designations and advance
 the actual simulation before asserting placement. Preserve the rejected preview
 and never inject inventory or skip the placement assertion. Source:
 `tools/v8/m2min_ui_check.gd`; ADR 0088 UI checkpoint.
+
+### Rest exemptions must cover independent job admission
+
+The ordinary available-worker list does not govern teaching: `jobs::teach::assign`
+selects teacher and learner separately. Check work-exemption state at both partner
+admissions and preserve urgent survival states when cancelling a job. Optional
+saved components must retain empty historical archetypes to preserve query order;
+omit their codec only in worlds that never created that archetype. Source:
+`runtime/jobs/order_rest.rs`, `runtime/jobs/teach.rs`, `save/world.rs`; ADR 0088.
+
+### Interrupted build artifacts can fail at native linking
+
+An inherited build failed with undefined internal `_anon.*.llvm.*` symbols from
+the sim-systems archive. Preserve the failed log and test a clean rebuild of the
+affected packages under the mux2 lock before changing source or linker flags.
+The rest-remedy verification recovered after cleaning sim-systems and sim-bridge.
+Source: `rust/crates/sim-systems`, `rust/crates/sim-bridge`; ADR 0088 rest checkpoint.
+
+### Verify the library profile that Godot actually loads
+
+Rebuilding debug did not expose the rest remedy in the live scene because this
+checkout's macos.debug points at target/game. Read the actual extension mapping
+and build that profile before import, smoke and captures; source-level FFI checks
+do not authenticate a loaded binary. Source: `sim_bridge.gdextension`,
+`tools/v8/m2min_ui_check.gd`; ADR 0088 rest checkpoint.

@@ -1521,13 +1521,15 @@ pub fn resolve(
             on: spec["on"].as_bool().ok_or("set_steward_defence needs on")?,
         }],
         (
-            name @ ("set_chieftain_mode" | "order_build" | "order_food_stock" | "order_work_zone"),
+            name @ ("set_chieftain_mode" | "order_build" | "order_food_stock" | "order_work_zone"
+            | "order_rest_first"),
             None,
         ) => {
             let variant = match name {
                 "set_chieftain_mode" => "SetChieftainMode",
                 "order_build" => "OrderBuild",
                 "order_food_stock" => "OrderFoodStock",
+                "order_rest_first" => "OrderRestFirst",
                 _ => "OrderWorkZone",
             };
             let object = serde_json::Map::from_iter([(variant.to_owned(), spec.clone())]);
@@ -1704,6 +1706,7 @@ pub fn command_json(tick: u64, cmd: &Command) -> Value {
         Command::DeployFoodPot { tile } => json!({"x": tile.0, "y": tile.1}),
         Command::DivineRain | Command::DivineOmen => json!({}),
         Command::SetChieftainMode { enabled } => json!({"enabled": enabled}),
+        Command::OrderRestFirst { order, agent } => json!({"order": order, "agent": agent}),
         Command::OrderBuild {
             id,
             anchor,

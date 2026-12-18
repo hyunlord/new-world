@@ -160,3 +160,13 @@ impl ChieftainState {
         Some(id)
     }
 }
+
+/// Recorded permission to defer work until real sleep has recovered the person's fatigue.
+/// An optional ECS component keeps earlier format32 order tails byte-compatible.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderRest {
+    /// Order whose delayed/petitioned/refused assignment prompted the remedy.
+    pub order: u64,
+    /// True only after the ordinary sleep lifecycle was observed consuming sleep.
+    pub slept: bool,
+}

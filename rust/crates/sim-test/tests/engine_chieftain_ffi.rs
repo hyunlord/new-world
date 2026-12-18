@@ -2,7 +2,7 @@
 mod spine_support;
 
 use sim_bridge::ffi::chieftain::{
-    collect_chieftain, submit_build, submit_food, submit_mode, submit_zone,
+    collect_chieftain, submit_build, submit_food, submit_mode, submit_rest, submit_zone,
 };
 use sim_core::colony::obedience::{Band, Model, Term};
 use sim_core::colony::people::Mood;
@@ -226,4 +226,49 @@ fn thirty_founders_same_danger_table_uses_real_temperaments_without_assignment_c
     assert_eq!(risks, std::collections::BTreeSet::from([1000]));
     assert!(engine.resources.chieftain.decisions.is_empty());
     assert_eq!(save::save(&mut engine).unwrap(), before);
+}
+
+#[test]
+fn bridge_rest_command_exposes_real_pending_state_and_rejects_stale_actions() {
+    let mut engine = sim_test::colony_engine(100);
+    engine.resources.colony.wildlife.animals.clear();
+    let tile = tree(&engine);
+    assert!(submit_zone(&mut engine, "log", rectangle(tile), 1, 2, 0).accepted);
+    let (entity, id) = engine
+        .world
+        .query::<&Agent>()
+        .iter()
+        .map(|(entity, agent)| (entity, agent.id))
+        .min_by_key(|(_, id)| *id)
+        .unwrap();
+    engine
+        .world
+        .insert(
+            entity,
+            (Sleep::new(60.5, 0.0), Mood::default(), Skills::default()),
+        )
+        .unwrap();
+    assert!(!admit(
+        &mut engine.world,
+        &mut engine.resources,
+        entity,
+        0,
+        JobKind::Chop { tree: tile },
+        tile
+    ));
+    let before = collect_chieftain(&engine);
+    assert!(before.orders[0].decisions[0].rest_available);
+    assert!(!before.orders[0].decisions[0].rest_pending);
+    let bytes = save::save(&mut engine).unwrap();
+    assert!(!submit_rest(&mut engine, -1, id as i64).accepted);
+    assert!(!submit_rest(&mut engine, 0, -1).accepted);
+    assert_eq!(save::save(&mut engine).unwrap(), bytes);
+    assert!(submit_rest(&mut engine, 0, id as i64).accepted);
+    assert_eq!(engine.world.get::<&Sleep>(entity).unwrap().fatigue, 60.5);
+    let after = collect_chieftain(&engine);
+    assert!(!after.orders[0].decisions[0].rest_available);
+    assert!(after.orders[0].decisions[0].rest_pending);
+    assert!(!submit_rest(&mut engine, 0, id as i64).accepted);
+    let restored = save::load(&save::save(&mut engine).unwrap()).unwrap();
+    assert_eq!(collect_chieftain(&restored), after);
 }

@@ -106,6 +106,8 @@ func _run() -> void:
 	_check("cancelled status explicit", Text.order_status(locale, {"status": "cancelled"}) == "Cancelled")
 	var delay: Dictionary = {"band": "delay", "score_milli": 50000, "ready_at": 100}
 	_check("delay tracks clock", Text.decision(locale, delay, false, 1) != Text.decision(locale, delay, false, 2))
+	if not OS.get_environment("M2_REST_FIXTURE").is_empty():
+		await _rest_flow()
 	var file: FileAccess = FileAccess.open(_out.path_join("ui-check.json"), FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify({"failures": _failures, "snapshot": snapshot, "windowed": DisplayServer.get_name() != "headless"}, "  "))
@@ -222,3 +224,89 @@ func _check_mode_command(label: String) -> void:
 	var accepted: PackedByteArray = log.get("accepted", PackedByteArray())
 	var index: int = kinds.find("SetChieftainMode")
 	_check(label + " mode is recorded and accepted", index >= 0 and kinds.count("SetChieftainMode") == 1 and index < accepted.size() and accepted[index] == 1)
+
+
+func _rest_flow() -> void:
+	_check("load controlled rest fixture", bool(SimReads.mutate(_world, "load_world", [OS.get_environment("M2_REST_FIXTURE")])))
+	await process_frame
+	_world.set_sim_speed(0.0)
+	_panel.hide()
+	var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+	var selected: int = -1
+	var order_id: int = -1
+	for order: Variant in snapshot.get("orders", []):
+		for row: Variant in order.get("decisions", []):
+			for remedy: Variant in row.get("remedies", []):
+				if remedy.get("kind", "") == "rest_first" and bool(remedy.get("available", false)):
+					selected = int(row.get("agent_id", -1))
+					order_id = int(order.get("id", -1))
+	_check("actual rest remedy available", selected >= 0)
+	if selected < 0:
+		return
+	var inspector: Control = _main.get_node("UI/AgentInspectorPanel")
+	var locale: Node = root.get_node("Locale")
+	locale.set_language("ko")
+	inspector.show_person(selected)
+	var actions: VBoxContainer = inspector.get("_chieftain_actions")
+	for _i: int in 4: await process_frame
+	_check("rest action button present", actions.get_child_count() == 1)
+	if actions.get_child_count() != 1:
+		return
+	(inspector.get("_scroll") as ScrollContainer).ensure_control_visible(actions)
+	await _shot("05-rest-action-ko")
+	locale.set_language("en")
+	inspector.show_person(selected)
+	for _i: int in 4: await process_frame
+	(inspector.get("_scroll") as ScrollContainer).ensure_control_visible(actions)
+	await _shot("06-rest-action-en")
+	_check("rest action relocalizes", (actions.get_child(0) as Button).text.begins_with("Rest first"))
+	locale.set_language("ko")
+	inspector.show_person(selected)
+	(actions.get_child(0) as Button).pressed.emit()
+	snapshot = SimReads.read(_world, "get_chieftain_orders")
+	_check("rest command changes authoritative pending", _has_rest_pending(snapshot, selected))
+	_check("pending rest disables work", _rest_disables_work(snapshot, selected))
+	var log: Dictionary = _world.get_command_log(0)
+	var kinds: PackedStringArray = log.get("kinds", PackedStringArray())
+	var accepted: PackedByteArray = log.get("accepted", PackedByteArray())
+	var index: int = kinds.find("OrderRestFirst")
+	_check("rest command logged accepted", index >= 0 and index < accepted.size() and accepted[index] == 1)
+	_check("duplicate rest rejected", not bool(SimReads.mutate(_world, "cmd_order_rest_first", [order_id, selected]).get("accepted", true)))
+	inspector.show_person(selected)
+	_check("pending localized in person card", (inspector.get("_chieftain_status") as Label).text.contains("수면 회복 대기 중"))
+	await _shot("07-rest-pending-ko")
+	var resumed: bool = false
+	for _step: int in 144:
+		SimReads.mutate(_world, "advance_ticks", [30])
+		snapshot = SimReads.read(_world, "get_chieftain_orders")
+		for order: Variant in snapshot.get("orders", []):
+			for row: Variant in order.get("decisions", []):
+				if int(row.get("agent_id", -1)) == selected and bool(row.get("active", false)) and not _has_rest_pending(snapshot, selected):
+					resumed = true
+		if resumed: break
+		await process_frame
+	_check("sleep completes and actual work resumes", resumed)
+	inspector.show_person(selected)
+	await _shot("08-rest-resumed-ko")
+	var evidence: FileAccess = FileAccess.open(_out.path_join("rest-final.json"), FileAccess.WRITE)
+	if evidence != null:
+		evidence.store_string(JSON.stringify({"fixture": "controlled Rust integration fixture", "person": selected, "resumed": resumed, "snapshot": snapshot}, "  "))
+
+
+func _has_rest_pending(snapshot: Dictionary, person: int) -> bool:
+	for order: Variant in snapshot.get("orders", []):
+		for row: Variant in order.get("decisions", []):
+			if int(row.get("agent_id", -1)) == person and bool(row.get("rest_pending", false)):
+				return true
+	return false
+
+
+func _rest_disables_work(snapshot: Dictionary, person: int) -> bool:
+	var found: bool = false
+	for order: Variant in snapshot.get("orders", []):
+		for row: Variant in order.get("decisions", []):
+			if int(row.get("agent_id", -1)) == person and bool(row.get("rest_pending", false)):
+				found = true
+				if bool(row.get("may_work", true)) or bool(row.get("active", true)):
+					return false
+	return found

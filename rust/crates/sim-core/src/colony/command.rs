@@ -503,6 +503,13 @@ pub enum Command {
         /// Early return condition; deadline always applies.
         return_when: super::chieftain::ReturnCondition,
     },
+    /// Excuse a resident from work until ordinary sleep fulfills the rest-first remedy.
+    OrderRestFirst {
+        /// Existing player order identity.
+        order: u64,
+        /// Resident identity, not ECS entity bits.
+        agent: AgentId,
+    },
 }
 
 impl Command {
@@ -568,6 +575,7 @@ impl Command {
             Self::OrderBuild { .. } => "order_build",
             Self::OrderFoodStock { .. } => "order_food_stock",
             Self::OrderWorkZone { .. } => "order_work_zone",
+            Self::OrderRestFirst { .. } => "order_rest_first",
         }
     }
 }

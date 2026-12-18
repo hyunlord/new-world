@@ -166,7 +166,8 @@ fn apply_inner(
         command @ (Command::SetChieftainMode { .. }
         | Command::OrderBuild { .. }
         | Command::OrderFoodStock { .. }
-        | Command::OrderWorkZone { .. }) => chieftain::apply(world, res, command, tick),
+        | Command::OrderWorkZone { .. }
+        | Command::OrderRestFirst { .. }) => chieftain::apply(world, res, command, tick),
         Command::ZoneField { min, max, crop } => {
             crate::runtime::cultivation::commands::zone(world, res, min, max, crop)
         }
@@ -262,6 +263,7 @@ fn apply_inner(
                     | Command::OrderBuild { .. }
                     | Command::OrderFoodStock { .. }
                     | Command::OrderWorkZone { .. }
+                    | Command::OrderRestFirst { .. }
             ) {
                 return CommandResult::rejected(RejectReason::Unknown);
             }

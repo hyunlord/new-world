@@ -89,7 +89,7 @@ fn sorted_entities(world: &World) -> Vec<Entity> {
 /// M1a: write every live entity (bits, then each registered component it has,
 /// tagged by registry index) in ascending id order. Never touches the world.
 pub fn write_entities(world: &World, out: &mut dyn std::io::Write) -> Result<(), String> {
-    let codecs = registry();
+    let codecs = capture_registry(world);
     for entity in sorted_entities(world) {
         out.write_all(&entity.to_bits().get().to_le_bytes())
             .map_err(|e| e.to_string())?;
@@ -107,7 +107,7 @@ pub fn write_entities(world: &World, out: &mut dyn std::io::Write) -> Result<(),
 /// creation order, its registered component indices and its entity ids in dense
 /// order. Component identity is the registry index, never a `TypeId`.
 pub fn write_layout(world: &World, out: &mut dyn std::io::Write) -> Result<(), String> {
-    let codecs = registry();
+    let codecs = capture_registry(world);
     let ids: Vec<TypeId> = codecs.iter().map(|c| (c.type_id)()).collect();
     for archetype in world.archetypes() {
         let types: Vec<u16> = (0..codecs.len())
@@ -122,7 +122,7 @@ pub fn write_layout(world: &World, out: &mut dyn std::io::Write) -> Result<(), S
 /// M1a divergence dump: one line per (entity, component) in the state-hash
 /// order, `e<id>g<generation> <Component> <RON value>`, then the layout.
 pub fn dump_entities(world: &World) -> Vec<String> {
-    let codecs = registry();
+    let codecs = capture_registry(world);
     let mut lines = Vec::new();
     for entity in sorted_entities(world) {
         for codec in &codecs {
@@ -179,6 +179,21 @@ fn declare_column<T: Component>(batch: &mut ColumnBatchType) {
     batch.add::<T>();
 }
 
+// The appended optional format32 component must not change untouched worlds' save/hash
+// registry. Retain it after removal too: empty archetypes are part of query-order identity.
+fn capture_registry(world: &World) -> Vec<ComponentCodec> {
+    let mut codecs = registry();
+    if !world
+        .archetypes()
+        .any(|archetype| archetype.has::<sim_core::colony::chieftain::OrderRest>())
+    {
+        codecs.retain(|codec| {
+            (codec.type_id)() != TypeId::of::<sim_core::colony::chieftain::OrderRest>()
+        });
+    }
+    codecs
+}
+
 /// Every component type the simulation puts in the world. A new component
 /// type must be added here (the save fails on an unregistered type, and the
 /// round-trip tests catch it).
@@ -230,6 +245,7 @@ pub fn registry() -> Vec<ComponentCodec> {
         codec::<Thirst>("Thirst"),
         codec::<Tool>("Tool"),
         codec::<WorkPriorities>("WorkPriorities"),
+        codec::<sim_core::colony::chieftain::OrderRest>("OrderRest"),
     ]
 }
 
@@ -364,7 +380,7 @@ impl WorldSave {
 /// Capture `world`. Reads the free list by reserving ids, so `world` must be
 /// replaced afterwards (as `save` does) — it then holds reserved ids.
 pub fn capture(world: &World) -> Result<WorldSave, String> {
-    let codecs = registry();
+    let codecs = capture_registry(world);
     let ids: Vec<TypeId> = codecs.iter().map(|c| (c.type_id)()).collect();
     let handles: BTreeMap<u32, Entity> = world
         .iter()

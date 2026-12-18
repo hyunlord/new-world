@@ -1612,6 +1612,7 @@ impl RuntimeSystem for JobAssignSystem {
             return;
         };
         super::player_orders::retire_zones(world, resources);
+        super::order_rest::refresh(world, resources);
         crate::runtime::cultivation::update(resources);
         let tick = resources.current_tick;
         if tick.is_multiple_of(60) {
@@ -1673,6 +1674,7 @@ impl RuntimeSystem for JobAssignSystem {
                 ) && !in_combat(agent.id)
             })
             .filter(|(entity, _)| !needy(*entity))
+            .filter(|(entity, _)| !super::order_rest::pending(world, *entity))
             // M5 (ADR 0030): a person in a breakdown refuses jobs.
             .filter(|(entity, _)| !crate::runtime::mood::broken(world, resources, *entity))
             .map(
