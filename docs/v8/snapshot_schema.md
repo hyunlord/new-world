@@ -2747,7 +2747,7 @@ this getter, and no escort or alternative-candidate eligibility is invented.
 | `speed_permille` | int | held work multiplier; no assertion of actual work |
 | `ready_at` | int | will delay deadline |
 | `held_until` | int | accepted-input hold deadline |
-| `may_work` | bool | held band/timer permits work; ordinary admission filters remain separate |
+| `may_work` | bool | held band/timer permits work and no observed hold; not proof of task feasibility |
 | `terms` | Array[Dictionary] | up to three nonzero contributions sorted by absolute magnitude, formula order breaks ties |
 | `term` | String | legitimacy, duty, trust, reward, fit, risk, fear, fatigue, discontent, value_conflict |
 | `value_milli` | int | exact signed W contribution |
@@ -2756,6 +2756,7 @@ this getter, and no escort or alternative-candidate eligibility is invented.
 | `delta_milli` | int | predicted improvement from the held score |
 | `available` | bool | true only for an eligible rest_first action; other remedies remain forecasts |
 | `rest_pending` | bool | actual rest request excuses this person from work until sleep recovery |
+| `hold_reason` | String | current rest_first, food, water, sleep, commitment, combat or breakdown hold; empty means no observed hold, not proof of task feasibility |
 
 ### `cmd_order_rest_first(order: int, agent: int)`
 Recorded request for an eligible person to rest before resuming work. It never changes fatigue immediately.

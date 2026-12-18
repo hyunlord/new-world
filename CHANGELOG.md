@@ -1,3 +1,10 @@
+## v5 M2-MIN — current on-hold reasons (2026-12-19)
+### Added
+- Read-only order/person hold reasons from current needs and commitments, localized in Korean and English separately from the saved will band.
+### Changed
+- A held person's current reason leads the card; historical W remains visible and the will-delay countdown is hidden until the hold clears. No simulation policy, save layout or dependency change.
+- Partial checkpoint: residents without an existing decision, impossible-task explanations, actual escorts/rations/reassignment, expedition return and REVIEW-2/final acceptance remain outstanding.
+
 ## v5 M2-MIN — rest-first player action (2026-12-19)
 ### Added
 - Recorded rest-first request, real sleep recovery through existing needs, and authoritative pending/availability on the person card (ko/en).

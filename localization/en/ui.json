@@ -2226,5 +2226,13 @@
   "M2_NEW_CONFIRM": "Replace the current colony",
   "M2_NEW_START": "Start new colony",
   "M2_NEW_FAILED": "Could not start a new colony.",
-  "M2_NEW_MODE_FAILED": "The new colony started, but its mode could not be applied. Check Chieftain orders before continuing."
+  "M2_NEW_MODE_FAILED": "The new colony started, but its mode could not be applied. Check Chieftain orders before continuing.",
+  "M2_ON_HOLD": "On hold: {reason}",
+  "M2_HOLD_FOOD": "Needs food first",
+  "M2_HOLD_WATER": "Needs water first",
+  "M2_HOLD_SLEEP": "Needs sleep first",
+  "M2_HOLD_COMMITMENT": "Finishing another commitment",
+  "M2_HOLD_COMBAT": "Responding to danger",
+  "M2_HOLD_BREAKDOWN": "Recovering from distress",
+  "M2_HOLD_OTHER": "Temporarily unavailable"
 }

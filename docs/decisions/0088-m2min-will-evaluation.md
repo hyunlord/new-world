@@ -103,3 +103,15 @@ configured game-profile bridge, strict GDScript/FFI, locale/smoke and the window
 Korean/English rest flow passed. The controlled scene displayed W67.500 forecast
 and W66.150 at resumed work; exact forecast-to-later-W acceptance is still open.
 Retained evidence: `/Users/rexxa/work/v5m2-data/rest-finish-20261219/`.
+
+## Current holds versus historical will (2026-12-19)
+
+Project actual needs and existing commitments from live components separately
+from the held will decision. A currently excused person is not newly refusing;
+the UI leads with the current hold, labels W as historical and suppresses its
+delay countdown while held. The read path never changes the decision or creates
+an assignment. No save field, system or dependency is added. An empty hold is
+not proof of task feasibility. This checkpoint covers existing decision rows;
+people never considered for an offer and impossible-task causes still need
+separate admission evidence. Verification artifacts live in
+`/Users/rexxa/work/v5m2-data/onhold-20261219/`.

@@ -113,12 +113,16 @@ fn decision_to_dict(view: &DecisionView, tick: u64) -> VarDictionary {
     row.set("agent_id", number(view.agent_id));
     row.set("active", view.active);
     row.set("rest_pending", view.rest_pending);
+    row.set("hold_reason", view.hold_reason);
     row.set("score_milli", i64::from(evaluation.score));
     row.set("band", band_name(evaluation.band));
     row.set("speed_permille", i64::from(evaluation.speed_permille));
     row.set("ready_at", number(view.held.ready_at()));
     row.set("held_until", number(view.held.held_until()));
-    row.set("may_work", !view.rest_pending && view.held.may_work(tick));
+    row.set(
+        "may_work",
+        view.hold_reason.is_empty() && view.held.may_work(tick),
+    );
     let mut terms: Array<VarDictionary> = Array::new();
     for (term, value) in evaluation.top_terms() {
         let mut term_row = VarDictionary::new();

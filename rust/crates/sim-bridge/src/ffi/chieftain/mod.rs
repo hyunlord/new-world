@@ -2,8 +2,8 @@
 use sim_core::colony::building_site::{BuildingStatus, PiecePhase};
 use sim_core::colony::chieftain::{Order, OrderKind};
 use sim_core::colony::obedience::{HeldDecision, Model, RemedyPrediction};
-use sim_core::colony::{ItemKind, Job};
-use sim_core::components::{Agent, AgentId};
+use sim_core::colony::{Carry, ItemKind, Job};
+use sim_core::components::{Agent, AgentId, AgentState, PorterTrip, TargetKind};
 use sim_engine::SimEngine;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,6 +23,9 @@ pub struct DecisionView {
     pub active: bool,
     /// Whether an actual rest request currently excuses this person from work.
     pub rest_pending: bool,
+    /// Observed assignment prefilter, separate from the historical will evaluation.
+    /// Empty means no known hold, not proof that a feasible task exists.
+    pub hold_reason: &'static str,
     /// Authoritative command eligibility for the rest remedy.
     pub rest_available: bool,
     /// Counterfactuals; only eligible rest actions are executable.
@@ -147,6 +150,9 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
                     rest_pending: residents.get(&agent_id).is_some_and(|&entity| {
                         sim_systems::runtime::jobs::order_rest::pending(&engine.world, entity)
                     }),
+                    hold_reason: residents.get(&agent_id).map_or("", |&entity| {
+                        hold_reason(engine, entity, agent_id, active.get(&agent_id) == Some(&id))
+                    }),
                     rest_available: residents.get(&agent_id).is_some_and(|&entity| {
                         sim_systems::runtime::jobs::order_rest::available_for_entity(
                             &engine.world,
@@ -198,4 +204,58 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
         resources: resources.into_iter().collect(),
         orders,
     }
+}
+
+fn hold_reason(
+    engine: &SimEngine,
+    entity: hecs::Entity,
+    agent_id: AgentId,
+    owns_order_job: bool,
+) -> &'static str {
+    let world = &engine.world;
+    if sim_systems::runtime::jobs::order_rest::pending(world, entity) {
+        return "rest_first";
+    }
+    if engine
+        .resources
+        .combat_pairs
+        .iter()
+        .any(|&(a, b)| a == agent_id || b == agent_id)
+    {
+        return "combat";
+    }
+    if sim_systems::runtime::mood::broken(world, &engine.resources, entity) {
+        return "breakdown";
+    }
+    let state = world.get::<&AgentState>(entity).ok().map(|state| *state);
+    let target = state.and_then(|state| state.target());
+    match target {
+        Some(TargetKind::Food) => return "food",
+        Some(TargetKind::Water) => return "water",
+        Some(TargetKind::Sleep) => return "sleep",
+        _ => {}
+    }
+    // Assignment replaces leisure, but does not preempt another job, porter trip,
+    // carried load or non-leisure activity. A job belonging to this order is work,
+    // not a competing commitment (including its ordinary carried materials).
+    if owns_order_job {
+        return "";
+    }
+    if world.get::<&Job>(entity).is_ok()
+        || world.get::<&Carry>(entity).is_ok()
+        || world.get::<&PorterTrip>(entity).is_ok()
+        || !matches!(
+            state,
+            Some(AgentState::Idle)
+                | Some(AgentState::Seeking {
+                    target: TargetKind::Activity
+                })
+                | Some(AgentState::Consuming {
+                    target: TargetKind::Activity
+                })
+        )
+    {
+        return "commitment";
+    }
+    ""
 }

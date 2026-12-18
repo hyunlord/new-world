@@ -7,8 +7,8 @@ use sim_bridge::ffi::chieftain::{
 use sim_core::colony::obedience::{Band, Model, Term};
 use sim_core::colony::people::Mood;
 use sim_core::colony::wildlife::{Animal, AnimalKind, AnimalState};
-use sim_core::colony::{JobKind, SkillKind, Skills};
-use sim_core::components::{Agent, Sleep, Temperament};
+use sim_core::colony::{ItemKind, Job, JobKind, JobStage, SkillKind, Skills};
+use sim_core::components::{Agent, AgentState, Sleep, TargetKind, Temperament};
 use sim_engine::SimEngine;
 use sim_systems::runtime::jobs::obedience::{admit, candidate_inputs};
 use sim_systems::{commands::submit, save};
@@ -268,7 +268,150 @@ fn bridge_rest_command_exposes_real_pending_state_and_rejects_stale_actions() {
     let after = collect_chieftain(&engine);
     assert!(!after.orders[0].decisions[0].rest_available);
     assert!(after.orders[0].decisions[0].rest_pending);
+    assert_eq!(after.orders[0].decisions[0].hold_reason, "rest_first");
     assert!(!submit_rest(&mut engine, 0, id as i64).accepted);
     let restored = save::load(&save::save(&mut engine).unwrap()).unwrap();
     assert_eq!(collect_chieftain(&restored), after);
+}
+
+#[test]
+fn current_holds_are_separate_from_saved_will_and_clear_without_mutating_reads() {
+    let mut engine = sim_test::colony_engine(100);
+    engine.resources.colony.wildlife.animals.clear();
+    let tile = tree(&engine);
+    assert!(submit_zone(&mut engine, "log", rectangle(tile), 1, 2, 0).accepted);
+    let (entity, id) = engine
+        .world
+        .query::<&Agent>()
+        .iter()
+        .map(|(entity, agent)| (entity, agent.id))
+        .min_by_key(|(_, id)| *id)
+        .unwrap();
+    engine
+        .world
+        .insert(
+            entity,
+            (
+                Sleep::new(60.5, 0.0),
+                Mood::default(),
+                Skills::default(),
+                AgentState::Idle,
+            ),
+        )
+        .unwrap();
+    assert!(!admit(
+        &mut engine.world,
+        &mut engine.resources,
+        entity,
+        0,
+        JobKind::Chop { tree: tile },
+        tile
+    ));
+    let held = engine.resources.chieftain.decisions[&(0, id)].clone();
+    for (target, reason) in [
+        (TargetKind::Food, "food"),
+        (TargetKind::Water, "water"),
+        (TargetKind::Sleep, "sleep"),
+        (TargetKind::GatherFood, "commitment"),
+        (TargetKind::Activity, ""),
+    ] {
+        for state in [
+            AgentState::Seeking { target },
+            AgentState::Consuming { target },
+        ] {
+            engine.world.insert_one(entity, state).unwrap();
+            let bytes = save::save(&mut engine).unwrap();
+            let view = collect_chieftain(&engine);
+            assert_eq!(view.orders[0].decisions[0].hold_reason, reason, "{state:?}");
+            assert_eq!(view.orders[0].decisions[0].held, held);
+            assert_eq!(save::save(&mut engine).unwrap(), bytes);
+        }
+    }
+    engine.world.insert_one(entity, AgentState::Idle).unwrap();
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
+        ""
+    );
+    engine.resources.combat_pairs.insert((id, id + 1));
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
+        "combat"
+    );
+    engine.resources.combat_pairs.clear();
+    let day = sim_systems::runtime::mood::today(&engine.resources);
+    engine
+        .world
+        .get::<&mut Mood>(entity)
+        .unwrap()
+        .breakdown_until = day;
+    assert!(sim_systems::runtime::mood::broken(
+        &engine.world,
+        &engine.resources,
+        entity
+    ));
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
+        "breakdown"
+    );
+    engine.world.insert_one(entity, Mood::default()).unwrap();
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
+        ""
+    );
+    let mut job = Job {
+        kind: JobKind::Chop { tree: tile },
+        stage: JobStage::Working { ticks_left: 100 },
+        taken_at: 0,
+        amount: 0,
+        item: ItemKind::role("tree_output"),
+        material: None,
+        fetch: None,
+        best_distance: 0,
+        progress_tick: 0,
+    };
+    engine
+        .world
+        .insert(
+            entity,
+            (
+                job,
+                AgentState::Consuming {
+                    target: TargetKind::Job,
+                },
+            ),
+        )
+        .unwrap();
+    let view = collect_chieftain(&engine);
+    assert!(view.orders[0].decisions[0].active);
+    assert_eq!(view.orders[0].decisions[0].hold_reason, "");
+    engine
+        .world
+        .insert_one(
+            entity,
+            AgentState::Consuming {
+                target: TargetKind::Food,
+            },
+        )
+        .unwrap();
+    let view = collect_chieftain(&engine);
+    assert!(view.orders[0].decisions[0].active);
+    assert_eq!(view.orders[0].decisions[0].hold_reason, "food");
+    job.kind = JobKind::Chop {
+        tree: (tile.0 + 1, tile.1),
+    };
+    engine
+        .world
+        .insert(
+            entity,
+            (
+                job,
+                AgentState::Consuming {
+                    target: TargetKind::Job,
+                },
+            ),
+        )
+        .unwrap();
+    let view = collect_chieftain(&engine);
+    assert!(!view.orders[0].decisions[0].active);
+    assert_eq!(view.orders[0].decisions[0].hold_reason, "commitment");
 }

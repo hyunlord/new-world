@@ -87,6 +87,7 @@ func _run() -> void:
 		seen[str(row.get("family", ""))] = true
 		for decision: Variant in row.get("decisions", []):
 			person = int(decision.get("agent_id", -1))
+			_check("native hold contract %d" % person, decision.has("hold_reason") and (str(decision["hold_reason"]).is_empty() or not bool(decision.get("may_work", true))))
 	_check("three families retained", seen.size() == 3)
 	_check("live decision observed", person >= 0)
 	if person >= 0:
@@ -106,6 +107,7 @@ func _run() -> void:
 	_check("cancelled status explicit", Text.order_status(locale, {"status": "cancelled"}) == "Cancelled")
 	var delay: Dictionary = {"band": "delay", "score_milli": 50000, "ready_at": 100}
 	_check("delay tracks clock", Text.decision(locale, delay, false, 1) != Text.decision(locale, delay, false, 2))
+	_hold_text_checks(locale)
 	if not OS.get_environment("M2_REST_FIXTURE").is_empty():
 		await _rest_flow()
 	var file: FileAccess = FileAccess.open(_out.path_join("ui-check.json"), FileAccess.WRITE)
@@ -275,6 +277,15 @@ func _rest_flow() -> void:
 	inspector.show_person(selected)
 	_check("pending localized in person card", (inspector.get("_chieftain_status") as Label).text.contains("수면 회복 대기 중"))
 	await _shot("07-rest-pending-ko")
+	await _hold_order_layout("ko")
+	inspector.show_person(selected)
+	locale.set_language("en")
+	inspector.show_person(selected)
+	_check("rest hold is separate from held W", (inspector.get("_chieftain_status") as Label).text.contains("On hold: Waiting for sleep recovery\nheld decision:"))
+	await _shot("07-rest-pending-en")
+	await _hold_order_layout("en")
+	inspector.show_person(selected)
+	locale.set_language("ko")
 	var resumed: bool = false
 	for _step: int in 144:
 		SimReads.mutate(_world, "advance_ticks", [30])
@@ -310,3 +321,36 @@ func _rest_disables_work(snapshot: Dictionary, person: int) -> bool:
 				if bool(row.get("may_work", true)) or bool(row.get("active", true)):
 					return false
 	return found
+
+
+func _hold_text_checks(locale: Node) -> void:
+	for language: String in ["en", "ko"]:
+		locale.set_language(language)
+		for reason: String in Text.HOLDS:
+			var row: Dictionary = {"band": "refuse", "score_milli": 24975, "hold_reason": reason, "active": false}
+			var shown: String = Text.decision(locale, row, false)
+			_check(language + " hold separate " + reason, shown.begins_with("On hold:" if language == "en" else "보류:") and shown.contains("\n" + Text.loc(locale, "M2_LAST_DECISION") + ":") and shown.contains("24.975") and not shown.contains("M2_"))
+		var delay: Dictionary = {"band": "delay", "score_milli": 50000, "ready_at": 100, "hold_reason": "food"}
+		_check(language + " held need hides delay countdown", Text.decision(locale, delay, false, 1) == Text.decision(locale, delay, false, 2))
+		delay["hold_reason"] = ""
+		_check(language + " cleared hold restores delay", Text.decision(locale, delay, false, 1) != Text.decision(locale, delay, false, 2))
+	locale.set_language("en")
+
+
+func _hold_order_layout(language: String) -> void:
+	_panel.open()
+	for _frame: int in 4: await process_frame
+	var orders: VBoxContainer = _panel.get("_orders")
+	var scroll: ScrollContainer = (_panel.get("_column") as VBoxContainer).get_parent()
+	var found: bool = false
+	for child: Node in orders.get_children():
+		if child is Button and child.text.contains(Text.loc(root.get_node("Locale"), "M2_REST_PENDING")):
+			found = true
+			scroll.ensure_control_visible(child)
+			for _frame: int in 4: await process_frame
+			_check(language + " hold row fits order panel", child.size.x <= _panel.size.x)
+			break
+	_check(language + " hold row observed in order panel", found)
+	_check(language + " hold panel fits viewport", root.get_visible_rect().encloses(_panel.get_global_rect()))
+	await _shot("07-hold-order-" + language)
+	_panel.hide()

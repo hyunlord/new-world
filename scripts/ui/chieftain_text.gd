@@ -4,6 +4,7 @@ extends RefCounted
 const BANDS: Dictionary = {"accept": "M2_BAND_ACCEPT", "delay": "M2_BAND_DELAY", "petition": "M2_BAND_PETITION", "refuse": "M2_BAND_REFUSE"}
 const TERMS: Dictionary = {"legitimacy": "M2_TERM_LEGITIMACY", "duty": "M2_TERM_DUTY", "trust": "M2_TERM_TRUST", "reward": "M2_TERM_REWARD", "fit": "M2_TERM_FIT", "risk": "M2_TERM_RISK", "fear": "M2_TERM_FEAR", "fatigue": "M2_TERM_FATIGUE", "discontent": "M2_TERM_DISCONTENT", "value_conflict": "M2_TERM_VALUE_CONFLICT"}
 const FAMILIES: Dictionary = {"build": "M2_BUILD", "food_stock": "M2_FOOD", "work_zone": "M2_ZONE"}
+const HOLDS: Dictionary = {"rest_first": "M2_REST_PENDING", "food": "M2_HOLD_FOOD", "water": "M2_HOLD_WATER", "sleep": "M2_HOLD_SLEEP", "commitment": "M2_HOLD_COMMITMENT", "combat": "M2_HOLD_COMBAT", "breakdown": "M2_HOLD_BREAKDOWN"}
 const ICONS: Dictionary = {"accept": "●", "delay": "◷", "petition": "?", "refuse": "×"}
 
 static func loc(locale: Node, key: String) -> String:
@@ -20,11 +21,15 @@ static func band(locale: Node, value: String) -> String:
 
 static func decision(locale: Node, row: Dictionary, details: bool = true, tick: int = 0) -> String:
 	var text: String = "%s · W %s" % [band(locale, str(row.get("band", ""))), score(int(row.get("score_milli", 0)))]
-	if bool(row.get("rest_pending", false)):
-		text = loc(locale, "M2_REST_PENDING") + " · " + loc(locale, "M2_LAST_DECISION") + ": " + text
+	var hold: String = str(row.get("hold_reason", ""))
+	if hold.is_empty() and bool(row.get("rest_pending", false)):
+		hold = "rest_first"
+	if not hold.is_empty():
+		var reason: String = loc(locale, str(HOLDS.get(hold, "M2_HOLD_OTHER")))
+		text = loc(locale, "M2_ON_HOLD").format({"reason": reason}) + "\n" + loc(locale, "M2_LAST_DECISION") + ": " + text
 	elif not bool(row.get("active", false)):
 		text += " · " + loc(locale, "M2_LAST_DECISION")
-	if str(row.get("band", "")) == "delay":
+	if hold.is_empty() and str(row.get("band", "")) == "delay":
 		text += " · " + loc(locale, "M2_DELAY_LEFT").format({"ticks": maxi(0, int(row.get("ready_at", 0)) - tick)})
 	if details:
 		for raw: Variant in row.get("terms", []):
