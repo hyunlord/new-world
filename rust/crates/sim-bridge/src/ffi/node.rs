@@ -1176,6 +1176,15 @@ impl WorldSimNode {
             agent,
         ))
     }
+    /// Consume one local bonus meal and record its order-specific reward.
+    #[func]
+    fn cmd_order_extra_ration(&mut self, order: i64, agent: i64) -> VarDictionary {
+        result_to_dict(super::chieftain::submit_ration(
+            &mut self.engine,
+            order,
+            agent,
+        ))
+    }
     /// Order an existing template with bounded priority and workers.
     #[func]
     fn cmd_order_build(

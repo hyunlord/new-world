@@ -2,7 +2,8 @@
 mod spine_support;
 
 use sim_bridge::ffi::chieftain::{
-    collect_chieftain, submit_build, submit_food, submit_mode, submit_rest, submit_zone,
+    collect_chieftain, submit_build, submit_food, submit_mode, submit_ration, submit_rest,
+    submit_zone,
 };
 use sim_core::colony::obedience::{Band, Model, Term};
 use sim_core::colony::people::Mood;
@@ -544,4 +545,98 @@ fn idle_need_holds_match_admission_without_changing_saved_decisions() {
         collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
         ""
     );
+}
+
+#[test]
+fn ration_bridge_exposes_physical_availability_and_never_mutates_on_read() {
+    use sim_core::colony::food::FoodOwner;
+    use sim_core::components::{Hunger, Position};
+    let mut engine = sim_test::colony_engine(100);
+    engine.resources.colony.wildlife.animals.clear();
+    let tile = tree(&engine);
+    assert!(submit_zone(&mut engine, "log", rectangle(tile), 1, 2, 0).accepted);
+    let (entity, id) = engine
+        .world
+        .query::<&Agent>()
+        .iter()
+        .map(|(entity, agent)| (entity, agent.id))
+        .min_by_key(|(_, id)| *id)
+        .unwrap();
+    engine
+        .world
+        .insert(
+            entity,
+            (
+                Sleep::new(40.0, 0.0),
+                Mood::default(),
+                Skills::default(),
+                Hunger::new(0.0, 0.0),
+            ),
+        )
+        .unwrap();
+    let food_tile = (0..engine.resources.tile_grid.height)
+        .flat_map(|y| (0..engine.resources.tile_grid.width).map(move |x| (x, y)))
+        .find(|tile| {
+            engine.resources.nav.passable(*tile)
+                && !engine.resources.colony.ground_items.contains_key(tile)
+        })
+        .unwrap();
+    let day = sim_systems::runtime::food::day(&engine.resources);
+    sim_systems::runtime::food::items::create_ground(
+        &mut engine.resources,
+        food_tile,
+        sim_core::colony::ItemSpec::raw(ItemKind::from_name("roots").unwrap(), None),
+        2,
+        day,
+        sim_systems::runtime::food::items::FoodSource::Debug,
+    )
+    .unwrap();
+    engine
+        .world
+        .insert_one(entity, Position::new(food_tile.0, food_tile.1))
+        .unwrap();
+    assert!(!admit(
+        &mut engine.world,
+        &mut engine.resources,
+        entity,
+        0,
+        JobKind::Chop { tree: tile },
+        tile
+    ));
+    let before = save::save(&mut engine).unwrap();
+    let view = collect_chieftain(&engine);
+    assert!(view.orders[0].decisions[0].ration_available);
+    assert_eq!(save::save(&mut engine).unwrap(), before);
+    assert!(!submit_ration(&mut engine, -1, id as i64).accepted);
+    assert!(!submit_ration(&mut engine, 0, -1).accepted);
+    assert_eq!(save::save(&mut engine).unwrap(), before);
+    let owner = FoodOwner::Ground(food_tile);
+    let pieces = sim_systems::runtime::food::items::stack(&engine.world, &engine.resources, owner)
+        .unwrap()
+        .count;
+    assert!(submit_ration(&mut engine, 0, id as i64).accepted);
+    assert_eq!(
+        sim_systems::runtime::food::items::stack(&engine.world, &engine.resources, owner)
+            .map_or(0, |stack| stack.count),
+        pieces - 1
+    );
+    assert!(!collect_chieftain(&engine).orders[0].decisions[0].ration_available);
+    assert!(admit(
+        &mut engine.world,
+        &mut engine.resources,
+        entity,
+        0,
+        JobKind::Chop { tree: tile },
+        tile
+    ));
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0]
+            .held
+            .evaluation()
+            .band,
+        Band::Accept
+    );
+    let after = collect_chieftain(&engine);
+    let restored = save::load(&save::save(&mut engine).unwrap()).unwrap();
+    assert_eq!(collect_chieftain(&restored), after);
 }

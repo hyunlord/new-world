@@ -510,6 +510,13 @@ pub enum Command {
         /// Resident identity, not ECS entity bits.
         agent: AgentId,
     },
+    /// Consume a local bonus meal and grant its reward for this person's order.
+    OrderExtraRation {
+        /// Existing player order identity.
+        order: u64,
+        /// Resident identity, not ECS entity bits.
+        agent: AgentId,
+    },
 }
 
 impl Command {
@@ -576,6 +583,7 @@ impl Command {
             Self::OrderFoodStock { .. } => "order_food_stock",
             Self::OrderWorkZone { .. } => "order_work_zone",
             Self::OrderRestFirst { .. } => "order_rest_first",
+            Self::OrderExtraRation { .. } => "order_extra_ration",
         }
     }
 }

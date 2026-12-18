@@ -11,6 +11,9 @@ pub(super) fn apply(
     command: Command,
     tick: u64,
 ) -> CommandResult {
+    if let Command::OrderExtraRation { order, agent } = command {
+        return crate::runtime::jobs::order_ration::apply(world, res, order, agent);
+    }
     if let Command::OrderRestFirst { order, agent } = command {
         return crate::runtime::jobs::order_rest::apply(world, res, order, agent);
     }

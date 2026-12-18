@@ -9,7 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod commands;
 mod marshal;
-pub use commands::{submit_build, submit_food, submit_mode, submit_rest, submit_zone};
+pub use commands::{
+    submit_build, submit_food, submit_mode, submit_ration, submit_rest, submit_zone,
+};
 pub(super) use marshal::chieftain_to_dict;
 
 /// One authoritative held decision; an inactive row is not a current assignment.
@@ -28,7 +30,9 @@ pub struct DecisionView {
     pub hold_reason: &'static str,
     /// Authoritative command eligibility for the rest remedy.
     pub rest_available: bool,
-    /// Counterfactuals; only eligible rest actions are executable.
+    /// Whether a real local bonus meal can be granted for this order.
+    pub ration_available: bool,
+    /// Counterfactuals; only eligible actions are executable.
     pub remedies: Vec<RemedyPrediction>,
 }
 
@@ -169,6 +173,15 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
                             res,
                             id,
                             entity,
+                        )
+                    }),
+                    ration_available: residents.get(&agent_id).is_some_and(|&entity| {
+                        sim_systems::runtime::jobs::order_ration::available_with_choices(
+                            &engine.world,
+                            res,
+                            id,
+                            entity,
+                            &food_choices,
                         )
                     }),
                     // No escort/candidate eligibility is invented; unavailable previews are explicit.

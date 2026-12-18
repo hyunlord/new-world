@@ -2754,7 +2754,7 @@ this getter, and no escort or alternative-candidate eligibility is invented.
 | `remedies` | Array[Dictionary] | at most two positive-improvement preview rows |
 | `kind` | String | extra_ration or rest_first; reserved escorts/pick_someone_else names are never emitted without eligibility |
 | `delta_milli` | int | predicted improvement from the held score |
-| `available` | bool | true only for an eligible rest_first action; other remedies remain forecasts |
+| `available` | bool | true for an eligible rest_first or extra_ration action; ration requires one fresh edible piece carried by the person or at their tile |
 | `rest_pending` | bool | actual rest request excuses this person from work until sleep recovery |
 | `hold_reason` | String | current rest_first, food, water, sleep, commitment, combat or breakdown hold; empty means no observed hold, not proof of task feasibility |
 
@@ -2769,3 +2769,13 @@ Existing replayable chieftain commands through `commands::submit`; all return th
 Zero expedition stock target means deadline only. Negative coordinates, unknown resource
 names and integer transport overflow reject before submission; normal simulation validation
 owns feasible placement, target ranges and resources. No GDScript state writes are involved.
+
+### `cmd_order_extra_ration(order: int, agent: int)`
+
+Recorded `OrderExtraRation`: consumes one fresh edible item through the ordinary
+meal ledger, then grants this person the authored reward for this order. Only
+own carry or food at the current tile qualifies; no remote inventory transfer.
+Repeated grants, inactive orders, accepted decisions and unavailable food reject.
+Negative bridge identities reject before submission. Actual W refreshes at the
+next feasible assignment; the receipt is not a fabricated acceptance decision.
+Returns the standard accepted/count/reason command result.

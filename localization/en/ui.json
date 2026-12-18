@@ -2191,6 +2191,8 @@
   "M2_BAND_REFUSE": "Refuse",
   "M2_REMEDY_RATION": "Extra ration",
   "M2_REST_PENDING": "Waiting for sleep recovery",
+  "M2_RATION_LOCAL_NOTE": "One extra meal per order. Fresh food must be carried or at this person’s tile.",
+  "M2_RATION_GRANTED": "Extra meal eaten. Its reward applies to this order at the next work decision.",
   "M2_REST_REQUESTED": "Rest requested. Work resumes after sleep recovery.",
   "M2_REMEDY_UNAVAILABLE": "This remedy is no longer available.",
   "M2_REMEDY_FORECAST_NOTE": "Forecast assumes other conditions stay the same. Only available remedies can be applied.",

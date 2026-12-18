@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2282,
+    "active_key_count": 2284,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2282,
+    "key_count": 2284,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -926,6 +926,8 @@
     "M2_PROGRESS_FOOD": "저장 식량 단위",
     "M2_PROGRESS_PIECES": "건축 부재",
     "M2_PROGRESS_TICKS": "경과 틱",
+    "M2_RATION_GRANTED": "추가 식사를 마쳤습니다. 다음 작업 판단부터 이 지시에 보상이 반영됩니다.",
+    "M2_RATION_LOCAL_NOTE": "지시마다 추가 식사 1회. 소지 중이거나 현재 위치에 신선한 음식이 있어야 합니다.",
     "M2_REMEDY_FORECAST_NOTE": "다른 조건이 같을 때의 예상치입니다. 가능한 해결책만 적용할 수 있습니다.",
     "M2_REMEDY_RATION": "추가 배식",
     "M2_REMEDY_REST": "먼저 휴식",

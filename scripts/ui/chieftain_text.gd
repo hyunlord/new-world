@@ -40,6 +40,8 @@ static func decision(locale: Node, row: Dictionary, details: bool = true, tick: 
 			if raw is Dictionary:
 				var key: String = "M2_REMEDY_RATION" if str(raw.get("kind", "")) == "extra_ration" else "M2_REMEDY_REST"
 				text += "\n%s: +%s → W %s · %s" % [loc(locale, key), score(int(raw.get("delta_milli", 0))), score(int(raw.get("score_milli", 0))), band(locale, str(raw.get("band", "")))]
+				if str(raw.get("kind", "")) == "extra_ration" and not bool(raw.get("available", false)):
+					text += "\n" + loc(locale, "M2_RATION_LOCAL_NOTE")
 		if not row.get("remedies", []).is_empty():
 			text += "\n" + loc(locale, "M2_REMEDY_FORECAST_NOTE")
 	return text

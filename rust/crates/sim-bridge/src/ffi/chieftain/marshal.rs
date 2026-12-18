@@ -148,7 +148,11 @@ fn decision_to_dict(view: &DecisionView, tick: u64) -> VarDictionary {
         remedy.set("band", band_name(prediction.evaluation.band));
         remedy.set(
             "available",
-            prediction.remedy == Remedy::RestFirst && view.rest_available,
+            match prediction.remedy {
+                Remedy::RestFirst => view.rest_available,
+                Remedy::ExtraRation => view.ration_available,
+                _ => false,
+            },
         );
         remedies.push(&remedy);
     }

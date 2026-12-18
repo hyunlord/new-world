@@ -13,7 +13,7 @@
 #
 # Temperament and family use separate selected-agent getters.
 # The nine-key detail schema remains unchanged.
-# Bridge methods: SimReads get_chieftain_orders, cmd_order_rest_first; get_agent_detail and get_tile_detail (direct); via SimReads get_agent_snapshot (incl. M1.5 ages_years, infants,
+# Bridge methods: SimReads get_chieftain_orders, cmd_order_rest_first, cmd_order_extra_ration; get_agent_detail and get_tile_detail (direct); via SimReads get_agent_snapshot (incl. M1.5 ages_years, infants,
 #   pregnant_days), get_porter_snapshot, get_world_info (ticks_per_day, ticks_per_year, clock_offset_ticks),
 #   get_activity_snapshot; via person_read_cache.gd get_person, get_person_chronicle, get_agent_family,
 #   get_agent_temperament; M2 get_agent_economy (direct, once per tick for the selected person: skills with
@@ -1527,8 +1527,8 @@ func _refresh_chieftain_actions(snapshot: Dictionary, agent_id: int) -> void:
 			if row is not Dictionary or int(row.get("agent_id", -1)) != agent_id:
 				continue
 			for remedy: Variant in row.get("remedies", []):
-				if remedy is Dictionary and str(remedy.get("kind", "")) == "rest_first" and bool(remedy.get("available", false)):
-					actions.append({"order": int(raw.get("id", -1)), "agent": agent_id})
+				if remedy is Dictionary and str(remedy.get("kind", "")) in ["rest_first", "extra_ration"] and bool(remedy.get("available", false)):
+					actions.append({"order": int(raw.get("id", -1)), "agent": agent_id, "kind": str(remedy["kind"])})
 	_chieftain_actions.visible = not actions.is_empty()
 	_chieftain_result.visible = not _chieftain_result.text.is_empty()
 	var signature: String = JSON.stringify([agent_id, actions, _locale.get("_current_lang")])
@@ -1542,8 +1542,13 @@ func _refresh_chieftain_actions(snapshot: Dictionary, agent_id: int) -> void:
 		child.queue_free()
 	for action: Dictionary in actions:
 		var button := Button.new()
-		button.text = "%s · #%s" % [_loc("M2_REMEDY_REST"), action["order"]]
-		button.pressed.connect(_request_order_rest.bind(int(action["order"]), agent_id))
+		var ration: bool = action["kind"] == "extra_ration"
+		button.text = "%s · #%s" % [_loc("M2_REMEDY_RATION" if ration else "M2_REMEDY_REST"), action["order"]]
+		if ration:
+			button.tooltip_text = _loc("M2_RATION_LOCAL_NOTE")
+			button.pressed.connect(_request_order_ration.bind(int(action["order"]), agent_id))
+		else:
+			button.pressed.connect(_request_order_rest.bind(int(action["order"]), agent_id))
 		_chieftain_actions.add_child(button)
 	_chieftain_actions.visible = not actions.is_empty()
 
@@ -1552,4 +1557,11 @@ func _request_order_rest(order_id: int, agent_id: int) -> void:
 	var result: Variant = SimReads.mutate(_world_sim, "cmd_order_rest_first", [order_id, agent_id])
 	show_person(agent_id)
 	_chieftain_result.text = _loc("M2_REST_REQUESTED") if result is Dictionary and bool(result.get("accepted", false)) else _loc("M2_REMEDY_UNAVAILABLE")
+	_chieftain_result.show()
+
+
+func _request_order_ration(order_id: int, agent_id: int) -> void:
+	var result: Variant = SimReads.mutate(_world_sim, "cmd_order_extra_ration", [order_id, agent_id])
+	show_person(agent_id)
+	_chieftain_result.text = _loc("M2_RATION_GRANTED") if result is Dictionary and bool(result.get("accepted", false)) else _loc("M2_REMEDY_UNAVAILABLE")
 	_chieftain_result.show()

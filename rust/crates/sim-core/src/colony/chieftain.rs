@@ -178,3 +178,10 @@ pub struct OrderReturn {
     /// Reachable settlement hearth selected when the owned expedition job ends.
     pub home: (u32, u32),
 }
+
+/// Bonus meals physically delivered for particular orders. Optional format32 state.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderRation {
+    /// Orders for which this person already received the one-time additional meal.
+    pub orders: BTreeSet<u64>,
+}

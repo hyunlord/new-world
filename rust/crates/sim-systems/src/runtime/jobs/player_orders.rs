@@ -214,7 +214,7 @@ pub(super) fn build_priority(res: &SimResources, kind: JobKind) -> u8 {
 }
 
 // Count only physically present items, never promised craft outputs.
-fn stock(world: &World, res: &SimResources, resource: ItemKind) -> u64 {
+pub(super) fn stock(world: &World, res: &SimResources, resource: ItemKind) -> u64 {
     res.colony.ground_total(resource)
         + world
             .query::<&Carry>()

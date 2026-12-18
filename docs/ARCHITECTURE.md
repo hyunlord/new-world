@@ -44,7 +44,9 @@ admission and active decision reviews reuse the existing jobs system.
 `rust/crates/sim-bridge/src/ffi/chieftain/mod.rs` projects stored decisions and physical
 progress for `scripts/ui/panels/chieftain_panel.gd`; the existing inspector shares
 `scripts/ui/chieftain_text.gd`. Commands reuse SimReads and the map OrderTool.
-Remedy forecasts are explicitly previews until physical fulfillment exists. Food-stock targets reuse the physical food forecast and bounded
+Rest-first reuses actual sleep. `rust/crates/sim-systems/src/runtime/jobs/order_ration.rs`
+consumes a local extra meal through the existing food ledger and records an optional
+per-order entitlement; admission reads its reward. Other remedy forecasts remain previews. Food-stock targets reuse the physical food forecast and bounded
 harvest designations, with a minimum staffing round in JobAssignSystem (ADR 0092).
 No additional periodic system was added.
 

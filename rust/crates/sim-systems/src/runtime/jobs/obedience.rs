@@ -156,7 +156,9 @@ pub fn admit(
     let Some(model) = model() else {
         return false;
     };
-    let Ok(mut inputs) = candidate_inputs(world, res, model, entity, skill, site, false) else {
+    let extra_ration = super::order_ration::granted(world, entity, order);
+    let Ok(mut inputs) = candidate_inputs(world, res, model, entity, skill, site, extra_ration)
+    else {
         return false;
     };
     // A delivery offer includes its remaining destination, so cancellation cannot

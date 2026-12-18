@@ -101,3 +101,11 @@ pub fn submit_rest(engine: &mut SimEngine, order: i64, agent: i64) -> CommandRes
     };
     sim_systems::commands::submit(engine, Command::OrderRestFirst { order, agent })
 }
+
+/// Grant a physical extra meal through the replay log; invalid identities never wrap.
+pub fn submit_ration(engine: &mut SimEngine, order: i64, agent: i64) -> CommandResult {
+    let (Ok(order), Ok(agent)) = (u64::try_from(order), u64::try_from(agent)) else {
+        return CommandResult::rejected(RejectReason::Unknown);
+    };
+    sim_systems::commands::submit(engine, Command::OrderExtraRation { order, agent })
+}

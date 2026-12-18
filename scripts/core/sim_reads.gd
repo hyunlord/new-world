@@ -16,7 +16,7 @@
 #   cmd_set_room_role, cmd_designate_clay, cmd_order_teach, cmd_cancel_teach, cmd_draft, cmd_undraft_all,
 #   cmd_draft_move, cmd_draft_attack, cmd_draft_attack_person, cmd_designate_hunt, cmd_add_hunt_zone, cmd_cancel_hunt,
 #   cmd_set_dress_order, cmd_accept_migrants, cmd_decline_migrants, cmd_trade, cmd_designate_mine,
-#   get_chieftain_orders; cmd_set_chieftain_mode, cmd_order_build, cmd_order_food_stock, cmd_order_work_zone, cmd_order_rest_first;
+#   get_chieftain_orders; cmd_set_chieftain_mode, cmd_order_build, cmd_order_food_stock, cmd_order_work_zone, cmd_order_rest_first, cmd_order_extra_ration;
 #   cmd_trade_from_card, save_world, load_world (MUTATORS);
 #   cmd_zone_field, cmd_erase_field, cmd_set_field_work (ordinary player MUTATORS; no expiry dispatch);
 #   signal world_reset.
@@ -91,7 +91,7 @@ const MUTATORS: Array[String] = [
 	# M1.5 save files: save_world(path) -> bool, load_world(path) -> bool (a load replaces the world).
 	"save_world", "load_world", "cmd_set_steward", "cmd_set_steward_defence", "cmd_set_steward_extended",
 	# M2MIN: recorded chieftain orders.
-	"cmd_set_chieftain_mode", "cmd_order_build", "cmd_order_food_stock", "cmd_order_work_zone", "cmd_order_rest_first",
+	"cmd_set_chieftain_mode", "cmd_order_build", "cmd_order_food_stock", "cmd_order_work_zone", "cmd_order_rest_first", "cmd_order_extra_ration",
 	# PLAY0a policy levers.
 	"cmd_set_reserve_policy", "cmd_set_migrant_policy", "cmd_set_domain_priority",
 	# FRAME1 F3: god interventions.

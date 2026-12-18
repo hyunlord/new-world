@@ -33,7 +33,7 @@ pub fn pending(world: &World, entity: Entity) -> bool {
     world.get::<&OrderRest>(entity).is_ok()
 }
 
-fn active(res: &SimResources, order: u64) -> bool {
+pub(super) fn active(res: &SimResources, order: u64) -> bool {
     if res.rules.colony.is_none() {
         return false;
     }

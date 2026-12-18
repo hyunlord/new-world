@@ -159,3 +159,16 @@ Only actual Job holders at retirement are recalled. Earlier completed or
 interrupted workers without Job have no retained expedition membership;
 historical W is not evidence of participation. Evidence and verification:
 `/Users/rexxa/work/v5m2-data/return-20261219/`.
+
+## Physical extra ration (2026-12-19)
+
+A grant pays one additional edible piece per person per order through the existing
+meal lifecycle, including ledger, freshness, origin and meal history. Only own
+carry or food at the current tile is eligible: remote instant debit was rejected.
+An optional `OrderRation` named ECS codec records paid order ids without changing
+the existing format32 tail; untouched worlds omit it, historical empty archetypes
+retain it. The existing W reward input reads this entitlement on actual admission.
+The bridge exposes authoritative eligibility and the person card reuses remedy
+buttons with en/ko cost and receipt text. Predictions retain the D-M2-2 band rule.
+This bounded action is not remote food delivery or the final owner demonstration.
+Evidence: `/Users/rexxa/work/v5m2-data/ration-20261219/`.

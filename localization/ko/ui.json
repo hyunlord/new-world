@@ -2191,6 +2191,8 @@
   "M2_BAND_REFUSE": "거부",
   "M2_REMEDY_RATION": "추가 배식",
   "M2_REST_PENDING": "수면 회복 대기 중",
+  "M2_RATION_LOCAL_NOTE": "지시마다 추가 식사 1회. 소지 중이거나 현재 위치에 신선한 음식이 있어야 합니다.",
+  "M2_RATION_GRANTED": "추가 식사를 마쳤습니다. 다음 작업 판단부터 이 지시에 보상이 반영됩니다.",
   "M2_REST_REQUESTED": "휴식을 요청했습니다. 수면으로 회복한 뒤 일을 재개합니다.",
   "M2_REMEDY_UNAVAILABLE": "지금은 이 해결책을 적용할 수 없습니다.",
   "M2_REMEDY_FORECAST_NOTE": "다른 조건이 같을 때의 예상치입니다. 가능한 해결책만 적용할 수 있습니다.",

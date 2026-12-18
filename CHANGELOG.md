@@ -1,3 +1,10 @@
+## v5 M2-MIN — physical extra-ration remedy (2026-12-19)
+### Added
+- Recorded one-meal-per-person-per-order grant, paid through ordinary food consumption at the person's tile or from their own carry. The authored reward feeds real work admission; duplicate or stale grants reject.
+- Optional named ration entitlement preserves existing format32 layouts. Person-card actions expose physical availability and localized cost/receipt (ko/en).
+### Changed
+- Reuse meal ledger, W evaluation and existing remedy controls; no new dependency or food system. Remote meal delivery, escorts/reassignment, remaining prefilters/return membership and final owner-session acceptance remain outstanding.
+
 ## v5 M2-MIN — active expedition workers return home (2026-12-19)
 ### Added
 - Ended expeditions send active job holders home through existing navigation and normal movement cadence. Optional named `OrderReturn` persists the trip; untouched saves omit its codec.

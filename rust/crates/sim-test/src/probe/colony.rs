@@ -1522,7 +1522,7 @@ pub fn resolve(
         }],
         (
             name @ ("set_chieftain_mode" | "order_build" | "order_food_stock" | "order_work_zone"
-            | "order_rest_first"),
+            | "order_rest_first" | "order_extra_ration"),
             None,
         ) => {
             let variant = match name {
@@ -1530,6 +1530,7 @@ pub fn resolve(
                 "order_build" => "OrderBuild",
                 "order_food_stock" => "OrderFoodStock",
                 "order_rest_first" => "OrderRestFirst",
+                "order_extra_ration" => "OrderExtraRation",
                 _ => "OrderWorkZone",
             };
             let object = serde_json::Map::from_iter([(variant.to_owned(), spec.clone())]);
@@ -1706,7 +1707,9 @@ pub fn command_json(tick: u64, cmd: &Command) -> Value {
         Command::DeployFoodPot { tile } => json!({"x": tile.0, "y": tile.1}),
         Command::DivineRain | Command::DivineOmen => json!({}),
         Command::SetChieftainMode { enabled } => json!({"enabled": enabled}),
-        Command::OrderRestFirst { order, agent } => json!({"order": order, "agent": agent}),
+        Command::OrderRestFirst { order, agent } | Command::OrderExtraRation { order, agent } => {
+            json!({"order": order, "agent": agent})
+        }
         Command::OrderBuild {
             id,
             anchor,
