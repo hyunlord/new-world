@@ -40,6 +40,39 @@ pub use quarrel::{QuarrelSystem, QUARREL_PRIORITY};
 /// A breakdown found this interval: the person and their modifiers.
 type Breakdown = (AgentId, Entity, Vec<(Modifier, i32)>);
 
+/// Initialize the existing mood component for eligible residents before a social event.
+/// Shared with the hourly mood pass so early events use the same age and base rules.
+pub(crate) fn initialize_moods(world: &mut World, res: &SimResources) {
+    let Some(rule) = rule(res) else {
+        return;
+    };
+    let tick = res.current_tick;
+    let year = res.rules.life_year_ticks().max(1);
+    // Adults and children of `child_years` or more get a mood.
+    let mut fresh: Vec<(AgentId, Entity)> = world
+        .query::<(&Agent, Option<&Child>, Option<&Life>)>()
+        .without::<&Mood>()
+        .iter()
+        .filter(|(_, (_, child, life))| {
+            child.is_none()
+                || life.is_some_and(|l| {
+                    u64::try_from(l.age_ticks(tick)).unwrap_or(0) / year >= rule.child_years
+                })
+        })
+        .map(|(e, (a, ..))| (a.id, e))
+        .collect();
+    fresh.sort_by_key(|row| row.0);
+    for (_, e) in fresh {
+        let _ = world.insert_one(
+            e,
+            Mood {
+                value: rule.base,
+                ..Mood::default()
+            },
+        );
+    }
+}
+
 /// Priority of [`MoodSystem`].
 pub const MOOD_PRIORITY: u32 = 172;
 
@@ -731,30 +764,7 @@ impl RuntimeSystem for MoodSystem {
             return;
         };
         let tick = res.current_tick;
-        let year = res.rules.life_year_ticks().max(1);
-        // Adults and children of `child_years` or more get a mood.
-        let mut fresh: Vec<(AgentId, Entity)> = world
-            .query::<(&Agent, Option<&Child>, Option<&Life>)>()
-            .without::<&Mood>()
-            .iter()
-            .filter(|(_, (_, child, life))| {
-                child.is_none()
-                    || life.is_some_and(|l| {
-                        u64::try_from(l.age_ticks(tick)).unwrap_or(0) / year >= rule.child_years
-                    })
-            })
-            .map(|(e, (a, ..))| (a.id, e))
-            .collect();
-        fresh.sort_by_key(|row| row.0);
-        for (_, e) in fresh {
-            let _ = world.insert_one(
-                e,
-                Mood {
-                    value: rule.base,
-                    ..Mood::default()
-                },
-            );
-        }
+        initialize_moods(world, res);
         let minute = res.minute_of_day(tick);
         // The run in the 8 o'clock hour (one a day; the system runs at minute 7 of each hour, D18).
         let morning = minute / 60 == 8;

@@ -172,7 +172,7 @@ fn offered_delay_keeps_deadline_without_reservations_and_survives_save() {
     let (mut engine, entity, id, tree) = ordered_resident();
     let offer = JobKind::Chop { tree };
     assert!(!admit(
-        &engine.world,
+        &mut engine.world,
         &mut engine.resources,
         entity,
         0,
@@ -187,7 +187,7 @@ fn offered_delay_keeps_deadline_without_reservations_and_survives_save() {
     engine.resources.current_tick = ready - 1;
     engine.world.get::<&mut Sleep>(entity).unwrap().fatigue = 61.0;
     assert!(!admit(
-        &engine.world,
+        &mut engine.world,
         &mut engine.resources,
         entity,
         0,
@@ -210,7 +210,7 @@ fn offered_delay_keeps_deadline_without_reservations_and_survives_save() {
         .unwrap();
     restored.resources.current_tick = ready;
     assert!(admit(
-        &restored.world,
+        &mut restored.world,
         &mut restored.resources,
         restored_entity,
         0,
@@ -228,7 +228,7 @@ fn accepted_offer_holds_then_rechecks_real_changed_inputs() {
     engine.world.get::<&mut Sleep>(entity).unwrap().fatigue = 0.0;
     let offer = JobKind::Chop { tree };
     assert!(admit(
-        &engine.world,
+        &mut engine.world,
         &mut engine.resources,
         entity,
         0,
@@ -241,7 +241,7 @@ fn accepted_offer_holds_then_rechecks_real_changed_inputs() {
     engine.world.get::<&mut Mood>(entity).unwrap().value = 0;
     engine.resources.current_tick = accepted.held_until() - 1;
     assert!(admit(
-        &engine.world,
+        &mut engine.world,
         &mut engine.resources,
         entity,
         0,
@@ -251,7 +251,7 @@ fn accepted_offer_holds_then_rechecks_real_changed_inputs() {
     assert_eq!(engine.resources.chieftain.decisions[&(0, id)], accepted);
     engine.resources.current_tick = accepted.held_until();
     assert!(!admit(
-        &engine.world,
+        &mut engine.world,
         &mut engine.resources,
         entity,
         0,
@@ -269,7 +269,7 @@ fn accepted_offer_holds_then_rechecks_real_changed_inputs() {
     engine.world.get::<&mut Sleep>(entity).unwrap().fatigue = 20.0;
     engine.world.get::<&mut Mood>(entity).unwrap().value = 500;
     assert!(admit(
-        &engine.world,
+        &mut engine.world,
         &mut engine.resources,
         entity,
         0,
@@ -350,4 +350,136 @@ fn live_order_delay_reserves_nothing_then_scales_actual_chopping() {
     );
     assert_eq!(engine.resources.colony.ground_total(ItemKind::Log), 4);
     assert!(engine.resources.colony.reservations.is_empty());
+}
+
+#[test]
+fn public_refusal_affects_only_nearby_witnesses_once_across_save_load() {
+    use sim_core::colony::JobKind;
+    use sim_core::components::{Agent, Position};
+    use sim_systems::runtime::jobs::obedience::admit;
+    let (mut engine, entity, id, tree) = ordered_resident();
+    engine.world.get::<&mut Position>(entity).unwrap().x = 10;
+    engine.world.get::<&mut Position>(entity).unwrap().y = 10;
+    engine.world.get::<&mut Sleep>(entity).unwrap().fatigue = 100.0;
+    engine.world.get::<&mut Mood>(entity).unwrap().value = 0;
+    // Existing residents, including the exact Chebyshev boundary and one beyond it.
+    let mut others: Vec<_> = engine
+        .world
+        .query::<&Agent>()
+        .iter()
+        .filter(|(_, a)| a.id != id)
+        .map(|(e, a)| (a.id, e))
+        .collect();
+    others.sort_by_key(|row| row.0);
+    let witnesses: Vec<_> = others.iter().take(3).copied().collect();
+    assert_eq!(witnesses.len(), 3);
+    for (i, &(_, e)) in witnesses.iter().enumerate() {
+        let pos = if i == 2 {
+            Position::new(19, 10)
+        } else {
+            Position::new(18, 18)
+        };
+        engine.world.insert(e, (pos, Mood::default())).unwrap();
+    }
+    // Adults at world creation have no Mood until the hourly offset-7 pass.
+    engine.world.remove_one::<Mood>(witnesses[1].1).unwrap();
+    let offer = JobKind::Chop { tree };
+    assert!(!admit(
+        &mut engine.world,
+        &mut engine.resources,
+        entity,
+        0,
+        offer,
+        tree
+    ));
+    assert_eq!(
+        engine.resources.chieftain.decisions[&(0, id)]
+            .evaluation()
+            .band,
+        Band::Refuse
+    );
+    for (i, &(_, e)) in witnesses.iter().enumerate() {
+        assert_eq!(
+            engine.world.get::<&Mood>(e).unwrap().value,
+            if i == 2 { 500 } else { 475 }
+        );
+    }
+    assert_eq!(engine.world.get::<&Mood>(entity).unwrap().value, 0);
+    let count = |e: &sim_engine::SimEngine| {
+        e.resources
+            .chronicle
+            .entries()
+            .iter()
+            .filter(|entry| entry.kind == sim_core::chronicle::ChronicleKind::OrderRefused)
+            .count()
+    };
+    assert_eq!(count(&engine), 1);
+    let event = engine.resources.chronicle.entries().last().unwrap();
+    assert_eq!(event.subject, Some(id));
+    assert_eq!(
+        event.value,
+        i64::from(
+            engine.resources.chieftain.decisions[&(0, id)]
+                .evaluation()
+                .score
+        )
+    );
+    assert!(event.cause >= 2);
+    engine.world.get::<&mut Sleep>(entity).unwrap().fatigue = 99.0;
+    for tick in [1, 10, 100] {
+        engine.resources.current_tick = tick;
+        assert!(!admit(
+            &mut engine.world,
+            &mut engine.resources,
+            entity,
+            0,
+            offer,
+            tree
+        ));
+    }
+    assert_eq!(
+        engine.world.get::<&Mood>(witnesses[0].1).unwrap().value,
+        475
+    );
+    let bytes = sim_systems::save::save(&mut engine).unwrap();
+    let mut restored = sim_systems::save::load(&bytes).unwrap();
+    let e = restored
+        .world
+        .query::<&Agent>()
+        .iter()
+        .find(|(_, a)| a.id == id)
+        .unwrap()
+        .0;
+    assert!(!admit(
+        &mut restored.world,
+        &mut restored.resources,
+        e,
+        0,
+        offer,
+        tree
+    ));
+    assert_eq!(sim_systems::save::save(&mut restored).unwrap(), bytes);
+    assert_eq!(count(&restored), 1);
+    restored.world.get::<&mut Sleep>(e).unwrap().fatigue = 0.0;
+    restored.world.get::<&mut Mood>(e).unwrap().value = 500;
+    assert!(admit(
+        &mut restored.world,
+        &mut restored.resources,
+        e,
+        0,
+        offer,
+        tree
+    ));
+    restored.resources.current_tick += 100;
+    restored.world.get::<&mut Sleep>(e).unwrap().fatigue = 100.0;
+    restored.world.get::<&mut Mood>(e).unwrap().value = 0;
+    assert!(!admit(
+        &mut restored.world,
+        &mut restored.resources,
+        e,
+        0,
+        offer,
+        tree
+    ));
+    assert_eq!(count(&restored), 2);
 }

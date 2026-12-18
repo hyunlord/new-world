@@ -1,4 +1,5 @@
 {
+  "M2_ORDER_REFUSED": "{person} publicly refused an order (W {score}; {witnesses} witnesses).",
   "UI1_BEDS_SHORT": "Too few beds",
   "UI1_HOUSING_COUNTS": "People {people} · Beds {beds}",
   "UI1_NEEDS": "Needs",

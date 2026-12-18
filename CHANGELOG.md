@@ -1,3 +1,15 @@
+## v5 M2-MIN — public refusal consequences (2026-12-19)
+
+### Added
+
+- Entering refusal emits one `OrderRefused` chronicle event with the actual W and witness count; the existing village feed/toast renders `M2_ORDER_REFUSED` in Korean and English (ADR 0093).
+- Witnesses within eight Chebyshev tiles gain 50 permille discontent through existing Mood. Saved decisions suppress repeat effects, including changed inputs that stay in Refuse and save/load reoffers; recovery followed by refusal emits anew.
+
+### Changed
+
+- Reuse existing age/base mood initialization before early social events, before the first hourly mood pass. No new persisted fields, runtime system or dependency.
+- Partial checkpoint: pre-filter presentation, actual remedies, return travel, order/person UI, 30-person evidence, owner video/replay/performance and final gate remain outstanding. No visual or playable milestone claim.
+
 ## v5 M2-MIN — standing food target staffing (2026-12-18)
 
 ### Added

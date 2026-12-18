@@ -613,6 +613,8 @@ C1-b additive nested fields:
 | `total` | int | Shared paginated builder only; omitted by nonpaged read. |
 | `wild` | int | Original wild animal identity at capture. |
 
+Chronicle kind 79 (`OrderRefused`): `subject` is the refusing resident, `value` is the recorded W in milli-points, and `cause` is the number of eligible nearby witnesses. Existing chronicle columns and pagination carry the event; no getter or dictionary key is added.
+
 `get_person_chronicle(agent_id)`: `collect_person_chronicle(&Chronicle, agent_id) -> ChronicleRows` →
 `food_chronicle_rows_to_dict(rows, false, res)` (`ffi/food/chronicle.rs`). Every entry naming the person, in chronicle order (append order).
 

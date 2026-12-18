@@ -47,6 +47,25 @@ impl Model {
         self.0.animal_state_risk[usize::from(state.code())]
     }
 
+    /// Maximum Chebyshev distance from the refusing resident to a witness.
+    pub fn refusal_radius(&self) -> u32 {
+        u32::from(self.0.refusal_radius)
+    }
+
+    /// Apply the authored discontent increment through the existing mood source.
+    /// Positive mood has zero discontent; a witnessed refusal brings it below
+    /// neutral. Saturation and integer rounding follow the input adapter.
+    pub fn witness_refusal(&self, mood: &mut Mood) {
+        if self.0.refusal_discontent == 0 {
+            return;
+        }
+        let neutral = i32::from(self.0.mood_neutral);
+        let deficit = (neutral - i32::from(mood.value)).clamp(0, neutral);
+        let discontent =
+            (deficit * 1000 / neutral + i32::from(self.0.refusal_discontent)).min(1000);
+        mood.value = (neutral - (discontent * neutral + 999) / 1000) as i16;
+    }
+
     /// Entitlement is supplied by the recorded order; this does not create food.
     pub fn ration_reward(&self) -> u16 {
         self.0.ration_reward
@@ -132,6 +151,50 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn refusal_discontent_is_authored_bounded_and_uses_the_same_input_scale() {
+        let source = include_str!("../../../data/colony/obedience.ron");
+        for (increment, radius) in [(50, 8), (100, 4), (0, 2)] {
+            let model = Model::from_ron(
+                &source
+                    .replace(
+                        "refusal_discontent: 50",
+                        &format!("refusal_discontent: {increment}"),
+                    )
+                    .replace("refusal_radius: 8", &format!("refusal_radius: {radius}")),
+            )
+            .unwrap();
+            assert_eq!(model.refusal_radius(), radius);
+            for value in [0, 10, 250, 500, 800] {
+                let mut mood = Mood {
+                    value,
+                    ..Mood::default()
+                };
+                let before = model
+                    .resident_inputs(None, None, Some(&mood), None, SkillKind::Build)
+                    .unwrap();
+                model.witness_refusal(&mut mood);
+                let after = model
+                    .resident_inputs(None, None, Some(&mood), None, SkillKind::Build)
+                    .unwrap();
+                assert_eq!(
+                    after.get(Term::Discontent),
+                    (before.get(Term::Discontent) + increment).min(1000)
+                );
+                if increment == 0 {
+                    assert_eq!(mood.value, value);
+                }
+            }
+        }
+        assert!(Model::from_ron(
+            &source.replace("refusal_discontent: 50", "refusal_discontent: 1001")
+        )
+        .is_err());
+        assert!(
+            Model::from_ron(&source.replace("refusal_radius: 8", "refusal_radius: 0")).is_err()
+        );
     }
 
     #[test]

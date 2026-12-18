@@ -137,6 +137,8 @@ struct Data {
     ration_reward: u16,
     rested_fatigue: u16,
     mood_neutral: u16,
+    refusal_radius: u16,
+    refusal_discontent: u16,
     animal_state_risk: [u16; 6],
 }
 
@@ -163,6 +165,8 @@ impl Model {
             || data.delay_ticks[0] > data.delay_ticks[1]
             || data.hold_ticks == 0
             || data.review_ticks == 0
+            || data.refusal_radius == 0
+            || data.refusal_discontent > 1000
             || data.mood_neutral == 0
             || data.mood_neutral > 1000
             || data.animal_state_risk.iter().any(|v| *v > 1000)

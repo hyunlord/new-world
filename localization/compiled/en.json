@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2210,
+    "active_key_count": 2211,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2210,
+    "key_count": 2211,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -882,6 +882,7 @@
     "LOOP_STEWARD_EXTENDED_TIP": "Steward also handles tool production and teaching (default: off)",
     "LOOP_STEWARD_TOOLS": "Tool production",
     "LOOP_TEXT_SCALE": "Text size",
+    "M2_ORDER_REFUSED": "{person} publicly refused an order (W {score}; {witnesses} witnesses).",
     "M4_CHANNEL_APPRENTICESHIP": "apprenticeship",
     "M4_CHANNEL_ORAL": "evening telling (+10 %)",
     "M4_COND_CLAY_FMT": "a clay bank within {amount} tiles of the camp",

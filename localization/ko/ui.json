@@ -1,4 +1,5 @@
 {
+  "M2_ORDER_REFUSED": "{person}: 지시를 공개 거부했습니다 (W {score} · 목격자 {witnesses}명).",
   "UI1_BEDS_SHORT": "집이 부족",
   "UI1_HOUSING_COUNTS": "사람 {people} · 잠자리 {beds}",
   "UI1_NEEDS": "욕구",

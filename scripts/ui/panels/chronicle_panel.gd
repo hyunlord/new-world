@@ -241,6 +241,8 @@ func _ingest_row(row: Dictionary) -> void:
 			# Notification delivery is independent of feed presentation.
 			if kind == 28 and int(row.get("tick", 0)) >= _tick - LOSS_TOAST_TICKS:
 				_toast_loss(row)
+			elif kind == 79 and int(row.get("tick", 0)) >= _tick - LOSS_TOAST_TICKS:
+				_toast_text(Chronicle.refusal_sentence(row, _locale, true))
 			elif kind == DRAFTED_KIND and int(row.get("cause", -1)) == SELF_UNDRAFT and int(row.get("tick", 0)) >= _tick - LOSS_TOAST_TICKS:
 				_toast_text(Chronicle.self_undraft_plain(row, _locale))
 		return

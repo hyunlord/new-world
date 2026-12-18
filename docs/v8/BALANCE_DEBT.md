@@ -602,3 +602,14 @@ Authored starting values (D-FEATURE-FIRST). The causes, not these numbers, carry
 | Active will review | obedience.ron review_ticks | 10 ticks | Coalesce input changes after the 100-tick acceptance hold; skip unchanged evaluation | Up to 9 ticks ordinary-input latency; real survival interrupts retain their existing path; tick-cost acceptance not yet measured |
 
 | Food staffing | OrderFoodStock days / min_workers | Player-selected 2..12 days / 0..10 workers | Fill available edible-harvest labour while expiration-aware reserves miss the target | Floor cannot override needs, will, feasibility or disabled hauling; cooking/hunting are not counted; existing marks can overshoot the stock target; 30-person performance and balance remain unmeasured |
+
+## v5 M2-MIN public refusal (2026-12-19)
+
+| Tunable | Value | Intended effect / limitation |
+|---|---|---|
+| `obedience.ron` refusal_radius | 8 Chebyshev tiles | Witnesses are near the resident, not the work destination; follows existing job distance convention. |
+| refusal_discontent | 50 permille | Adds normalized mood deficit, saturating at 1000; positive mood becomes below-neutral because the W adapter defines positive mood as zero discontent. Existing MoodSystem then recovers naturally. |
+
+Effects occur once per entry into Refuse, in deterministic resident order. Young
+children without the existing mood mechanic are excluded. No new social-memory
+field is persisted. Large-population/per-tick performance remains unmeasured.

@@ -19,6 +19,9 @@
     rested_fatigue: 200,
     // Mood 500 is neutral: only its deficit creates discontent.
     mood_neutral: 500,
+    // Public refusal: Chebyshev tiles and normalized discontent added per witness.
+    refusal_radius: 8,
+    refusal_discontent: 50,
     // Nearby predator states: wander, flee, rest, hunt, attack, retreat.
     // Radius comes from the species sight rule; grazers never contribute.
     animal_state_risk: (700, 0, 300, 1000, 1000, 0),

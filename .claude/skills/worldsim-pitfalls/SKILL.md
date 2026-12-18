@@ -288,3 +288,19 @@ existing spatial index; test capped zones and separated worker groups. Retain
 explicit zone ownership. Skip candidate rescans when the
 open-work budget is already full. Source: ADR 0092;
 `rust/crates/sim-test/tests/chieftain_food.rs`.
+
+### Early social events precede hourly mood initialization
+
+The first MoodSystem pass is offset7; worldgen residents may not have Mood when
+initial order admission runs. Reuse `runtime::mood::initialize_moods` before a
+public refusal instead of filtering only existing components. Keep saved-band
+transition deduplication separate from chronicle presentation. Source: ADR 0093;
+`rust/crates/sim-test/tests/colony_obedience.rs`.
+
+### Korean chronicle assertions include rendering joiners
+
+ChronicleText.loc applies KoreanText.words, which inserts U+2060 between Hangul
+syllables. Compare visible-text expectations after removing U+2060 on both sides,
+as the existing food-evidence locale tests do; preserve literal score/content
+assertions and the production typography. Source: `tools/v8/test_locale_trf.gd`
+(public refusal W24.975 boundary); ADR 0093.

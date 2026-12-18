@@ -52,7 +52,12 @@ func _run() -> void:
 		print("TRF_TEST_FAIL no Locale autoload")
 	else:
 		locale.call("set_language", "ko")
+		_check("m2 ko refusal", ChronicleText.refusal_sentence({"subject": 1, "value": 24975, "cause": 2}, locale, true).replace("\u2060", ""),
+			ChronicleText.Names.present(1, "ko").replace("\u2060", "") + ": 지시를 공개 거부했습니다 (W 24.975 · 목격자 2명).")
 		_test_automatic_zone_notice(locale, "이 구역은 마을이 세운 계획이어서 지울 수 없어요.", "구역 2칸 지움")
+		var refusal_row: Dictionary = {"kind": 79, "subject": 1, "value": 24975, "cause": 2, "tick": 0}
+		_check("m2 refusal feed", ChronicleText.line(refusal_row, -1, locale, {"ticks_per_day": 1440}, true),
+			(ChronicleText.loc(locale, "CHRONICLE_DAY_FMT") % 1) + " · " + ChronicleText.refusal_sentence(refusal_row, locale))
 		_test_food_evidence(locale)
 		_check("ko table", str(locale.call("trf", "UI_BLUEPRINT_LOGS", {"delivered": 5, "needed": 12})), "통나무 5/12")
 		_check("ko count", str(locale.call("trf", "UI_ORDER_RESULT_COUNT", {"count": 15})), "15개")
@@ -91,6 +96,8 @@ func _run() -> void:
 		_check_food_chronicle(locale, 27, "구운 뿌리를")
 		_check_food_chronicle(locale, 23, "죽을")
 		locale.call("set_language", "en")
+		_check("m2 en refusal", ChronicleText.refusal_sentence({"subject": 1, "value": 24975, "cause": 2}, locale, true).replace("\u2060", ""),
+			ChronicleText.Names.present(1, "en").replace("\u2060", "") + " publicly refused an order (W 24.975; 2 witnesses).")
 		_test_automatic_zone_notice(locale, "This zone is the village's own plan and stays in place.", "2 zone tiles removed")
 		_test_food_evidence(locale)
 		_check_food_chronicle(locale, 27, EconomyTextScript.item(locale, 27))

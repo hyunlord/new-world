@@ -1,9 +1,9 @@
 //! Event-boundary will inputs and held admission decisions for player-ordered jobs.
 //! Reads: Temperament, Sleep, Mood, Skills, wildlife species/state/position.
-//! Writes: chieftain held decisions after ordinary feasibility and needs admission.
+//! Writes: chieftain held decisions after ordinary feasibility and needs admission; witness Mood, refusal chronicle.
 use hecs::{Entity, World};
 use sim_core::colony::content::AnimalMechanic;
-use sim_core::colony::obedience::{HeldDecision, Inputs, Model, Term};
+use sim_core::colony::obedience::{Band, HeldDecision, Inputs, Model, Term};
 use sim_core::colony::{people::Mood, JobKind, SkillKind, Skills};
 use sim_core::components::{Agent, Sleep, Temperament};
 use sim_engine::SimResources;
@@ -125,7 +125,7 @@ pub fn candidate_inputs(
 /// A delayed offer retains its first deadline; a petition/refusal stays unreserved.
 /// The model is immutable authored data, while all decision clocks live in saved state.
 pub fn admit(
-    world: &World,
+    world: &mut World,
     res: &mut SimResources,
     entity: Entity,
     order: u64,
@@ -139,6 +139,7 @@ pub fn admit(
         return false;
     };
     let id = agent.id;
+    drop(agent);
     let skill = match kind {
         JobKind::Build { .. } | JobKind::Deliver { .. } | JobKind::Clear { .. } => SkillKind::Build,
         JobKind::Chop { .. } => SkillKind::Chop,
@@ -173,7 +174,12 @@ pub fn admit(
         inputs = untrained;
     }
     let tick = res.current_tick;
-    match res.chieftain.decisions.entry((order, id)) {
+    let was_refused = res
+        .chieftain
+        .decisions
+        .get(&(order, id))
+        .is_some_and(|held| held.evaluation().band == Band::Refuse);
+    let may_work = match res.chieftain.decisions.entry((order, id)) {
         std::collections::btree_map::Entry::Occupied(mut entry) => {
             let held = entry.get_mut();
             held.refresh(model, inputs, tick, false).is_ok() && held.may_work(tick)
@@ -184,7 +190,54 @@ pub fn admit(
             };
             entry.insert(held).may_work(tick)
         }
+    };
+    if !was_refused {
+        if let Some(held) = res.chieftain.decisions.get(&(order, id)) {
+            if held.evaluation().band == Band::Refuse {
+                public_refusal(world, res, model, entity, id, held.evaluation().score);
+            }
+        }
     }
+    may_work
+}
+
+fn public_refusal(
+    world: &mut World,
+    res: &mut SimResources,
+    model: &Model,
+    entity: Entity,
+    id: sim_core::components::AgentId,
+    score: i32,
+) {
+    use sim_core::chronicle::{ChronicleEntry, ChronicleKind};
+    use sim_core::components::Position;
+    crate::runtime::mood::initialize_moods(world, res);
+    let mut witnesses = Vec::new();
+    if let Ok(origin) = world.get::<&Position>(entity) {
+        witnesses = world
+            .query::<(&Agent, &Position)>()
+            .with::<&Mood>()
+            .iter()
+            .filter(|(_, (agent, pos))| {
+                agent.id != id
+                    && super::items::chebyshev((origin.x, origin.y), (pos.x, pos.y))
+                        <= model.refusal_radius()
+            })
+            .map(|(entity, (agent, _))| (agent.id, entity))
+            .collect();
+    }
+    witnesses.sort_unstable_by_key(|row| row.0);
+    for &(_, witness) in &witnesses {
+        if let Ok(mut mood) = world.get::<&mut Mood>(witness) {
+            model.witness_refusal(&mut mood);
+        }
+    }
+    res.chronicle.push(
+        ChronicleEntry::new(res.current_tick, ChronicleKind::OrderRefused)
+            .subject(id)
+            .value(i64::from(score))
+            .cause(u32::try_from(witnesses.len()).unwrap_or(u32::MAX)),
+    );
 }
 
 /// Whole work units for this tick at the held decision's fixed-point speed.

@@ -234,11 +234,14 @@ pub enum ChronicleKind {
     /// CONTENT1 (D-CONTENT1-10): a know-how craft failed. subject = crafter; cause = recipe
     /// code; value = the crafter's skill level.
     CraftFailed = 78,
+    /// M2-MIN: subject publicly refused a player assignment; value = will in
+    /// milli-points, cause = number of nearby mood-bearing witnesses affected.
+    OrderRefused = 79,
 }
 
 impl ChronicleKind {
     /// Every kind in discriminant order.
-    pub const ALL: [ChronicleKind; 79] = [
+    pub const ALL: [ChronicleKind; 80] = [
         Self::Born,
         Self::FoundingMember,
         Self::Paired,
@@ -318,6 +321,7 @@ impl ChronicleKind {
         Self::LeanNoKeepingFood,
         Self::CraftResumed,
         Self::CraftFailed,
+        Self::OrderRefused,
     ];
 
     /// Stable numeric discriminant.
@@ -407,6 +411,7 @@ impl ChronicleKind {
             Self::LeanNoKeepingFood => "lean_no_keeping_food",
             Self::CraftResumed => "craft_resumed",
             Self::CraftFailed => "craft_failed",
+            Self::OrderRefused => "order_refused",
         }
     }
 }
@@ -927,10 +932,12 @@ mod tests {
         // HOUSE1: kinds 74–75 appended.
         assert_eq!(ChronicleKind::HouseholdFormed.as_u8(), 74);
         assert_eq!(ChronicleKind::HouseOwnershipChanged.as_u8(), 75);
-        assert_eq!(ChronicleKind::ALL.len(), 79);
+        assert_eq!(ChronicleKind::OrderRefused.as_u8(), 79);
+        assert_eq!(ChronicleKind::OrderRefused.as_str(), "order_refused");
+        assert_eq!(ChronicleKind::ALL.len(), 80);
         let names: std::collections::BTreeSet<&str> =
             ChronicleKind::ALL.iter().map(|k| k.as_str()).collect();
-        assert_eq!(names.len(), 79);
+        assert_eq!(names.len(), 80);
         assert_eq!(DepartCause::TopUp.as_u8(), 4);
     }
 

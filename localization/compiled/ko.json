@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2210,
+    "active_key_count": 2211,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2210,
+    "key_count": 2211,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -882,6 +882,7 @@
     "LOOP_STEWARD_EXTENDED_TIP": "집사가 도구 만들기와 가르치기도 합니다 (기본: 꺼짐)",
     "LOOP_STEWARD_TOOLS": "도구 만들기",
     "LOOP_TEXT_SCALE": "글자 크기",
+    "M2_ORDER_REFUSED": "{person}: 지시를 공개 거부했습니다 (W {score} · 목격자 {witnesses}명).",
     "M4_CHANNEL_APPRENTICESHIP": "도제 가르치기",
     "M4_CHANNEL_ORAL": "저녁 이야기 (+10 %)",
     "M4_COND_CLAY_FMT": "캠프 {amount}칸 안에 점토 둑",

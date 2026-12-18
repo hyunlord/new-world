@@ -35,7 +35,7 @@ const Content = preload("res://scripts/ui/content_context.gd")
 const StoryText = preload("res://scripts/ui/story_text.gd")
 const NeighbourText = preload("res://scripts/ui/neighbour_text.gd")
 ## MindChoice (47) records only entry into the critical band; its node slot is not a display name.
-const LAST_KIND: int = 73
+const LAST_KIND: int = 79
 static var steward_labels: Dictionary = {}
 static var food_chronicle: Dictionary = {}
 ## M5 adds `index` (the entry's chronicle index) and its "→" link columns (absent in older reads: -1).
@@ -87,6 +87,14 @@ static func craft_wip_sentence(row: Dictionary, locale: Node) -> String:
 	var keys: Array[String] = ["C1_CHRON_CRAFT_RESUMED_OWN", "C1_CHRON_CRAFT_RESUMED_GONE", "C1_CHRON_CRAFT_RESUMED_RESERVE", "C1_CHRON_CRAFT_RESUMED_ORDERED"]
 	return loc(locale, keys[clampi(value & 0xFF, 0, 3)]).format({"person": who, "recipe": recipe,
 		"owner": person(int(row.get("other", -1)), locale), "cause": loc(locale, "C1_CRAFT_CAUSE_%d" % clampi(value >> 8, 0, 6))})
+
+
+## Public refusal uses the actual recorded score and witness count, never a UI evaluation.
+static func refusal_sentence(row: Dictionary, locale: Node, plain: bool = false) -> String:
+	var id: int = int(row.get("subject", -1))
+	var who: String = Names.present(id, language(locale)) if plain else person(id, locale)
+	return loc(locale, "M2_ORDER_REFUSED").format({"person": who,
+		"score": "%.3f" % (float(row.get("value", 0)) / 1000.0), "witnesses": int(row.get("cause", 0))})
 
 
 static func person(id: int, locale: Node) -> String:
@@ -205,6 +213,7 @@ static func sentence(row: Dictionary, viewed: int, locale: Node, info: Dictionar
 		75: return house_owner_sentence(value, cause, locale)
 		76: return loc(locale, "C1_CHRON_LEAN_NO_KEEPING_FOOD").format({"missing": value})
 		77, 78: return craft_wip_sentence(row, locale)
+		79: return refusal_sentence(row, locale)
 		54, 55, 56:
 			var crop: Dictionary = preload("res://scripts/ui/content_context.gd").row("crops", value)
 			var key: String = ["S1_CHRON_SOWN", "S1_CHRON_HARVEST", "S1_CHRON_FROST"][kind - 54]
@@ -458,7 +467,7 @@ static func line(row: Dictionary, viewed: int, locale: Node, info: Dictionary, w
 		return ""
 	var prefix: String = loc(locale, "CHRONICLE_DAY_FMT") % day(int(row.get("tick", 0)), info)
 	var kind: int = int(row.get("kind", -1))
-	var named: bool = kind in [20, 21, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 48] or (kind == 19 and int(row.get("cause", 0)) >= 1)
+	var named: bool = kind in [20, 21, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 48, 79] or (kind == 19 and int(row.get("cause", 0)) >= 1)
 	if world_feed and int(row.get("subject", -1)) >= 0 and int(row.get("porter_count", 0)) == 0 and not named:
 		text = person(int(row["subject"]), locale) + " — " + text
 	var why: String = why_link(row, locale) if with_why else ""
