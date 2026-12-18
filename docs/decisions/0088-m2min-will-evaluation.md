@@ -229,3 +229,13 @@ historical W. Arrival or loss of all destinations clears the existing component
 and therefore the display. Controlled fixtures and physical expiry/arrival tests
 are separate from natural-session acceptance. Evidence:
 `/Users/rexxa/work/v5m2-data/return-ui-20261219/`.
+
+
+### Threat holds on retained decisions (2026-12-19)
+Read `Fleeing` and `Drafted` ahead of queued rest, as return rows already do.
+Flight uses wildlife state rather than the person combat-pair set, so a generic
+Job target loses the actual reason. Reuse combat/commitment reason keys without
+changing W, simulation admission or saves. Regression checks preserve held
+decisions and read-only save bytes, including rest coexisting with flight/draft.
+Evidence: `/Users/rexxa/work/v5m2-data/hold-threat-20261219/`. No-decision
+feasibility, escorts/reassignment and natural-session acceptance remain pending.

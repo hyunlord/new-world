@@ -291,6 +291,19 @@ fn hold_reason(
     food: &sim_systems::runtime::food::choice::FoodChoiceIndex,
 ) -> &'static str {
     let world = &engine.world;
+    // Direct movement and flight retain priority while a rest remedy is queued.
+    if world
+        .get::<&sim_core::colony::people::Fleeing>(entity)
+        .is_ok()
+    {
+        return "combat";
+    }
+    if world
+        .get::<&sim_core::colony::people::Drafted>(entity)
+        .is_ok()
+    {
+        return "commitment";
+    }
     if sim_systems::runtime::jobs::order_rest::pending(world, entity) {
         return "rest_first";
     }

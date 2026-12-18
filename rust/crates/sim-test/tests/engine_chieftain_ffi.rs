@@ -350,6 +350,88 @@ fn current_holds_are_separate_from_saved_will_and_clear_without_mutating_reads()
         "combat"
     );
     engine.resources.combat_pairs.clear();
+    // Flight uses wildlife state, not the person-versus-person combat pair set.
+    engine
+        .world
+        .insert_one(
+            entity,
+            sim_core::colony::people::Fleeing {
+                until: 100,
+                from: 1,
+                to: tile,
+                since: 0,
+            },
+        )
+        .unwrap();
+    for state in [
+        AgentState::Idle,
+        AgentState::Seeking {
+            target: TargetKind::Job,
+        },
+        AgentState::Consuming {
+            target: TargetKind::Job,
+        },
+    ] {
+        engine.world.insert_one(entity, state).unwrap();
+        let before = save::save(&mut engine).unwrap();
+        let view = collect_chieftain(&engine);
+        assert_eq!(view.orders[0].decisions[0].hold_reason, "combat");
+        assert_eq!(view.orders[0].decisions[0].held, held);
+        assert_eq!(save::save(&mut engine).unwrap(), before);
+    }
+    engine
+        .world
+        .insert_one(
+            entity,
+            sim_core::colony::chieftain::OrderRest {
+                order: 0,
+                slept: false,
+            },
+        )
+        .unwrap();
+    let before = save::save(&mut engine).unwrap();
+    let view = collect_chieftain(&engine);
+    assert!(view.orders[0].decisions[0].rest_pending);
+    assert_eq!(view.orders[0].decisions[0].hold_reason, "combat");
+    assert_eq!(view.orders[0].decisions[0].held, held);
+    assert_eq!(save::save(&mut engine).unwrap(), before);
+    engine
+        .world
+        .remove_one::<sim_core::colony::people::Fleeing>(entity)
+        .unwrap();
+    engine.world.insert_one(entity, AgentState::Idle).unwrap();
+    engine
+        .world
+        .insert_one(
+            entity,
+            sim_core::colony::people::Drafted {
+                since: 0,
+                order: sim_core::colony::people::DraftOrder::Hold,
+                arming: None,
+            },
+        )
+        .unwrap();
+    let before = save::save(&mut engine).unwrap();
+    let view = collect_chieftain(&engine);
+    assert_eq!(view.orders[0].decisions[0].hold_reason, "commitment");
+    assert_eq!(view.orders[0].decisions[0].held, held);
+    assert_eq!(save::save(&mut engine).unwrap(), before);
+    engine
+        .world
+        .remove_one::<sim_core::colony::people::Drafted>(entity)
+        .unwrap();
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
+        "rest_first"
+    );
+    engine
+        .world
+        .remove_one::<sim_core::colony::chieftain::OrderRest>(entity)
+        .unwrap();
+    assert_eq!(
+        collect_chieftain(&engine).orders[0].decisions[0].hold_reason,
+        ""
+    );
     let day = sim_systems::runtime::mood::today(&engine.resources);
     engine
         .world

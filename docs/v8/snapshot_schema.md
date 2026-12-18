@@ -2759,7 +2759,7 @@ this getter, and no escort or alternative-candidate eligibility is invented.
 | `delta_milli` | int | predicted improvement from the held score |
 | `available` | bool | true for an eligible rest_first or extra_ration action; ration requires one fresh edible piece carried by the person or at their tile |
 | `rest_pending` | bool | actual rest request excuses this person from work until sleep recovery |
-| `hold_reason` | String | current rest_first, food, water, sleep, commitment, combat or breakdown hold; empty means no observed hold, not proof of task feasibility |
+| `hold_reason` | String | current rest_first, food, water, sleep, commitment (including draft), combat (including flight) or breakdown hold; empty means no observed hold, not proof of task feasibility |
 
 ### `cmd_order_rest_first(order: int, agent: int)`
 Recorded request for an eligible person to rest before resuming work. It never changes fatigue immediately.
