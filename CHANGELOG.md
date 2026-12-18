@@ -1,3 +1,9 @@
+## v5 M2-MIN — landing gate (2026-12-18)
+
+### Added
+
+- `tools/v8/gate_lite.sh`: sequential fail-fast MacBook/mux2 gate with per-step timings; preserves FAST release skips, daily sampled smoke, unchanged 8-seed crash detector and required Godot checks. Runtime acceptance is pending.
+
 ## M1b life-stage display — 2026-12-17
 
 ### Fixed
