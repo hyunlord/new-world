@@ -239,3 +239,12 @@ changing W, simulation admission or saves. Regression checks preserve held
 decisions and read-only save bytes, including rest coexisting with flight/draft.
 Evidence: `/Users/rexxa/work/v5m2-data/hold-threat-20261219/`. No-decision
 feasibility, escorts/reassignment and natural-session acceptance remain pending.
+
+### Terminal remedy eligibility (2026-12-19)
+Rest admission checked only an expedition's deadline, while ration admission separately
+checked physical stock. Before assignment retired a stock-complete order, the UI could
+still enable rest and record an unnecessary work exemption. Share the existing stock
+and deadline predicate with retirement; remove the ration-only duplicate. A regression
+first reproduced the enabled rest action, then verifies rejection, unchanged fatigue/W,
+read-only bridge eligibility and byte-identical command replay after save/load. No new
+saved state, UI text or simulation system; other unfinished M2 remedies remain pending.

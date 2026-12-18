@@ -255,11 +255,29 @@ pub(super) fn stock(world: &World, res: &SimResources, resource: ItemKind) -> u6
             .sum::<u64>()
 }
 
+/// One terminal predicate for retirement and command-time remedy eligibility.
+/// Stock is physical inventory, including carried goods, shelves and pots.
+pub(super) fn zone_ended(world: &World, res: &SimResources, kind: &OrderKind) -> bool {
+    let OrderKind::WorkZone {
+        resource,
+        until,
+        return_when,
+        ..
+    } = *kind
+    else {
+        return false;
+    };
+    res.current_tick >= until
+        || matches!(return_when, ReturnCondition::StockReached(n) if stock(world, res, resource) >= u64::from(n))
+}
+
 pub(super) fn retire_zones(world: &mut World, res: &mut SimResources) {
-    let ended: Vec<_> = res.chieftain.orders.iter().filter_map(|(&id, order)| {
-        let OrderKind::WorkZone { resource, until, return_when, .. } = order.kind else { return None; };
-        (res.current_tick >= until || matches!(return_when, ReturnCondition::StockReached(n) if stock(world, res, resource) >= u64::from(n))).then_some(id)
-    }).collect();
+    let ended: Vec<_> = res
+        .chieftain
+        .orders
+        .iter()
+        .filter_map(|(&id, order)| zone_ended(world, res, &order.kind).then_some(id))
+        .collect();
     if ended.is_empty() {
         return;
     }

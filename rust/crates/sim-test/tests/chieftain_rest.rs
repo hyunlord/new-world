@@ -72,6 +72,52 @@ fn fixture() -> (SimEngine, hecs::Entity, u64, (u32, u32)) {
 }
 
 #[test]
+fn stock_complete_expedition_rejects_rest_before_assignment_retires_its_record() {
+    let (mut engine, entity, agent, _) = fixture();
+    let stock = engine.resources.colony.ground_total(ItemKind::Log);
+    // Use a resource already physically present; the order remains until assignment.
+    let target = u32::try_from(stock).unwrap().max(1);
+    if stock == 0 {
+        engine.resources.colony.item_ledger.create(ItemKind::Log, 1);
+        sim_systems::runtime::jobs::items::put_items(
+            &mut engine.resources,
+            (1, 1),
+            sim_core::colony::ItemSpec::raw(ItemKind::Log, None),
+            1,
+        );
+    }
+    let order = engine.resources.chieftain.orders.get_mut(&0).unwrap();
+    let sim_core::colony::chieftain::OrderKind::WorkZone { return_when, .. } = &mut order.kind
+    else {
+        panic!("fixture expedition");
+    };
+    *return_when = ReturnCondition::StockReached(target);
+    let before = *engine.world.get::<&Sleep>(entity).unwrap();
+    let held = engine.resources.chieftain.decisions[&(0, agent)].clone();
+    assert!(!order_rest::available(
+        &engine.world,
+        &engine.resources,
+        0,
+        agent
+    ));
+    let saved = save::save(&mut engine).unwrap();
+    let mut loaded = save::load(&saved).unwrap();
+    let view = sim_bridge::ffi::chieftain::collect_chieftain(&loaded);
+    assert!(!view.orders[0].decisions[0].rest_available);
+    assert_eq!(save::save(&mut loaded).unwrap(), saved);
+    assert!(!submit(&mut engine, Command::OrderRestFirst { order: 0, agent }).accepted);
+    assert!(!submit(&mut loaded, Command::OrderRestFirst { order: 0, agent }).accepted);
+    assert_eq!(
+        save::save(&mut engine).unwrap(),
+        save::save(&mut loaded).unwrap()
+    );
+    assert!(!order_rest::pending(&engine.world, entity));
+    assert_eq!(*engine.world.get::<&Sleep>(entity).unwrap(), before);
+    assert_eq!(engine.resources.chieftain.decisions[&(0, agent)], held);
+    assert!(engine.resources.chieftain.orders.contains_key(&0));
+}
+
+#[test]
 fn rest_is_logged_without_changing_fatigue_and_rejects_invalid_requests() {
     let (mut engine, entity, agent, _) = fixture();
     let before = *engine.world.get::<&Sleep>(entity).unwrap();

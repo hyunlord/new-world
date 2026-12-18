@@ -1,3 +1,8 @@
+## v5 M2-MIN — reject remedies after expedition stock completion (2026-12-19)
+### Changed
+- Rest-first and extra-ration admission share the physical-stock/deadline predicate used by expedition retirement. A completed stock target rejects rest immediately, even before the next assignment tick removes its order record.
+- Reuse existing inventory accounting and UI eligibility; no new state, command, dependency or localization. Regression covers rejected commands, retained fatigue/W and byte-identical save/replay at the terminal boundary.
+
 ## v5 M2-MIN — threat holds in retained order decisions (2026-12-19)
 ### Changed
 - Existing flight and draft components explain current order holds as combat and commitment, ahead of queued rest and independently of saved W. Reuse existing reason keys; no new localization, state, commands or dependencies.

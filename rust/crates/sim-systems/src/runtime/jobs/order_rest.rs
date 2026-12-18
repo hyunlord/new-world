@@ -33,7 +33,7 @@ pub fn pending(world: &World, entity: Entity) -> bool {
     world.get::<&OrderRest>(entity).is_ok()
 }
 
-pub(super) fn active(res: &SimResources, order: u64) -> bool {
+pub(super) fn active(world: &World, res: &SimResources, order: u64) -> bool {
     if res.rules.colony.is_none() {
         return false;
     }
@@ -46,7 +46,7 @@ pub(super) fn active(res: &SimResources, order: u64) -> bool {
                 site.status == sim_core::colony::building_site::BuildingStatus::Building
             })
         }
-        OrderKind::WorkZone { until, .. } => res.current_tick < until,
+        OrderKind::WorkZone { .. } => !super::player_orders::zone_ended(world, res, &record.kind),
         OrderKind::FoodStock { .. } => true,
     }
 }
@@ -59,7 +59,7 @@ pub fn available(world: &World, res: &SimResources, order: u64, agent: AgentId) 
 
 /// Entity-indexed eligibility for callers that already resolved the resident once.
 pub fn available_for_entity(world: &World, res: &SimResources, order: u64, entity: Entity) -> bool {
-    if !active(res, order) {
+    if !active(world, res, order) {
         return false;
     }
     let Ok(agent) = world.get::<&Agent>(entity) else {
@@ -146,7 +146,7 @@ pub(super) fn refresh(world: &mut World, res: &mut SimResources) {
         let slept = rest.slept || sleeping;
         let completed = slept
             && fatigue(world, entity, model).is_some_and(|value| value <= model.rested_fatigue());
-        if !active(res, rest.order) || completed {
+        if !active(world, res, rest.order) || completed {
             let _ = world.remove_one::<OrderRest>(entity);
             if completed {
                 // The next feasible offer recomputes all actual inputs, including
@@ -211,7 +211,7 @@ mod tests {
                     completion_entry: None,
                 },
             );
-            assert!(!active(&engine.resources, 0));
+            assert!(!active(&engine.world, &engine.resources, 0));
             refresh(&mut engine.world, &mut engine.resources);
             assert!(!pending(&engine.world, entity));
             assert!(engine.resources.chieftain.orders.contains_key(&0));

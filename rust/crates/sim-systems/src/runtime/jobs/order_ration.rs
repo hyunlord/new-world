@@ -73,12 +73,7 @@ pub fn available_with_choices(
     entity: Entity,
     choices: &crate::runtime::food::choice::FoodChoiceIndex,
 ) -> bool {
-    if !super::order_rest::active(res, order) || granted(world, entity, order) {
-        return false;
-    }
-    if res.chieftain.orders.get(&order).is_some_and(|record| {
-        matches!(record.kind, sim_core::colony::chieftain::OrderKind::WorkZone { resource, return_when: sim_core::colony::chieftain::ReturnCondition::StockReached(target), .. } if super::player_orders::stock(world, res, resource) >= u64::from(target))
-    }) {
+    if !super::order_rest::active(world, res, order) || granted(world, entity, order) {
         return false;
     }
     let Ok(agent) = world.get::<&Agent>(entity) else {
