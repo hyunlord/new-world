@@ -1,3 +1,12 @@
+## v5 M2-MIN — completed expedition returns and readable order reasons (2026-12-19)
+### Added
+- Optional saved participation records actual zone Job assignment, so workers whose gathering already finished still return when the expedition ends. Never-assigned petitioners are excluded.
+- Log-only safe-order check for the existing 30-founder cohort: risk0, Accept30, W72.5; separate cloned-world candidate admissions avoid reservation censoring (not natural gameplay).
+### Changed
+- Reuse physical return/navigation and preserve unrelated current work and survival actions; track only live order IDs. No new system, dependency or UI keys.
+- D-M2-3: integer display for W, signed terms and remedy forecasts; the person Reason follows the actual order band/strongest displayed negative term or current hold, using readable disabled text. Stored bands and precise simulation scores are unchanged.
+- Historical saves cannot reconstruct already-completed participation; their active jobs retain the existing retirement fallback. Escorts, replacement, full prefilters, return UI and final owner-session evidence remain outstanding.
+
 ## v5 M2-MIN — physical extra-ration remedy (2026-12-19)
 ### Added
 - Recorded one-meal-per-person-per-order grant, paid through ordinary food consumption at the person's tile or from their own carry. The authored reward feeds real work admission; duplicate or stale grants reject.

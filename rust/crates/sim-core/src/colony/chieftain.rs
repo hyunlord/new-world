@@ -185,3 +185,11 @@ pub struct OrderRation {
     /// Orders for which this person already received the one-time additional meal.
     pub orders: BTreeSet<u64>,
 }
+
+/// Actual expedition assignments retained after their individual gathering jobs end.
+/// Optional format32 state; held will decisions alone never prove participation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderExpedition {
+    /// Active expeditions whose retirement still owes this person a return trip.
+    pub orders: BTreeSet<u64>,
+}

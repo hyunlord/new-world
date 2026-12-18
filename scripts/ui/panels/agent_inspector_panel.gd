@@ -293,6 +293,7 @@ func _ready() -> void:
 	_reason.pressed.connect(_open_reason)
 	_reason.add_theme_color_override("font_color", Color(CauseTooltips.RUST))
 	_reason.add_theme_color_override("font_hover_color", CauseTooltips.BONE)
+	_reason.add_theme_color_override("font_disabled_color", CauseTooltips.BONE)
 	_vbox.add_child(_reason)
 	add_child(_tooltips)
 	_porter_status = _make_label("")
@@ -1481,6 +1482,10 @@ func _refresh_mind() -> void:
 	var choice: String = _loc("MIND_REASON_UNAVAILABLE")
 	if recorded:
 		choice = str(get_node("../CausalPanel").call("_mind_name", str(_mind_snapshot.get("name_key", ""))))
+	var order_reason: String = ChieftainText.person_reason(_locale, SimReads.read(_world_sim, "get_chieftain_orders"), _selected_person)
+	if not order_reason.is_empty():
+		choice = order_reason
+		recorded = false
 	_reason.text = _loc("UI1_REASON").format({"reason": choice})
 	_reason.underline = LinkButton.UNDERLINE_MODE_ALWAYS if recorded else LinkButton.UNDERLINE_MODE_NEVER
 	_reason.disabled = not recorded

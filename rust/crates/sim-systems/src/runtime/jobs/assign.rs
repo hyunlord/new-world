@@ -1,8 +1,8 @@
 //! JobAssignSystem: gives available colonists a job — by work type: Craft > Build (deliver, then build) > Quarry > Chop > Split > Haul.
 //!
 //! Priority: 124 (`JOB_ASSIGN_PRIORITY`). Interval: 1 tick. Gate: `WorldRules.colony`.
-//! Reads: `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`, `OrderReturn`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will)
-//! Writes: `Job`, `OrderReturn` (physical expedition return), `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.designations` (standing food demand), `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions); `Mood` (public refusal witnesses), `chronicle`
+//! Reads: `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`, `OrderReturn`, `OrderExpedition`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will)
+//! Writes: `Job`, `OrderReturn` (physical expedition return), `OrderExpedition` (actual participants), `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.designations` (standing food demand), `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions); `Mood` (public refusal witnesses), `chronicle`
 //! Events: chronicle `OrderRefused` on entry into public refusal
 //!
 //! An agent is available when it is an adult or elder (no `Child`), not on a
@@ -2160,6 +2160,7 @@ impl RuntimeSystem for JobAssignSystem {
         }
         for (entity, job, goal) in taken {
             if world.insert(entity, (job, SeekTarget::new(goal))).is_ok() {
+                super::player_orders::assigned(world, resources, entity, job.kind);
                 let agent = world.get::<&Agent>(entity).ok().map(|agent| agent.id);
                 if let Some(agent) = agent {
                     crate::runtime::mind::job_origins::assigned(world, resources, agent, job);

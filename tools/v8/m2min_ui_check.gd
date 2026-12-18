@@ -97,18 +97,20 @@ func _run() -> void:
 		var inspector: Node = _main.get_node("UI/AgentInspectorPanel")
 		var status: Label = inspector.get("_chieftain_status")
 		_check("person card actual W", status.visible and status.text.contains("W "))
+		_check_person_reason(inspector, snapshot, person, "live ko")
 		inspector.close()
 	locale.set_language("en")
 	_panel.open()
 	await _shot("04-orders-en")
 	_check("result relocalized", str((_panel.get("_result") as Label).text) == "Order recorded.")
 	var boundary: String = Text.decision(locale, {"band": "refuse", "score_milli": 24975, "active": false}, false)
-	_check("fractional refusal exact", boundary.contains("24.975") and boundary.contains("Refuse"))
+	_check("integer rounding retains authoritative refusal", boundary.contains("W 25") and boundary.contains("Refuse") and not boundary.contains(".975"))
 	_check("unobserved person empty", Text.person(locale, snapshot, -999).is_empty())
 	_check("cancelled status explicit", Text.order_status(locale, {"status": "cancelled"}) == "Cancelled")
 	var delay: Dictionary = {"band": "delay", "score_milli": 50000, "ready_at": 100}
 	_check("delay tracks clock", Text.decision(locale, delay, false, 1) != Text.decision(locale, delay, false, 2))
 	_hold_text_checks(locale)
+	_order_reason_checks(locale)
 	if not OS.get_environment("M2_THIRTY_FIXTURE").is_empty():
 		await _thirty_flow()
 	if not OS.get_environment("M2_REST_FIXTURE").is_empty():
@@ -292,6 +294,7 @@ func _rest_flow() -> void:
 	locale.set_language("en")
 	inspector.show_person(selected)
 	_check("rest hold is separate from held W", (inspector.get("_chieftain_status") as Label).text.contains("On hold: Waiting for sleep recovery\nheld decision:"))
+	_check_person_reason(inspector, snapshot, selected, "rest en")
 	await _shot("07-rest-pending-en")
 	await _hold_order_layout("en")
 	inspector.show_person(selected)
@@ -336,13 +339,39 @@ func _rest_disables_work(snapshot: Dictionary, person: int) -> bool:
 	return found
 
 
+func _check_person_reason(inspector: Node, snapshot: Dictionary, person: int, label: String) -> void:
+	var locale: Node = root.get_node("Locale")
+	var reason: String = KoreanText.raw((inspector.get("_reason") as LinkButton).text)
+	var expected: String = Text.person_reason(locale, snapshot, person)
+	_check(label + " card reason agrees with W", not expected.is_empty() and reason == Text.loc(locale, "UI1_REASON").format({"reason": expected}) and not reason.contains(Text.loc(locale, "MIND_REASON_UNAVAILABLE")))
+
+
+func _order_reason_checks(locale: Node) -> void:
+	_check("integer scores round signed terms", Text.score(50000) == "50" and Text.score(-22500) == "-23" and Text.score(67499) == "67")
+	for language: String in ["en", "ko"]:
+		locale.set_language(language)
+		var row: Dictionary = {"agent_id": 7, "band": "delay", "score_milli": 64975, "active": false, "terms": [{"term": "legitimacy", "value_milli": 10000}, {"term": "fatigue", "value_milli": -22500}, {"term": "risk", "value_milli": -3000}]}
+		var snapshot: Dictionary = {"orders": [{"id": 2, "decisions": [row]}]}
+		var expected: String = Text.loc(locale, "M2_LAST_DECISION") + ": " + Text.band(locale, "delay") + " — " + Text.loc(locale, "M2_TERM_FATIGUE") + " -23"
+		_check(language + " reason names strongest negative", Text.person_reason(locale, snapshot, 7) == expected)
+		var shown: String = Text.decision(locale, row)
+		_check(language + " rounded W keeps stored delay band", shown.contains("W 65") and shown.contains(Text.loc(locale, "M2_BAND_DELAY")) and not shown.contains(".975"))
+		row["hold_reason"] = "food"
+		_check(language + " reason prioritizes current hold", Text.person_reason(locale, snapshot, 7) == Text.loc(locale, "M2_ON_HOLD").format({"reason": Text.loc(locale, "M2_HOLD_FOOD")}))
+		_check(language + " absent order retains ordinary reason", Text.person_reason(locale, snapshot, 99).is_empty())
+		var active: Dictionary = {"agent_id": 7, "band": "accept", "active": true}
+		snapshot["orders"].append({"id": 1, "decisions": [active]})
+		_check(language + " current work outranks newer held decision", Text.person_reason(locale, snapshot, 7) == Text.band(locale, "accept"))
+	locale.set_language("en")
+
+
 func _hold_text_checks(locale: Node) -> void:
 	for language: String in ["en", "ko"]:
 		locale.set_language(language)
 		for reason: String in Text.HOLDS:
 			var row: Dictionary = {"band": "refuse", "score_milli": 24975, "hold_reason": reason, "active": false}
 			var shown: String = Text.decision(locale, row, false)
-			_check(language + " hold separate " + reason, shown.begins_with("On hold:" if language == "en" else "보류:") and shown.contains("\n" + Text.loc(locale, "M2_LAST_DECISION") + ":") and shown.contains("24.975") and not shown.contains("M2_"))
+			_check(language + " hold separate " + reason, shown.begins_with("On hold:" if language == "en" else "보류:") and shown.contains("\n" + Text.loc(locale, "M2_LAST_DECISION") + ":") and shown.contains("W 25") and not shown.contains("M2_"))
 		var delay: Dictionary = {"band": "delay", "score_milli": 50000, "ready_at": 100, "hold_reason": "food"}
 		_check(language + " held need hides delay countdown", Text.decision(locale, delay, false, 1) == Text.decision(locale, delay, false, 2))
 		delay["hold_reason"] = ""
@@ -389,6 +418,7 @@ func _thirty_flow() -> void:
 	await _shot("09-thirty-actual-orders-ko")
 	for band: String in bands:
 		_panel.call("_inspect", int(bands[band]))
+		_check_person_reason(inspector, snapshot, int(bands[band]), "thirty " + band)
 		await _shot("10-thirty-person-" + band + "-ko")
 		inspector.close()
 	var file: FileAccess = FileAccess.open(_out.path_join("thirty-bridge.json"), FileAccess.WRITE)

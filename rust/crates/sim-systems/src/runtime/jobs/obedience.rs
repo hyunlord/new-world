@@ -124,6 +124,7 @@ pub fn candidate_inputs(
 /// Gate an already feasible player offer before it takes reservations or worker slots.
 /// A delayed offer retains its first deadline; a petition/refusal stays unreserved.
 /// The model is immutable authored data, while all decision clocks live in saved state.
+/// A queued return blocks new offers but lets an unrelated current job finish its commitment.
 pub fn admit(
     world: &mut World,
     res: &mut SimResources,
@@ -135,7 +136,10 @@ pub fn admit(
     if res.rules.colony.is_none()
         || !res.chieftain.orders.contains_key(&order)
         || super::order_rest::pending(world, entity)
-        || super::order_return::pending(world, entity)
+        || (super::order_return::pending(world, entity)
+            && !world
+                .get::<&sim_core::colony::Job>(entity)
+                .is_ok_and(|job| job.kind == kind))
     {
         return false;
     }

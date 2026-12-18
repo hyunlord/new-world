@@ -1,8 +1,8 @@
 //! Player order ownership, assignment caps and terminal expedition cleanup.
-//! Counts are derived from real jobs each assignment pass, never parallel saved state.
-use hecs::World;
+//! Counts come from real jobs; actual expedition participants persist until retirement.
+use hecs::{Entity, World};
 use sim_core::colony::building_site::{BuildingStatus, PiecePhase};
-use sim_core::colony::chieftain::{OrderKind, ReturnCondition};
+use sim_core::colony::chieftain::{OrderExpedition, OrderKind, ReturnCondition};
 use sim_core::colony::{CancelReason, Carry, Designation, ItemKind, Job, JobKind};
 use sim_core::components::{Agent, AgentState};
 use sim_core::spatial::ChunkIndex;
@@ -191,6 +191,28 @@ pub(super) fn counts(world: &World, res: &SimResources) -> BTreeMap<u64, usize> 
     counts
 }
 
+/// Remember a real assignment, never a merely accepted or petitioned offer.
+pub(super) fn assigned(world: &mut World, res: &SimResources, entity: Entity, kind: JobKind) {
+    let Some(order) = order_for(res, kind).filter(|id| {
+        res.chieftain
+            .orders
+            .get(id)
+            .is_some_and(|order| matches!(order.kind, OrderKind::WorkZone { .. }))
+    }) else {
+        return;
+    };
+    if let Ok(mut expedition) = world.get::<&mut OrderExpedition>(entity) {
+        expedition.orders.insert(order);
+        return;
+    }
+    let _ = world.insert_one(
+        entity,
+        OrderExpedition {
+            orders: [order].into_iter().collect(),
+        },
+    );
+}
+
 pub(super) fn has_room(res: &SimResources, counts: &BTreeMap<u64, usize>, kind: JobKind) -> bool {
     let Some(id) = order_for(res, kind) else {
         return true;
@@ -243,22 +265,39 @@ pub(super) fn retire_zones(world: &mut World, res: &mut SimResources) {
     }
     crate::runtime::nav::ensure(res);
     let mut workers: Vec<_> = world
-        .query::<(&Agent, &Job)>()
+        .query::<(&Agent, Option<&Job>, Option<&OrderExpedition>)>()
         .iter()
-        .filter(|(_, (_, job))| order_for(res, job.kind).is_some_and(|id| ended.contains(&id)))
-        .map(|(entity, (agent, job))| (agent.id, entity, *job))
+        .filter_map(|(entity, (agent, job, expedition))| {
+            let ended_job = job
+                .copied()
+                .filter(|job| order_for(res, job.kind).is_some_and(|id| ended.contains(&id)));
+            let participated = expedition
+                .is_some_and(|expedition| expedition.orders.iter().any(|id| ended.contains(id)));
+            (ended_job.is_some() || participated).then_some((agent.id, entity, ended_job))
+        })
         .collect();
     workers.sort_unstable_by_key(|row| row.0);
     for (_, entity, job) in workers {
-        // The decision pass may already have interrupted the job for survival.
-        // Release its resources without erasing the new action or destination.
-        let owns_state = world.get::<&AgentState>(entity).is_ok_and(|state| {
-            *state == super::execute::expected_state(job.kind, job.stage, false)
-        });
-        if owns_state {
-            super::cancel::cancel(world, res, entity, CancelReason::Command);
-        } else {
-            super::cancel::release_job(world, res, entity, CancelReason::Command);
+        if let Some(job) = job {
+            // Survival may already have interrupted this job. An unrelated newer
+            // job is a separate commitment and must keep its state and resources.
+            let owns_state = world.get::<&AgentState>(entity).is_ok_and(|state| {
+                *state == super::execute::expected_state(job.kind, job.stage, false)
+            });
+            if owns_state {
+                super::cancel::cancel(world, res, entity, CancelReason::Command);
+            } else {
+                super::cancel::release_job(world, res, entity, CancelReason::Command);
+            }
+        }
+        let empty = world
+            .get::<&mut OrderExpedition>(entity)
+            .is_ok_and(|mut expedition| {
+                expedition.orders.retain(|id| !ended.contains(id));
+                expedition.orders.is_empty()
+            });
+        if empty {
+            let _ = world.remove_one::<OrderExpedition>(entity);
         }
         super::order_return::begin(world, res, entity);
     }

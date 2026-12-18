@@ -220,6 +220,20 @@ fn dangerous_feasible_assignment_petitions_without_reserving_or_counting_a_job()
     assert!(engine.world.get::<&Job>(person).is_err());
     assert!(engine.resources.colony.reservations.is_empty());
     assert_eq!(engine.resources.colony.tallies.jobs_taken, 0);
+    // A held petition alone never proves expedition participation.
+    let bytes = sim_systems::save::save(&mut engine).unwrap();
+    let mut unassigned = load_job_fixture(&bytes);
+    unassigned
+        .resources
+        .building_kinds
+        .insert((20, 20), sim_core::components::BuildingKind::Hearth);
+    assign(&mut unassigned, 1000);
+    assert!(unassigned
+        .world
+        .query::<&sim_core::colony::chieftain::OrderReturn>()
+        .iter()
+        .next()
+        .is_none());
     engine.resources.colony.wildlife.animals.clear();
     assign(&mut engine, 1);
     assert!(engine.world.get::<&Job>(person).is_ok());
@@ -359,6 +373,51 @@ fn thirty_founders_receive_real_held_decisions_for_the_same_dangerous_order() {
         loaded.resources.chieftain.decisions,
         engine.resources.chieftain.decisions
     );
+    // D-M2-3 diagnostic only: the same cohort and nearby target without predators.
+    // Isolate each candidate so a one-tree reservation cannot censor later people.
+    if let Ok(out) = std::env::var("M2_SAFE_DECISIONS_OUT") {
+        let mut safe_rows = Vec::new();
+        let mut distribution = std::collections::BTreeMap::<String, usize>::new();
+        for &(agent, _, fear) in &residents {
+            let mut safe = sim_systems::save::load(&saved).unwrap();
+            safe.resources.colony.wildlife.animals.clear();
+            let mut people: Vec<_> = safe
+                .world
+                .query::<&Agent>()
+                .iter()
+                .map(|(entity, a)| (a.id, entity))
+                .collect();
+            people.sort_unstable_by_key(|row| row.0);
+            for (id, entity) in people {
+                let mut priorities = WorkPriorities::defaults(false);
+                priorities.levels.fill(0);
+                if id == agent {
+                    priorities.levels[usize::from(WorkType::Chop.code())] = 1;
+                }
+                safe.world.insert_one(entity, priorities).unwrap();
+            }
+            assign(&mut safe, 0);
+            let held = &safe.resources.chieftain.decisions[&(0, agent)];
+            let band = format!("{:?}", held.evaluation().band);
+            *distribution.entry(band.clone()).or_default() += 1;
+            let has_job = safe
+                .world
+                .query::<(&Agent, &Job)>()
+                .iter()
+                .any(|(_, (a, _))| a.id == agent);
+            let negative = Term::ALL.into_iter().zip(held.evaluation().contributions).filter(|(_, value)| *value < 0).min_by_key(|(_, value)| *value).map(|(term, value)| serde_json::json!({"term": format!("{term:?}"), "value_milli": value}));
+            safe_rows.push(serde_json::json!({"agent": agent, "fear_permille": fear, "risk_permille": held.inputs().get(Term::Risk), "score_milli": held.evaluation().score, "band": band, "has_job": has_job, "dominant_negative": negative}));
+        }
+        let report = serde_json::json!({"seed": seed, "founders": 30, "tile": tile,
+            "scope": "diagnostic only; same rested cohort and logged nearby order; predators removed (risk 0, not 0.1); one eligible candidate per cloned world avoids reservation censoring; not natural gameplay",
+            "distribution": distribution, "rows": safe_rows});
+        std::fs::write(
+            std::path::Path::new(&out).join("thirty-safe.json"),
+            serde_json::to_vec_pretty(&report).unwrap(),
+        )
+        .unwrap();
+        println!("M2_SAFE_CALIBRATION {report}");
+    }
     if let Ok(out) = std::env::var("M2_DECISIONS_OUT") {
         let out = std::path::Path::new(&out);
         std::fs::write(out.join("thirty-decisions.tsv"), &table).unwrap();
@@ -1348,4 +1407,231 @@ fn expedition_return_optional_codec_tracks_use_hash_and_empty_archetypes() {
         save::save(&mut engine).unwrap(),
         save::save(&mut loaded).unwrap()
     );
+}
+
+fn completed_expedition() -> (SimEngine, hecs::Entity, u64) {
+    let mut engine = job_world(30, 30);
+    engine
+        .resources
+        .building_kinds
+        .insert((1, 1), sim_core::components::BuildingKind::Hearth);
+    let person = rested_worker(&mut engine, 20, 20);
+    let order = zone(
+        &mut engine,
+        vec![(19, 19)],
+        1,
+        1000,
+        ReturnCondition::DaysElapsed,
+    );
+    run_until(&mut engine, 300, |e| {
+        !e.resources.colony.trees.contains_key(&(19, 19))
+    });
+    assert!(
+        !engine.resources.colony.trees.contains_key(&(19, 19)),
+        "real chop must finish"
+    );
+    assert!(job_of(&engine, person).is_none());
+    assert_eq!(ground_logs(&engine), 4);
+    assert!(engine.resources.chieftain.orders.contains_key(&order));
+    (engine, person, order)
+}
+
+#[test]
+fn completed_expedition_returns_at_deadline_or_stock_target() {
+    use sim_core::colony::chieftain::OrderReturn;
+    for stock_return in [false, true] {
+        let (mut engine, person, order) = completed_expedition();
+        if stock_return {
+            if let OrderKind::WorkZone { return_when, .. } = &mut engine
+                .resources
+                .chieftain
+                .orders
+                .get_mut(&order)
+                .unwrap()
+                .kind
+            {
+                *return_when = ReturnCondition::StockReached(4);
+            }
+        }
+        let before = tile_of(&engine, person);
+        let tick = if stock_return {
+            engine.current_tick()
+        } else {
+            1000
+        };
+        assign(&mut engine, tick);
+        assert!(!engine.resources.chieftain.orders.contains_key(&order));
+        assert_eq!(tile_of(&engine, person), before, "no teleport");
+        assert!(
+            engine.world.get::<&OrderReturn>(person).is_ok(),
+            "finished workers still owe the trip home"
+        );
+        run_until(&mut engine, 40, |e| tile_of(e, person) == (1, 1));
+        assert_eq!(tile_of(&engine, person), (1, 1));
+        assert!(engine.world.get::<&OrderReturn>(person).is_err());
+        assert_eq!(ground_logs(&engine), 4);
+    }
+}
+
+#[test]
+fn completed_expedition_survives_save_before_retirement() {
+    use sim_systems::runtime::agent::AgentMovementSystem;
+    use sim_systems::runtime::construction::ConstructionSystem;
+    use sim_systems::runtime::jobs::JobExecuteSystem;
+    use sim_systems::save;
+    let (mut engine, person, _) = completed_expedition();
+    let bytes = save::save(&mut engine).unwrap();
+    let mut restored = save::load_with(&bytes, |e| {
+        e.register_system(Box::new(AgentMovementSystem::new()));
+        e.register_system(Box::new(JobAssignSystem::new()));
+        e.register_system(Box::new(JobExecuteSystem::new()));
+        e.register_system(Box::new(ConstructionSystem::new()));
+    })
+    .unwrap();
+    assert_eq!(bytes, save::save(&mut restored).unwrap());
+    assign(&mut engine, 1000);
+    assign(&mut restored, 1000);
+    for _ in 0..40 {
+        tick_checked(&mut engine);
+        tick_checked(&mut restored);
+        assert_eq!(
+            save::save(&mut engine).unwrap(),
+            save::save(&mut restored).unwrap()
+        );
+        if tile_of(&engine, person) == (1, 1) {
+            break;
+        }
+    }
+    assert_eq!(
+        tile_of(&engine, person),
+        (1, 1),
+        "saved participation must survive completed Job removal"
+    );
+}
+
+#[test]
+fn completed_expedition_return_preserves_survival_destination() {
+    use sim_core::colony::chieftain::OrderReturn;
+    use sim_core::components::{SeekTarget, TargetKind};
+    let (mut engine, person, _) = completed_expedition();
+    let state = AgentState::Seeking {
+        target: TargetKind::Water,
+    };
+    engine
+        .world
+        .insert(person, (state, SeekTarget::new((25, 25))))
+        .unwrap();
+    assign(&mut engine, 1000);
+    assert_eq!(state_of(&engine, person), state);
+    assert_eq!(
+        engine.world.get::<&SeekTarget>(person).unwrap().tile,
+        (25, 25)
+    );
+    assert!(engine.world.get::<&OrderReturn>(person).is_ok());
+}
+
+#[test]
+fn completed_expedition_return_waits_for_unrelated_ordered_job() {
+    use sim_core::colony::chieftain::OrderReturn;
+    let (mut engine, person, first) = completed_expedition();
+    let second = zone(
+        &mut engine,
+        vec![(25, 25)],
+        1,
+        2000,
+        ReturnCondition::DaysElapsed,
+    );
+    let assigned_at = engine.current_tick();
+    assign(&mut engine, assigned_at);
+    let job = job_of(&engine, person).unwrap();
+    assert_eq!(job.kind, JobKind::Chop { tree: (25, 25) });
+    let state = state_of(&engine, person);
+    let id = engine.world.get::<&Agent>(person).unwrap().id;
+    let review = engine.resources.chieftain.decisions[&(second, id)].held_until();
+    assert!(review > assigned_at);
+    if let OrderKind::WorkZone { until, .. } = &mut engine
+        .resources
+        .chieftain
+        .orders
+        .get_mut(&first)
+        .unwrap()
+        .kind
+    {
+        *until = review;
+    }
+    assign(&mut engine, review);
+    assert!(!engine.resources.chieftain.orders.contains_key(&first));
+    assert!(engine.world.get::<&OrderReturn>(person).is_ok());
+    assert_eq!(
+        job_of(&engine, person),
+        Some(job),
+        "return must not cancel unrelated accepted work during W review"
+    );
+    assert_eq!(state_of(&engine, person), state);
+    assert_eq!(engine.resources.colony.reservations.len(), 1);
+    run_until(&mut engine, 100, |e| {
+        !e.resources.colony.trees.contains_key(&(25, 25))
+    });
+    assert!(!engine.resources.colony.trees.contains_key(&(25, 25)));
+    run_until(&mut engine, 40, |e| tile_of(e, person) == (1, 1));
+    assert_eq!(tile_of(&engine, person), (1, 1));
+    assert!(engine.resources.chieftain.orders.contains_key(&second));
+    assert_eq!(ground_logs(&engine), 8);
+}
+
+#[test]
+fn completed_expedition_optional_codec_hashes_membership_and_empty_archetypes() {
+    use sim_core::colony::chieftain::OrderExpedition;
+    use sim_systems::save;
+    let mut untouched = job_world(30, 30);
+    rested_worker(&mut untouched, 20, 20);
+    let has_codec = |engine: &mut SimEngine| {
+        let bytes = save::save(engine).unwrap();
+        bytes
+            .windows(b"OrderExpedition".len())
+            .any(|v| v == b"OrderExpedition")
+    };
+    assert!(!has_codec(&mut untouched));
+    let (mut engine, person, order) = completed_expedition();
+    assert!(has_codec(&mut engine));
+    let mut before = Vec::new();
+    save::world::write_entities(&engine.world, &mut before).unwrap();
+    engine
+        .world
+        .get::<&mut OrderExpedition>(person)
+        .unwrap()
+        .orders
+        .insert(order + 1);
+    let mut after = Vec::new();
+    save::world::write_entities(&engine.world, &mut after).unwrap();
+    assert_ne!(before, after, "participation affects the state hash");
+    engine
+        .world
+        .get::<&mut OrderExpedition>(person)
+        .unwrap()
+        .orders
+        .remove(&(order + 1));
+    assign(&mut engine, 1000);
+    assert!(engine.world.get::<&OrderExpedition>(person).is_err());
+    assert!(
+        has_codec(&mut engine),
+        "used empty archetypes retain layout identity"
+    );
+    let bytes = save::save(&mut engine).unwrap();
+    let mut restored = load_job_fixture(&bytes);
+    assert_eq!(bytes, save::save(&mut restored).unwrap());
+}
+
+fn load_job_fixture(bytes: &[u8]) -> SimEngine {
+    sim_systems::save::load_with(bytes, |e| {
+        e.register_system(Box::new(
+            sim_systems::runtime::agent::AgentMovementSystem::new(),
+        ));
+        e.register_system(Box::new(JobAssignSystem::new()));
+        e.register_system(Box::new(sim_systems::runtime::jobs::JobExecuteSystem::new()));
+        e.register_system(Box::new(
+            sim_systems::runtime::construction::ConstructionSystem::new(),
+        ));
+    })
+    .unwrap()
 }

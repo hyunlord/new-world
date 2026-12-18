@@ -11,7 +11,7 @@ static func loc(locale: Node, key: String) -> String:
 	return str(locale.call("ltr", key)) if locale != null else key
 
 static func score(value: int) -> String:
-	return "%.3f" % (float(value) / 1000.0)
+	return str(roundi(float(value) / 1000.0))
 
 static func family(locale: Node, value: String) -> String:
 	return loc(locale, str(FAMILIES.get(value, "UI_UNKNOWN")))
@@ -45,6 +45,39 @@ static func decision(locale: Node, row: Dictionary, details: bool = true, tick: 
 		if not row.get("remedies", []).is_empty():
 			text += "\n" + loc(locale, "M2_REMEDY_FORECAST_NOTE")
 	return text
+
+static func person_reason(locale: Node, snapshot: Dictionary, agent_id: int) -> String:
+	var selected: Dictionary = {}
+	var selected_order: int = -1
+	for order: Variant in snapshot.get("orders", []):
+		if order is not Dictionary:
+			continue
+		for row: Variant in order.get("decisions", []):
+			if row is not Dictionary or int(row.get("agent_id", -1)) != agent_id:
+				continue
+			var active: bool = bool(row.get("active", false))
+			var was_active: bool = bool(selected.get("active", false))
+			var order_id: int = int(order.get("id", 0))
+			if selected.is_empty() or (active and not was_active) or (active == was_active and order_id > selected_order):
+				selected = row
+				selected_order = order_id
+	if selected.is_empty():
+		return ""
+	var hold: String = str(selected.get("hold_reason", ""))
+	if hold.is_empty() and bool(selected.get("rest_pending", false)):
+		hold = "rest_first"
+	if not hold.is_empty():
+		return loc(locale, "M2_ON_HOLD").format({"reason": loc(locale, str(HOLDS.get(hold, "M2_HOLD_OTHER")))})
+	var summary: String = band(locale, str(selected.get("band", "")))
+	if not bool(selected.get("active", false)):
+		summary = loc(locale, "M2_LAST_DECISION") + ": " + summary
+	var negative: Dictionary = {}
+	for term: Variant in selected.get("terms", []):
+		if term is Dictionary and int(term.get("value_milli", 0)) < int(negative.get("value_milli", 0)):
+			negative = term
+	if not negative.is_empty():
+		summary += " — %s %s" % [loc(locale, str(TERMS.get(str(negative.get("term", "")), "UI_UNKNOWN"))), score(int(negative.get("value_milli", 0)))]
+	return summary
 
 static func person(locale: Node, snapshot: Dictionary, agent_id: int) -> String:
 	var lines := PackedStringArray()

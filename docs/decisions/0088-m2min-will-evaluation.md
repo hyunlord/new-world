@@ -172,3 +172,31 @@ The bridge exposes authoritative eligibility and the person card reuses remedy
 buttons with en/ko cost and receipt text. Predictions retain the D-M2-2 band rule.
 This bounded action is not remote food delivery or the final owner demonstration.
 Evidence: `/Users/rexxa/work/v5m2-data/ration-20261219/`.
+
+
+## Completed expedition participation (2026-12-19)
+
+Record order IDs only after actual Job assignment in an optional per-person
+component. Held will decisions are not evidence of participation: petitioners
+and delayed candidates may never work. At retirement, merge these IDs with
+active-job ownership, queue the existing physical return, and remove retired
+IDs. Preserve unrelated ongoing work and survival destinations; return waits
+behind those commitments. The named optional codec also feeds state hashing
+and retains used empty archetypes for exact save continuation. Existing saves
+without this component still load; completed historical participation cannot
+be inferred safely. Rejected: deriving membership from held W or retaining
+finished Jobs, which fabricates participation or reservations respectively.
+Evidence: `/Users/rexxa/work/v5m2-data/return-history-20261219/` (verification
+receipts recorded separately). No final playable or performance acceptance.
+
+D-M2-3 card presentation: round milli-point values only at display time, never
+reclassify the stored band from rounded W. The Reason line selects current work
+before newer retained decisions, labels inactive decisions as held, then summarizes its hold or band and largest
+displayed negative contribution. Preserve the ordinary mind reason only when
+no order decision exists; disabled non-link reasons reuse the bone foreground.
+No localization keys or simulation arithmetic changed. Map icons/bubbles,
+order summary remain separate work. The log-only safe diagnostic uses the same
+30 rested seed100 founders and nearby recorded order, with predators removed
+(risk 0 rather than 0.1). Each candidate is isolated in a cloned world to avoid
+reservation censoring: 30 actual jobs, Accept30, W72.5 each, no negative term.
+This is controlled admission evidence, not natural cohort gameplay.
