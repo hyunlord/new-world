@@ -483,7 +483,7 @@ static func order_marks(snapshot: Dictionary) -> Dictionary:
 		if order is not Dictionary or str(order.get("status", "")) not in ["active", "building"]:
 			continue
 		for raw: Variant in order.get("decisions", []):
-			if raw is not Dictionary:
+			if raw is not Dictionary or int(raw.get("reassigned_to", -1)) >= 0:
 				continue
 			var aid: int = int(raw.get("agent_id", -1))
 			var state: String = str(raw.get("band", ""))

@@ -136,6 +136,59 @@ pub fn candidate_inputs(
     )
 }
 
+/// Live inputs for a concrete feasible task, shared by previews and actual admission.
+pub fn task_inputs(
+    world: &World,
+    res: &SimResources,
+    model: &Model,
+    entity: Entity,
+    order: u64,
+    kind: JobKind,
+    site: (u32, u32),
+) -> Result<Inputs, &'static str> {
+    let skill = match kind {
+        JobKind::Build { .. } | JobKind::Deliver { .. } | JobKind::Clear { .. } => SkillKind::Build,
+        JobKind::Chop { .. } => SkillKind::Chop,
+        JobKind::Quarry { .. } => SkillKind::Quarry,
+        JobKind::DigClay { .. } | JobKind::Mine { .. } => SkillKind::Mining,
+        // Harvest has no skill mechanic; its fit is reset to the authored fallback below.
+        JobKind::Harvest { .. } => SkillKind::Build,
+        _ => return Err("unsupported order task"),
+    };
+    let extra_ration = super::order_ration::granted(world, entity, order);
+    let mut inputs = candidate_inputs(world, res, model, entity, skill, site, extra_ration)?;
+    // A delivery offer includes its remaining destination, so cancellation cannot
+    // immediately re-admit the same unsafe trip using only its safe pickup tile.
+    // Active ToDest reviews pass the destination as `site`, never the old source.
+    if let Some(destination) = kind.dest() {
+        let risk = inputs
+            .get(Term::Risk)
+            .max(site_risk(res, model, destination));
+        let Ok(with_destination) = inputs.with(Term::Risk, risk) else {
+            return Err("invalid order inputs");
+        };
+        inputs = with_destination;
+    }
+    if matches!(kind, JobKind::Harvest { .. }) {
+        let Ok(untrained) = inputs.with(Term::Fit, model.defaults().get(Term::Fit)) else {
+            return Err("invalid order inputs");
+        };
+        inputs = untrained;
+    }
+    if super::order_escorts::protected(world, res, entity, order, site, model) {
+        let Ok(guarded) = inputs.with(
+            Term::Risk,
+            inputs
+                .get(Term::Risk)
+                .saturating_sub(model.escort_risk_reduction()),
+        ) else {
+            return Err("invalid order inputs");
+        };
+        inputs = guarded;
+    }
+    Ok(inputs)
+}
+
 /// Gate an already feasible player offer before it takes reservations or worker slots.
 /// A delayed offer retains its first deadline; a petition/refusal stays unreserved.
 /// The model is immutable authored data, while all decision clocks live in saved state.
@@ -150,6 +203,7 @@ pub fn admit(
 ) -> bool {
     if res.rules.colony.is_none()
         || !res.chieftain.orders.contains_key(&order)
+        || super::order_reassign::exempt(world, entity, order)
         || super::order_rest::pending(world, entity)
         || (super::order_return::pending(world, entity)
             && !world
@@ -163,52 +217,12 @@ pub fn admit(
     };
     let id = agent.id;
     drop(agent);
-    let skill = match kind {
-        JobKind::Build { .. } | JobKind::Deliver { .. } | JobKind::Clear { .. } => SkillKind::Build,
-        JobKind::Chop { .. } => SkillKind::Chop,
-        JobKind::Quarry { .. } => SkillKind::Quarry,
-        JobKind::DigClay { .. } | JobKind::Mine { .. } => SkillKind::Mining,
-        // Harvest has no skill mechanic; its fit is reset to the authored fallback below.
-        JobKind::Harvest { .. } => SkillKind::Build,
-        _ => return false,
-    };
     let Some(model) = model() else {
         return false;
     };
-    let extra_ration = super::order_ration::granted(world, entity, order);
-    let Ok(mut inputs) = candidate_inputs(world, res, model, entity, skill, site, extra_ration)
-    else {
+    let Ok(inputs) = task_inputs(world, res, model, entity, order, kind, site) else {
         return false;
     };
-    // A delivery offer includes its remaining destination, so cancellation cannot
-    // immediately re-admit the same unsafe trip using only its safe pickup tile.
-    // Active ToDest reviews pass the destination as `site`, never the old source.
-    if let Some(destination) = kind.dest() {
-        let risk = inputs
-            .get(Term::Risk)
-            .max(site_risk(res, model, destination));
-        let Ok(with_destination) = inputs.with(Term::Risk, risk) else {
-            return false;
-        };
-        inputs = with_destination;
-    }
-    if matches!(kind, JobKind::Harvest { .. }) {
-        let Ok(untrained) = inputs.with(Term::Fit, model.defaults().get(Term::Fit)) else {
-            return false;
-        };
-        inputs = untrained;
-    }
-    if super::order_escorts::protected(world, res, entity, order, site, model) {
-        let Ok(guarded) = inputs.with(
-            Term::Risk,
-            inputs
-                .get(Term::Risk)
-                .saturating_sub(model.escort_risk_reduction()),
-        ) else {
-            return false;
-        };
-        inputs = guarded;
-    }
     let tick = res.current_tick;
     let was_refused = res
         .chieftain

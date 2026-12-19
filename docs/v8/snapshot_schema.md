@@ -2710,8 +2710,8 @@ prove a current assignment, feasibility, or work. `may_work` describes only the 
 Food progress counts raw stored edible units and ignores future spoilage, unlike the staffing
 forecast; a full stock bar does not prove the target is satisfied. Expedition progress is elapsed
 time, not completed harvesting or physical return. Remedies are exact held-input counterfactuals
-using the shared evaluator, displayed as unavailable previews. No action is implemented by
-this getter, and no escort or alternative-candidate eligibility is invented.
+using the shared evaluator; runtime-eligible actions are executable through recorded commands.
+This getter performs no mutation. Work-zone replacement candidates pass runtime feasibility.
 
 | key | type | meaning |
 |---|---|---|
@@ -2755,9 +2755,11 @@ this getter, and no escort or alternative-candidate eligibility is invented.
 | `term` | String | legitimacy, duty, trust, reward, fit, risk, fear, fatigue, discontent, value_conflict |
 | `value_milli` | int | exact signed W contribution |
 | `remedies` | Array[Dictionary] | at most two positive-improvement preview rows |
-| `kind` | String | extra_ration, rest_first, or eligible escorts; pick_someone_else remains unavailable |
+| `kind` | String | extra_ration, rest_first, escorts, or pick_someone_else |
+| `replacement_id` | int | exact eligible AgentId, present only on pick_someone_else remedy rows |
+| `reassigned_to` | int | recorded replacement AgentId on decision rows; -1 if none. Replaced source rows are historical and excluded from current badges/counts |
 | `delta_milli` | int | predicted improvement from the held score |
-| `available` | bool | true for eligible rest_first, extra_ration or escorts; ration needs one local edible piece, escorts need two free armed adults and a reachable work-zone task |
+| `available` | bool | true for runtime-eligible rest_first, extra_ration, escorts or pick_someone_else; replacement is work-zone only and names a feasible free resident |
 | `rest_pending` | bool | actual rest request excuses this person from work until sleep recovery |
 | `hold_reason` | String | current rest_first, food, water, sleep, commitment (including draft), combat (including flight) or breakdown hold; empty means no observed hold, not proof of task feasibility |
 
@@ -2791,3 +2793,13 @@ risk reduction applies only while both physically cover the task; it is never
 applied by the receipt or UI. Needs, death, terminal work and manual draft orders
 release ownership. Predators near the guarded task are attacked through existing
 combat. Returns the standard accepted/count/reason result (count 2 on success).
+
+
+### `cmd_order_reassign(order: int, agent: int, replacement: int)`
+
+Recorded work-zone replacement request for the exact person displayed by the preview.
+The runtime revalidates identity, target feasibility and order capacity; stale candidates
+reject without borrowing another resident. The saved source exemption removes repeat offers
+for this order. A pending replacement uses ordinary assignment, needs, will and reservations;
+a command receipt does not imply accepted W or physical movement. Negative bridge identities
+reject before submission. Returns the standard accepted/count/reason result.

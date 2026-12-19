@@ -2246,5 +2246,8 @@
   "M2_RETURN_HOME": "마을로 귀환 ({home_x}, {home_y})",
   "M2_REMEDY_ESCORTS": "호위 2명 배정",
   "M2_ESCORT_NOTE": "원정에 한해 쉬는 무장 성인 2명이 작업지를 지킵니다. 두 명이 도착해야 위험이 감소하며, 욕구와 직접 지시가 우선합니다.",
-  "M2_ESCORT_REQUESTED": "호위 2명이 작업지를 지키러 이동합니다."
+  "M2_ESCORT_REQUESTED": "호위 2명이 작업지를 지키러 이동합니다.",
+  "M2_REMEDY_REASSIGN": "주민 #{replacement_id}로 교체",
+  "M2_REASSIGNED": "주민 #{reassigned_to}에게 지시를 넘김",
+  "M2_REASSIGN_REQUESTED": "주민 #{replacement_id}로 교체를 요청했습니다."
 }

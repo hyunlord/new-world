@@ -122,6 +122,10 @@ fn decision_to_dict(view: &DecisionView, tick: u64) -> VarDictionary {
     let evaluation = view.held.evaluation();
     row.set("agent_id", number(view.agent_id));
     row.set("active", view.active);
+    row.set(
+        "reassigned_to",
+        view.reassigned_to.map(number).unwrap_or(-1),
+    );
     row.set("rest_pending", view.rest_pending);
     row.set("hold_reason", view.hold_reason);
     row.set("score_milli", i64::from(evaluation.score));
@@ -131,7 +135,7 @@ fn decision_to_dict(view: &DecisionView, tick: u64) -> VarDictionary {
     row.set("held_until", number(view.held.held_until()));
     row.set(
         "may_work",
-        view.hold_reason.is_empty() && view.held.may_work(tick),
+        view.reassigned_to.is_none() && view.hold_reason.is_empty() && view.held.may_work(tick),
     );
     let mut terms: Array<VarDictionary> = Array::new();
     for (term, value) in evaluation.top_terms() {
@@ -153,6 +157,9 @@ fn decision_to_dict(view: &DecisionView, tick: u64) -> VarDictionary {
                 Remedy::PickSomeoneElse(_) => "pick_someone_else",
             },
         );
+        if let Remedy::PickSomeoneElse(id) = prediction.remedy {
+            remedy.set("replacement_id", number(id));
+        }
         remedy.set("delta_milli", i64::from(prediction.delta));
         remedy.set("score_milli", i64::from(prediction.evaluation.score));
         remedy.set("band", band_name(prediction.evaluation.band));
@@ -162,7 +169,7 @@ fn decision_to_dict(view: &DecisionView, tick: u64) -> VarDictionary {
                 Remedy::RestFirst => view.rest_available,
                 Remedy::ExtraRation => view.ration_available,
                 Remedy::Escorts => view.escorts_available,
-                _ => false,
+                Remedy::PickSomeoneElse(_) => true,
             },
         );
         remedies.push(&remedy);

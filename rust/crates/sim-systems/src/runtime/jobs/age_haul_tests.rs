@@ -34,6 +34,8 @@ pub(super) fn put(res: &mut SimResources, tile: (u32, u32), spec: ItemSpec, born
     food::create_ground(res, tile, spec, 2, born, food::FoodSource::Debug).expect("food");
 }
 fn pick(res: &SimResources, pos: (u32, u32), ex: &mut Exhausted) -> Option<Pick> {
+    let mut world = World::new();
+    let entity = world.spawn(());
     let ctx = Ctx {
         order_counts: &BTreeMap::new(),
         rule: res.rules.colony.as_ref().unwrap(),
@@ -45,7 +47,8 @@ fn pick(res: &SimResources, pos: (u32, u32), ex: &mut Exhausted) -> Option<Pick>
         made: &BTreeMap::new(),
         deadwood: &std::cell::OnceCell::new(),
         pot_sources: &std::cell::OnceCell::new(),
-        world: &World::new(),
+        world: &world,
+        entity,
         by_jobs: false,
         gather_short: &std::cell::Cell::new(None),
         hearth: &std::cell::OnceCell::new(),

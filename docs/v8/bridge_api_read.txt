@@ -32,6 +32,7 @@ func WorldSimNode.cmd_erase_field
 func WorldSimNode.cmd_move_bill
 func WorldSimNode.cmd_order_build
 func WorldSimNode.cmd_order_escorts
+func WorldSimNode.cmd_order_reassign
 func WorldSimNode.cmd_order_extra_ration
 func WorldSimNode.cmd_order_food_stock
 func WorldSimNode.cmd_order_rest_first

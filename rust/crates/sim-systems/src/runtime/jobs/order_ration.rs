@@ -73,7 +73,10 @@ pub fn available_with_choices(
     entity: Entity,
     choices: &crate::runtime::food::choice::FoodChoiceIndex,
 ) -> bool {
-    if !super::order_rest::active(world, res, order) || granted(world, entity, order) {
+    if !super::order_rest::active(world, res, order)
+        || granted(world, entity, order)
+        || super::order_reassign::exempt(world, entity, order)
+    {
         return false;
     }
     let Ok(agent) = world.get::<&Agent>(entity) else {

@@ -292,3 +292,24 @@ badge; keep useful mixed/unmarked totals clear of the order rectangles. No sim,
 bridge, saved state, localization, or dependency change. Actual paused 30-person
 zoom checks and co-located renderer regressions preserve native snapshots.
 Isolated clustering timings are diagnostic only, not frame/tick acceptance.
+
+
+### Named work-zone replacement (2026-12-19)
+A replacement must represent a feasible physical task, not just a higher W.
+Share the existing task input constructor and assignment eligibility, choose one
+real work-zone target, then rank eligible residents by W and AgentId. Append a
+recorded command carrying source/order/replacement identities; stale previews
+reject instead of silently borrowing a different person. Persist only optional
+source-owned intent and order-specific exemption, leaving HeldDecision and the
+format-32 base layout unchanged. Ordinary assignment owns will delays, reservations,
+worker caps, needs and actual movement; no receipt fabricates acceptance.
+The bridge exposes the exact identity and predicted band. Replaced source rows
+remain historical but leave current response totals/map badges. Reuse the existing
+card and shared evaluator; no new service, system, dependency or parallel scheduler.
+This slice is work-zone only; build/food replacement and broad impossible-reason
+projection remain separate. Evidence is external under `reassign-20261219`.
+A pending alternate cannot itself delegate another task: reject the chain before
+creating source exemption, preserving the first promised assignment. Regression
+was observed red before this guard. Native pending/fulfilled saves preserve bridge
+views and replay bytes; the minimal four-system job fixture is not a native loader
+fixture. Window evidence is controlled, not final natural-play acceptance.

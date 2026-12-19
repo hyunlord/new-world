@@ -524,6 +524,15 @@ pub enum Command {
         /// Beneficiary identity, not ECS entity bits.
         agent: AgentId,
     },
+    /// Excuse one resident and dispatch the named eligible alternate to the same work-zone task.
+    OrderReassign {
+        /// Existing work-zone identity.
+        order: u64,
+        /// Source resident whose nonaccepted offer is being replaced.
+        agent: AgentId,
+        /// Exact eligible resident shown by the remedy preview.
+        replacement: AgentId,
+    },
 }
 
 impl Command {
@@ -592,6 +601,7 @@ impl Command {
             Self::OrderRestFirst { .. } => "order_rest_first",
             Self::OrderExtraRation { .. } => "order_extra_ration",
             Self::OrderEscorts { .. } => "order_escorts",
+            Self::OrderReassign { .. } => "order_reassign",
         }
     }
 }

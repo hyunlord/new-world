@@ -223,6 +223,14 @@ fn capture_registry(world: &World) -> Vec<ComponentCodec> {
             (codec.type_id)() != TypeId::of::<sim_core::colony::chieftain::OrderEscort>()
         });
     }
+    if !world
+        .archetypes()
+        .any(|a| a.has::<sim_core::colony::chieftain::OrderReassignment>())
+    {
+        codecs.retain(|codec| {
+            (codec.type_id)() != TypeId::of::<sim_core::colony::chieftain::OrderReassignment>()
+        });
+    }
     codecs
 }
 
@@ -282,6 +290,7 @@ pub fn registry() -> Vec<ComponentCodec> {
         codec::<sim_core::colony::chieftain::OrderRation>("OrderRation"),
         codec::<sim_core::colony::chieftain::OrderExpedition>("OrderExpedition"),
         codec::<sim_core::colony::chieftain::OrderEscort>("OrderEscort"),
+        codec::<sim_core::colony::chieftain::OrderReassignment>("OrderReassignment"),
     ]
 }
 

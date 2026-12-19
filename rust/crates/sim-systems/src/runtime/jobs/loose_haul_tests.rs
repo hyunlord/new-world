@@ -45,6 +45,8 @@ fn run(
     fuel: bool,
     frozen: bool,
 ) -> Option<Pick> {
+    let mut world = World::new();
+    let entity = world.spawn(());
     let ctx = Ctx {
         order_counts: &BTreeMap::new(),
         rule: res.rules.colony.as_ref().unwrap(),
@@ -56,7 +58,8 @@ fn run(
         made: &BTreeMap::new(),
         deadwood: &std::cell::OnceCell::new(),
         pot_sources: &std::cell::OnceCell::new(),
-        world: &World::new(),
+        world: &world,
+        entity,
         by_jobs: false,
         gather_short: &std::cell::Cell::new(None),
         hearth: &std::cell::OnceCell::new(),

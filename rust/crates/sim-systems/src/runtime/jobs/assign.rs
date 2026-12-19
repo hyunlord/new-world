@@ -1,8 +1,8 @@
 //! JobAssignSystem: gives available colonists a job — by work type: Craft > Build (deliver, then build) > Quarry > Chop > Split > Haul.
 //!
 //! Priority: 124 (`JOB_ASSIGN_PRIORITY`). Interval: 1 tick. Gate: `WorldRules.colony`.
-//! Reads: `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`, `OrderReturn`, `OrderExpedition`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will)
-//! Writes: `Job`, `OrderReturn` (physical expedition return), `OrderExpedition` (actual participants), `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.designations` (standing food demand), `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions); `Mood` (public refusal witnesses), `chronicle`
+//! Reads: `Agent`, `Position`, `AgentState`, `Job`, `Child`, `PorterTrip`, `Hunger`, `Thirst`, `Sleep`, `Temperament`, `OrderReturn`, `OrderExpedition`, `OrderReassignment`; `SimResources.colony` (trees, designations, ground items, zones, reservations, footprints), `combat_pairs`, `rules.colony`; colony sites (`ColonySite`, `MaterialNeeds`, `ConstructionSite`); `SimResources.chieftain` (player orders and held will)
+//! Writes: `Job`, `OrderReturn` (physical expedition return), `OrderExpedition` (actual participants), `OrderReassignment` (pending fulfillment/terminal cleanup), `SeekTarget`, `AgentState` (`Seeking { Job }`); `SimResources.colony.reservations`, `colony.designations` (standing food demand), `colony.tallies`, `spatial.colony` (rebuilt when the overlay changed); `chieftain` (terminal orders and held decisions); `Mood` (public refusal witnesses), `chronicle`
 //! Events: chronicle `OrderRefused` on entry into public refusal
 //!
 //! An agent is available when it is an adult or elder (no `Child`), not on a
@@ -49,6 +49,10 @@ use super::cancel::reserve;
 use super::food_transfers::haul_room as room_on;
 use super::items::{chebyshev, colony_sites, SiteView};
 use sim_core::colony::knowledge::{gates, Knowledge};
+
+mod reassign_offer;
+use reassign_offer::{available_for_work, designated_target, task_fetch};
+pub(super) use reassign_offer::{replacement_offer, replacement_target_exists};
 
 /// Priority of [`JobAssignSystem`].
 pub const JOB_ASSIGN_PRIORITY: u32 = 124;
@@ -212,6 +216,8 @@ enum Admission {
     Edible,
     /// Fill the player's minimum food staffing before ordinary discretionary work.
     FoodMinimum,
+    /// An explicit recorded replacement precedes discretionary work.
+    Reassign,
     /// PLAY0d option A (D-PLAY0-43): the last round of the tick: an idle person (hauling enabled)
     /// takes an open unclaimed harvest order, with no food-shortfall test.
     OpenHarvest,
@@ -235,7 +241,7 @@ fn domain_order(
             Admission::Edible | Admission::OpenHarvest | Admission::FoodMinimum => {
                 Some(Domain::Food)
             }
-            Admission::LooseFuel => None,
+            Admission::LooseFuel | Admission::Reassign => None,
             Admission::Normal | Admission::UrgentFuel => work.and_then(|w| data.domain_of(w)),
         };
         let (level, weight) =
@@ -507,6 +513,7 @@ struct Ctx<'a> {
     /// The agent's nav region (M3, ADR 0021): only targets reachable from it are offered.
     region: u32,
     agent: AgentId,
+    entity: Entity,
     /// The agent's practitioner bitset (M4; all bits without the knowledge rule).
     practice: KnowledgeMask,
     order_counts: &'a BTreeMap<u64, usize>,
@@ -592,6 +599,7 @@ fn pick_work_priority(
     };
     let permitted = |kind| {
         super::player_orders::has_room(res, ctx.order_counts, kind)
+            && super::order_reassign::permits(ctx.world, res, ctx.entity, kind)
             && build_priority
                 .is_none_or(|priority| super::player_orders::build_priority(res, kind) == priority)
     };
@@ -1008,14 +1016,8 @@ fn pick_work_priority(
             // C2-b: then the nearest marked, still-yielding ore deposit no one has taken.
             if may(sim_core::colony::Designation::Mine) {
                 let ore = |t: (u32, u32)| {
-                    colony.designations.get(&t) == Some(&sim_core::colony::Designation::Mine)
-                        && res
-                            .ore
-                            .deposits
-                            .get(&t)
-                            .is_some_and(|d| d.revealed && d.remaining > 0)
-                        && !colony.reservations.contains_key(&ReserveKey::Node(t))
-                        && reach(t)
+                    designated_target(res, JobKind::Mine { node: t }, ctx.region)
+                        && permitted(JobKind::Mine { node: t })
                 };
                 let found = search(
                     &index.mine,
@@ -1040,11 +1042,8 @@ fn pick_work_priority(
             }
             // M4: then the nearest marked clay bank no one has taken.
             let clay = |t: (u32, u32)| {
-                colony.designations.get(&t) == Some(&sim_core::colony::Designation::ClayPit)
-                    && colony.nodes.contains_key(&t)
+                designated_target(res, JobKind::DigClay { node: t }, ctx.region)
                     && permitted(JobKind::DigClay { node: t })
-                    && !colony.reservations.contains_key(&ReserveKey::Node(t))
-                    && reach(t)
             };
             search(
                 &index.clay,
@@ -1062,10 +1061,8 @@ fn pick_work_priority(
         }
         WorkType::Quarry => {
             let quarriable = |tile: (u32, u32)| {
-                colony.nodes.contains_key(&tile)
+                designated_target(res, JobKind::Quarry { node: tile }, ctx.region)
                     && permitted(JobKind::Quarry { node: tile })
-                    && !colony.reservations.contains_key(&ReserveKey::Node(tile))
-                    && reach(tile)
             };
             search(
                 &index.quarry,
@@ -1114,10 +1111,8 @@ fn pick_work_priority(
         WorkType::Chop => {
             // The nearest marked tree no one has taken.
             let choppable = |tile: (u32, u32)| {
-                colony.trees.contains_key(&tile)
+                designated_target(res, JobKind::Chop { tree: tile }, ctx.region)
                     && permitted(JobKind::Chop { tree: tile })
-                    && !colony.reservations.contains_key(&ReserveKey::Tree(tile))
-                    && reach(tile)
             };
             search(
                 &index.marked,
@@ -1613,6 +1608,7 @@ impl RuntimeSystem for JobAssignSystem {
         };
         super::player_orders::retire_zones(world, resources);
         super::order_rest::refresh(world, resources);
+        super::order_reassign::refresh(world, resources);
         crate::runtime::nav::ensure(resources);
         super::order_return::refresh(world, resources);
         crate::runtime::cultivation::update(resources);
@@ -1641,8 +1637,6 @@ impl RuntimeSystem for JobAssignSystem {
         // claim a reservation that the decision pass will immediately release.
         self.food.refresh(resources);
         super::obedience::refresh_active(world, resources, &self.food);
-        let in_combat = |id: AgentId| in_combat(resources, id);
-        let needy = |e: Entity| needy(world, resources, e, &self.food);
         let mut available: Vec<Row> = world
             .query::<(
                 &Agent,
@@ -1658,28 +1652,7 @@ impl RuntimeSystem for JobAssignSystem {
             .without::<&sim_core::colony::Carry>()
             .without::<&PorterTrip>()
             .iter()
-            // v5 M1b: children stay home; an adolescent apprentice (still a `Child`) works.
-            .filter(|(entity, _)| {
-                world.get::<&Child>(*entity).is_err()
-                    || crate::runtime::agent::aging::apprentice(world, resources, *entity)
-            })
-            .filter(|(_, (agent, _, state, _, _, _, _, _))| {
-                matches!(
-                    state,
-                    AgentState::Idle
-                        | AgentState::Seeking {
-                            target: TargetKind::Activity
-                        }
-                        | AgentState::Consuming {
-                            target: TargetKind::Activity
-                        }
-                ) && !in_combat(agent.id)
-            })
-            .filter(|(entity, _)| !needy(*entity))
-            .filter(|(entity, _)| !super::order_rest::pending(world, *entity))
-            .filter(|(entity, _)| !super::order_return::pending(world, *entity))
-            // M5 (ADR 0030): a person in a breakdown refuses jobs.
-            .filter(|(entity, _)| !crate::runtime::mood::broken(world, resources, *entity))
+            .filter(|(entity, _)| available_for_work(world, resources, *entity, &self.food))
             .map(
                 |(entity, (agent, pos, _, priorities, elder, tool, skills, knowledge))| {
                     let mut p = priorities
@@ -1804,7 +1777,20 @@ impl RuntimeSystem for JobAssignSystem {
         if food_short && food_minimum > food_workers {
             rounds.insert(0, (0, None, Admission::FoodMinimum));
         }
-        let mut assigned: std::collections::BTreeSet<AgentId> = std::collections::BTreeSet::new();
+        if world
+            .query::<&sim_core::colony::chieftain::OrderReassignment>()
+            .iter()
+            .next()
+            .is_some()
+        {
+            rounds.insert(0, (0, None, Admission::Reassign));
+        }
+        let pending: std::collections::BTreeSet<_> = available
+            .iter()
+            .filter_map(|row| super::order_reassign::pending(world, row.0).map(|_| row.0))
+            .collect();
+        // Lessons and dressing cannot borrow someone promised by a recorded replacement.
+        let mut assigned = pending.clone();
         // M4: today's apprenticeship sessions first (both partners must be free).
         if let Some(k) = knowledge_rule {
             super::teach::assign(world, resources, &k, &mut assigned, &mut taken, &self.food);
@@ -1815,6 +1801,7 @@ impl RuntimeSystem for JobAssignSystem {
                 available.iter().map(|row| (row.0, row.1, row.2)).collect();
             super::hunt::dress(world, resources, &free, &mut assigned, &mut taken);
         }
+        assigned.retain(|id| !pending.contains(id));
         // The skills of the crafts on offer (active bills of work type Craft), for the craft round's order.
         let mut craft_skills: Vec<SkillKind> = resources
             .colony
@@ -1832,6 +1819,7 @@ impl RuntimeSystem for JobAssignSystem {
                 .iter()
                 .filter(|row| {
                     !assigned.contains(&row.0)
+                        && pending.contains(&row.0) == matches!(admission, Admission::Reassign)
                         && work.is_none_or(|w| row.3.level(w) == pass)
                         && (!matches!(admission, Admission::OpenHarvest | Admission::FoodMinimum)
                             || row.3.level(WorkType::Haul) > 0)
@@ -1862,7 +1850,7 @@ impl RuntimeSystem for JobAssignSystem {
                     )
                 });
             }
-            'person: for &&(id, entity, pos, priorities, has_tool, _, practice) in &order {
+            'person: for &&(id, entity, pos, priorities, _has_tool, _, practice) in &order {
                 if matches!(admission, Admission::FoodMinimum) && food_workers >= food_minimum {
                     break;
                 }
@@ -1883,12 +1871,35 @@ impl RuntimeSystem for JobAssignSystem {
                     region: resources.nav.region_of(pos),
                     practice,
                     agent: id,
+                    entity,
                     order_counts: &order_counts,
                 };
                 // FRAME1 F0: the PLAY0d bedtime re-offer was removed (it broke c2_chain_bronze); one offer per round.
                 let (kind, amount, item, fetch, target) = 'offer: {
-                    let ex = exhausted.entry(ctx.region).or_default();
-                    let found = if matches!(admission, Admission::LooseFuel) {
+                    // Exemptions differ by resident, so their search misses cannot be shared.
+                    let mut local_exhausted = Exhausted::default();
+                    let ex = if world
+                        .get::<&sim_core::colony::chieftain::OrderReassignment>(entity)
+                        .is_ok()
+                    {
+                        &mut local_exhausted
+                    } else {
+                        exhausted.entry(ctx.region).or_default()
+                    };
+                    let found = if matches!(admission, Admission::Reassign) {
+                        super::order_reassign::pending(world, id).and_then(|(order, kind)| {
+                            replacement_offer(
+                                world,
+                                resources,
+                                entity,
+                                order,
+                                kind.source(),
+                                &order_counts,
+                                &self.food,
+                            )
+                            .filter(|(actual, _, _)| *actual == kind)
+                        })
+                    } else if matches!(admission, Admission::LooseFuel) {
                         loose_haul(resources, &ctx, pos, ex, true)
                     } else if matches!(
                         admission,
@@ -1905,7 +1916,12 @@ impl RuntimeSystem for JobAssignSystem {
                             },
                             true,
                             |plant| {
-                                super::player_orders::has_room(
+                                super::order_reassign::permits(
+                                    world,
+                                    resources,
+                                    entity,
+                                    JobKind::Harvest { plant },
+                                ) && super::player_orders::has_room(
                                     resources,
                                     &order_counts,
                                     JobKind::Harvest { plant },
@@ -1954,7 +1970,12 @@ impl RuntimeSystem for JobAssignSystem {
                             },
                             true,
                             |plant| {
-                                super::player_orders::has_room(
+                                super::order_reassign::permits(
+                                    world,
+                                    resources,
+                                    entity,
+                                    JobKind::Harvest { plant },
+                                ) && super::player_orders::has_room(
                                     resources,
                                     &order_counts,
                                     JobKind::Harvest { plant },
@@ -2019,27 +2040,7 @@ impl RuntimeSystem for JobAssignSystem {
                     }
                     // A chopper without a tool stops for the best axe in a stockpile on the way;
                     // M5: a hunter without one for a spear (else a knife).
-                    let fetch = match (kind, rule.economy) {
-                        (JobKind::Chop { .. }, Some(e)) if !has_tool => {
-                            best_axe(resources, pos, e.axe_reach, None)
-                        }
-                        // C2-b: a chopper holding an axe stops for a faster cast-metal one.
-                        (JobKind::Chop { .. }, Some(e)) => world
-                            .get::<&Tool>(entity)
-                            .ok()
-                            .and_then(|t| {
-                                sim_core::colony::skills::axe_permille(
-                                    t.item.kind,
-                                    sim_core::colony::quality_bucket(t.item.quality),
-                                )
-                            })
-                            .and_then(|held| best_axe(resources, pos, e.axe_reach, Some(held))),
-                        (JobKind::Hunt { .. }, Some(e)) => {
-                            let held = world.get::<&Tool>(entity).ok().map(|t| t.item.kind);
-                            super::hunt::hunting_fetch(resources, pos, e.axe_reach, held)
-                        }
-                        _ => None,
-                    };
+                    let fetch = task_fetch(world, resources, entity, pos, kind);
                     // M5: a hunt walks to the deer's tile (its `source` is not a tile).
                     let target = match kind {
                         JobKind::Hunt { animal } => resources
@@ -2163,6 +2164,7 @@ impl RuntimeSystem for JobAssignSystem {
                 super::player_orders::assigned(world, resources, entity, job.kind);
                 let agent = world.get::<&Agent>(entity).ok().map(|agent| agent.id);
                 if let Some(agent) = agent {
+                    super::order_reassign::assigned(world, resources, agent, job.kind);
                     crate::runtime::mind::job_origins::assigned(world, resources, agent, job);
                 }
             }
@@ -2455,6 +2457,7 @@ mod play0_domain_tests {
             Admission::Edible => 3,
             Admission::OpenHarvest => 4,
             Admission::FoodMinimum => 5,
+            Admission::Reassign => 6,
         };
         (r.0, r.1, a)
     }

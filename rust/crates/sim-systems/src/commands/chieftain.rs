@@ -11,6 +11,14 @@ pub(super) fn apply(
     command: Command,
     tick: u64,
 ) -> CommandResult {
+    if let Command::OrderReassign {
+        order,
+        agent,
+        replacement,
+    } = command
+    {
+        return crate::runtime::jobs::order_reassign::apply(world, res, order, agent, replacement);
+    }
     if let Command::OrderEscorts { order, agent } = command {
         return crate::runtime::jobs::order_escorts::apply(world, res, order, agent);
     }

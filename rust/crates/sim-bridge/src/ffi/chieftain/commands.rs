@@ -117,3 +117,27 @@ pub fn submit_escorts(engine: &mut SimEngine, order: i64, agent: i64) -> Command
     };
     sim_systems::commands::submit(engine, Command::OrderEscorts { order, agent })
 }
+
+/// Request the exact previewed replacement through the replay log.
+pub fn submit_reassign(
+    engine: &mut SimEngine,
+    order: i64,
+    agent: i64,
+    replacement: i64,
+) -> CommandResult {
+    let (Ok(order), Ok(agent), Ok(replacement)) = (
+        u64::try_from(order),
+        u64::try_from(agent),
+        u64::try_from(replacement),
+    ) else {
+        return CommandResult::rejected(RejectReason::Unknown);
+    };
+    sim_systems::commands::submit(
+        engine,
+        Command::OrderReassign {
+            order,
+            agent,
+            replacement,
+        },
+    )
+}

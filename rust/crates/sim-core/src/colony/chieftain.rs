@@ -204,3 +204,21 @@ pub struct OrderEscort {
     /// Reachable resource post; updates to the beneficiary's actual job destination.
     pub post: (u32, u32),
 }
+
+/// Source-person exemptions and concrete replacement intents. Optional format32 state.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderReassignment {
+    /// The source stays excused for the lifetime of each order.
+    pub orders: BTreeMap<u64, ReplacementIntent>,
+}
+
+/// A named replacement for one actual gathering task; no reservation exists until admission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplacementIntent {
+    /// Stable identity of the chosen resident.
+    pub agent: AgentId,
+    /// Concrete target revalidated by ordinary job admission.
+    pub kind: super::JobKind,
+    /// Cleared only after assignment, target removal, or loss of the alternate.
+    pub pending: bool,
+}

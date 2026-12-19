@@ -59,7 +59,7 @@ pub fn available(world: &World, res: &SimResources, order: u64, agent: AgentId) 
 
 /// Entity-indexed eligibility for callers that already resolved the resident once.
 pub fn available_for_entity(world: &World, res: &SimResources, order: u64, entity: Entity) -> bool {
-    if !active(world, res, order) {
+    if !active(world, res, order) || super::order_reassign::exempt(world, entity, order) {
         return false;
     }
     let Ok(agent) = world.get::<&Agent>(entity) else {

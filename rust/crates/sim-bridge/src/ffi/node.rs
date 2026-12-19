@@ -1194,6 +1194,16 @@ impl WorldSimNode {
             agent,
         ))
     }
+    /// Request the exact eligible resident shown by the replacement preview.
+    #[func]
+    fn cmd_order_reassign(&mut self, order: i64, agent: i64, replacement: i64) -> VarDictionary {
+        result_to_dict(super::chieftain::submit_reassign(
+            &mut self.engine,
+            order,
+            agent,
+            replacement,
+        ))
+    }
     /// Order an existing template with bounded priority and workers.
     #[func]
     fn cmd_order_build(

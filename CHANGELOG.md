@@ -1,3 +1,10 @@
+## v5 M2-MIN — named expedition replacement (2026-12-19)
+### Added
+- Recorded work-zone replacement selects a feasible resident for one concrete resource task using the shared will evaluator. Optional saved intent retains the source's order-specific exemption while the replacement follows ordinary assignment, needs, reservations and movement.
+- Korean/English person-card action names the chosen resident. Historical source decisions remain visible, but no longer count as current responses or map badges. Stale choices reject rather than silently selecting someone else.
+### Changed
+- Reuse existing task inputs and assignment checks; no new dependency or runtime system. Build/food replacement, pre-decision impossible reasons and natural-play/final acceptance remain pending.
+
 ## v5 M2-MIN — real expedition escorts (2026-12-19)
 ### Added
 - Overlapping order icons merge into per-state count badges in screen space and separate again on zoom-in; mixed population counters remain readable.

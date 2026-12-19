@@ -101,6 +101,9 @@ fn choose(
     }
     let people = residents(world);
     let entity = *people.get(&beneficiary)?;
+    if super::order_reassign::exempt(world, entity, order) {
+        return None;
+    }
     let at = position(world, entity)?;
     let held = res.chieftain.decisions.get(&(order, beneficiary))?;
     if held.evaluation().band == Band::Accept || held.inputs().get(Term::Risk) == 0 {

@@ -33,6 +33,7 @@ pub mod livestock;
 pub mod obedience;
 pub mod order_escorts;
 pub mod order_ration;
+pub mod order_reassign;
 pub mod order_rest;
 pub mod order_return;
 pub mod player_orders;

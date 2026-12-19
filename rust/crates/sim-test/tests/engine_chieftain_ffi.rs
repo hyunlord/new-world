@@ -1,4 +1,5 @@
 //! Real-engine chieftain bridge contracts and a diagnostic thirty-resident danger comparison.
+mod colony_support;
 mod spine_support;
 
 use sim_bridge::ffi::chieftain::{
@@ -817,4 +818,106 @@ fn return_projection_marks_active_leisure_as_a_physical_commitment() {
         );
         assert_eq!(save::save(&mut engine).unwrap(), before);
     }
+}
+
+#[test]
+fn bridge_replacement_uses_exact_candidate_and_retains_source_history() {
+    use sim_bridge::ffi::chieftain::submit_reassign;
+    use sim_core::colony::chieftain::ReturnCondition;
+    use sim_core::colony::obedience::Remedy;
+    use sim_core::colony::{Command, WorkPriorities, WorkType};
+    use sim_engine::RuntimeSystem;
+    use sim_systems::runtime::jobs::JobAssignSystem;
+    let mut engine = colony_support::job_world(30, 30);
+    let source = colony_support::worker(&mut engine, 1, 1);
+    let other = colony_support::worker(&mut engine, 2, 1);
+    for (entity, fatigue) in [(source, 90.0), (other, 0.0)] {
+        let mut work = WorkPriorities::defaults(false);
+        work.levels.fill(0);
+        work.levels[WorkType::Chop.code() as usize] = 1;
+        engine
+            .world
+            .insert(
+                entity,
+                (
+                    Sleep::new(fatigue, 0.0),
+                    Temperament::from_axes([500; 4]),
+                    work,
+                ),
+            )
+            .unwrap();
+    }
+    engine
+        .world
+        .insert_one(
+            other,
+            AgentState::Consuming {
+                target: TargetKind::Water,
+            },
+        )
+        .unwrap();
+    colony_support::plant(&mut engine, (15, 15), 4);
+    engine.resources.colony.touch(true);
+    assert!(
+        submit(
+            &mut engine,
+            Command::OrderWorkZone {
+                resource: ItemKind::Log,
+                min: (15, 15),
+                max: (15, 15),
+                workers: 1,
+                days: 4,
+                return_when: ReturnCondition::DaysElapsed
+            }
+        )
+        .accepted
+    );
+    JobAssignSystem::new().tick(&mut engine.world, &mut engine.resources);
+    engine.world.insert_one(other, AgentState::Idle).unwrap();
+    let agent = engine.world.get::<&Agent>(source).unwrap().id;
+    let replacement = engine.world.get::<&Agent>(other).unwrap().id;
+    let before = save::save(&mut engine).unwrap();
+    let view = collect_chieftain(&engine);
+    let prediction = view.orders[0]
+        .decisions
+        .iter()
+        .find(|r| r.agent_id == agent)
+        .unwrap()
+        .remedies
+        .iter()
+        .find(|r| r.remedy == Remedy::PickSomeoneElse(replacement))
+        .unwrap()
+        .clone();
+    assert_eq!(
+        save::save(&mut engine).unwrap(),
+        before,
+        "preview must not mutate"
+    );
+    assert!(!submit_reassign(&mut engine, -1, agent as i64, replacement as i64).accepted);
+    assert!(!submit_reassign(&mut engine, 0, -1, replacement as i64).accepted);
+    assert!(!submit_reassign(&mut engine, 0, agent as i64, -1).accepted);
+    assert_eq!(
+        save::save(&mut engine).unwrap(),
+        before,
+        "transport errors do not log"
+    );
+    assert!(submit_reassign(&mut engine, 0, agent as i64, replacement as i64).accepted);
+    let view = collect_chieftain(&engine);
+    let source_row = view.orders[0]
+        .decisions
+        .iter()
+        .find(|r| r.agent_id == agent)
+        .unwrap();
+    assert_eq!(source_row.reassigned_to, Some(replacement));
+    assert!(!source_row.active);
+    assert!(source_row.remedies.is_empty());
+    JobAssignSystem::new().tick(&mut engine.world, &mut engine.resources);
+    let view = collect_chieftain(&engine);
+    let actual = view.orders[0]
+        .decisions
+        .iter()
+        .find(|r| r.agent_id == replacement)
+        .unwrap();
+    assert!(actual.active);
+    assert_eq!(actual.held.evaluation().band, prediction.evaluation.band);
 }

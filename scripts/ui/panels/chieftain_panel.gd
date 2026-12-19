@@ -254,7 +254,7 @@ static func feedback_summary(locale: Node, order: Dictionary) -> String:
 	var refusal_terms: Dictionary = {}
 	var assigned: int = 0
 	for row: Variant in order.get("decisions", []):
-		if row is not Dictionary:
+		if row is not Dictionary or int(row.get("reassigned_to", -1)) >= 0:
 			continue
 		if bool(row.get("active", false)):
 			assigned += 1

@@ -21,6 +21,8 @@ static func band(locale: Node, value: String) -> String:
 
 static func decision(locale: Node, row: Dictionary, details: bool = true, tick: int = 0) -> String:
 	var text: String = "%s · W %s" % [band(locale, str(row.get("band", ""))), score(int(row.get("score_milli", 0)))]
+	if int(row.get("reassigned_to", -1)) >= 0:
+		return loc(locale, "M2_REASSIGNED").format(row) + "\n" + loc(locale, "M2_LAST_DECISION") + ": " + text
 	var hold: String = str(row.get("hold_reason", ""))
 	if hold.is_empty() and bool(row.get("rest_pending", false)):
 		hold = "rest_first"
@@ -44,8 +46,8 @@ static func decision(locale: Node, row: Dictionary, details: bool = true, tick: 
 			text += "\n" + loc(locale, "M2_ESCORT_NOTE")
 		for raw: Variant in row.get("remedies", []):
 			if raw is Dictionary:
-				var key: String = str({"extra_ration": "M2_REMEDY_RATION", "rest_first": "M2_REMEDY_REST", "escorts": "M2_REMEDY_ESCORTS"}.get(str(raw.get("kind", "")), "M2_REMEDY_REST"))
-				text += "\n%s: +%s → W %s · %s" % [loc(locale, key), score(int(raw.get("delta_milli", 0))), score(int(raw.get("score_milli", 0))), band(locale, str(raw.get("band", "")))]
+				var key: String = str({"extra_ration": "M2_REMEDY_RATION", "rest_first": "M2_REMEDY_REST", "escorts": "M2_REMEDY_ESCORTS", "pick_someone_else": "M2_REMEDY_REASSIGN"}.get(str(raw.get("kind", "")), "M2_REMEDY_REST"))
+				text += "\n%s: +%s → W %s · %s" % [loc(locale, key).format(raw), score(int(raw.get("delta_milli", 0))), score(int(raw.get("score_milli", 0))), band(locale, str(raw.get("band", "")))]
 				if str(raw.get("kind", "")) == "extra_ration" and not bool(raw.get("available", false)):
 					text += "\n" + loc(locale, "M2_RATION_LOCAL_NOTE")
 		if not row.get("remedies", []).is_empty():
@@ -85,6 +87,8 @@ static func person_reason(locale: Node, snapshot: Dictionary, agent_id: int) -> 
 				selected_order = order_id
 	if selected.is_empty():
 		return ""
+	if int(selected.get("reassigned_to", -1)) >= 0:
+		return loc(locale, "M2_REASSIGNED").format(selected)
 	var hold: String = str(selected.get("hold_reason", ""))
 	if hold.is_empty() and bool(selected.get("rest_pending", false)):
 		hold = "rest_first"

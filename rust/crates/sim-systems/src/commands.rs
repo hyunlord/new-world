@@ -168,6 +168,7 @@ fn apply_inner(
         | Command::OrderFoodStock { .. }
         | Command::OrderWorkZone { .. }
         | Command::OrderEscorts { .. }
+        | Command::OrderReassign { .. }
         | Command::OrderExtraRation { .. }
         | Command::OrderRestFirst { .. }) => chieftain::apply(world, res, command, tick),
         Command::ZoneField { min, max, crop } => {
@@ -267,6 +268,7 @@ fn apply_inner(
                     | Command::OrderWorkZone { .. }
                     | Command::OrderRestFirst { .. }
                     | Command::OrderEscorts { .. }
+                    | Command::OrderReassign { .. }
                     | Command::OrderExtraRation { .. }
             ) {
                 return CommandResult::rejected(RejectReason::Unknown);

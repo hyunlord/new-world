@@ -1,6 +1,6 @@
 # Real-scene chieftain controls and authoritative display checkpoint.
 # SimReads: reset_world, advance_ticks, get_chieftain_orders; panel/tool command handlers.
-# Direct bridge: get_command_log(start) verifies recorded new-colony mode selections.
+# Direct bridge: get_command_log(start) checks recorded commands; get_chieftain_orders times uncached reads.
 extends SceneTree
 const KoreanText = preload("res://scripts/ui/mux/korean_text.gd")
 const Text = preload("res://scripts/ui/chieftain_text.gd")
@@ -127,6 +127,8 @@ func _run() -> void:
 		await _return_flow()
 	if not OS.get_environment("M2_ESCORT_FIXTURE").is_empty():
 		await _escort_flow()
+	if not OS.get_environment("M2_REASSIGN_FIXTURE").is_empty():
+		await _reassign_flow()
 	var file: FileAccess = FileAccess.open(_out.path_join("ui-check.json"), FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify({"failures": _failures, "snapshot": snapshot, "windowed": DisplayServer.get_name() != "headless"}, "  "))
@@ -425,6 +427,17 @@ func _thirty_flow() -> void:
 			bands[str(row.get("band", ""))] = int(row.get("agent_id", -1))
 	_check("thirty actual held decisions cross bridge", people.size() == 30)
 	_check("same danger produces different observed bands", bands.size() >= 2)
+	var getter_us: Array[int] = []
+	for _warmup: int in 5:
+		_world.get_chieftain_orders()
+	for _sample: int in 50:
+		var started: int = Time.get_ticks_usec()
+		_world.get_chieftain_orders()
+		getter_us.append(Time.get_ticks_usec() - started)
+	getter_us.sort()
+	var timing: FileAccess = FileAccess.open(_out.path_join("thirty-getter-timing.json"), FileAccess.WRITE)
+	if timing != null:
+		timing.store_string(JSON.stringify({"scope": "direct uncached bridge getter, paused controlled 30-person fixture; not frame or tick cost", "samples": 50, "median_us": getter_us[25], "p95_us": getter_us[47], "max_us": getter_us[49]}, "  "))
 	await _shot("09-thirty-actual-orders-ko")
 	await _map_capture(int(bands.values()[0]), "11-map-orders-ko")
 	await _cluster_zoom_flow(snapshot)
@@ -442,8 +455,8 @@ func _thirty_flow() -> void:
 		file.store_string(JSON.stringify({"fixture": "controlled thirty-person actual JobAssign admission; not natural colony acceptance", "snapshot": snapshot}, "  "))
 
 
-func _remedy_button(actions: VBoxContainer, key: String) -> Button:
-	var label: String = str(root.get_node("Locale").ltr(key))
+func _remedy_button(actions: VBoxContainer, key: String, fields: Dictionary = {}) -> Button:
+	var label: String = str(root.get_node("Locale").ltr(key)).format(fields)
 	for child: Node in actions.get_children():
 		if child is Button and KoreanText.raw(child.text).begins_with(label):
 			return child
@@ -897,3 +910,81 @@ func _escort_flow() -> void:
 	var evidence: FileAccess = FileAccess.open(_out.path_join("escort-final.json"), FileAccess.WRITE)
 	if evidence != null:
 		evidence.store_string(JSON.stringify({"fixture": "controlled native colony with full systems; not natural owner play", "person": selected, "order": order_id, "before": before, "prediction": prediction, "actual": actual, "ticks_until_work": ticks}, "  "))
+
+
+func _reassign_flow() -> void:
+	_check("load controlled replacement colony", bool(SimReads.mutate(_world, "load_world", [OS.get_environment("M2_REASSIGN_FIXTURE")])))
+	await process_frame
+	_world.set_sim_speed(0.0)
+	_panel.hide()
+	var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+	var source: int = -1
+	var order_id: int = -1
+	var prediction: Dictionary = {}
+	for order: Variant in snapshot.get("orders", []):
+		for row: Variant in order.get("decisions", []):
+			for remedy: Variant in row.get("remedies", []):
+				if remedy.get("kind", "") == "pick_someone_else" and bool(remedy.get("available", false)):
+					source = int(row.get("agent_id", -1))
+					order_id = int(order.get("id", -1))
+					prediction = remedy.duplicate(true)
+	var replacement: int = int(prediction.get("replacement_id", -1))
+	_check("replacement names different real person", source >= 0 and replacement >= 0 and source != replacement)
+	if source < 0 or replacement < 0:
+		return
+	var inspector: Control = _main.get_node("UI/AgentInspectorPanel")
+	var locale: Node = root.get_node("Locale")
+	var actions: VBoxContainer = inspector.get("_chieftain_actions")
+	for language: String in ["ko", "en"]:
+		locale.set_language(language)
+		inspector.show_person(source)
+		for _i: int in 4: await process_frame
+		var button: Button = _remedy_button(actions, "M2_REMEDY_REASSIGN", prediction)
+		_check("replacement button exact identity " + language, button != null)
+		if button == null: return
+		_check("replacement forecast localized " + language, KoreanText.raw((inspector.get("_chieftain_status") as Label).text).contains(locale.ltr("M2_REMEDY_REASSIGN").format(prediction)))
+		(inspector.get("_scroll") as ScrollContainer).ensure_control_visible(actions)
+		await _shot("20-replacement-action-" + language)
+	locale.set_language("ko")
+	inspector.show_person(source)
+	_remedy_button(actions, "M2_REMEDY_REASSIGN", prediction).pressed.emit()
+	_check("replacement receipt", KoreanText.raw((inspector.get("_chieftain_result") as Label).text) == locale.ltr("M2_REASSIGN_REQUESTED").format(prediction))
+	_check("replacement button removed", _remedy_button(actions, "M2_REMEDY_REASSIGN", prediction) == null)
+	snapshot = SimReads.read(_world, "get_chieftain_orders")
+	_check("source historical reason", Text.person_reason(locale, snapshot, source).contains(str(replacement)))
+	_check("source map refusal removed", not MapLabels.order_marks(snapshot).has(source))
+	for order: Variant in snapshot.get("orders", []):
+		if int(order.get("id", -1)) != order_id: continue
+		var without_source: Dictionary = order.duplicate(true)
+		without_source["decisions"] = order.get("decisions", []).filter(func(row: Dictionary) -> bool: return int(row.get("agent_id", -1)) != source)
+		_check("replaced source excluded from response summary", ChiefPanel.feedback_summary(locale, order) == ChiefPanel.feedback_summary(locale, without_source))
+	var log: Dictionary = _world.get_command_log(0)
+	var kinds: PackedStringArray = log.get("kinds", PackedStringArray())
+	var accepted: PackedByteArray = log.get("accepted", PackedByteArray())
+	var index: int = kinds.find("OrderReassign")
+	_check("replacement accepted command logged", index >= 0 and index < accepted.size() and accepted[index] == 1)
+	_check("repeat replacement rejects", not bool(SimReads.mutate(_world, "cmd_order_reassign", [order_id, source, replacement]).get("accepted", true)))
+	await _shot("21-replacement-source-ko")
+	var actual: Dictionary = {}
+	var ticks: int = 0
+	for _step: int in 360:
+		SimReads.mutate(_world, "advance_ticks", [1])
+		ticks += 1
+		snapshot = SimReads.read(_world, "get_chieftain_orders")
+		for order: Variant in snapshot.get("orders", []):
+			if int(order.get("id", -1)) != order_id: continue
+			for row: Variant in order.get("decisions", []):
+				if int(row.get("agent_id", -1)) == replacement and bool(row.get("active", false)):
+					actual = row.duplicate(true)
+		if not actual.is_empty(): break
+		await process_frame
+	_check("replacement actual job assigned", not actual.is_empty())
+	_check("replacement predicted band matches actual", not actual.is_empty() and prediction.get("band", "prediction missing") == actual.get("band", "actual missing"))
+	for language: String in ["ko", "en"]:
+		locale.set_language(language)
+		inspector.show_person(replacement)
+		(inspector.get("_scroll") as ScrollContainer).ensure_control_visible(inspector.get("_chieftain_status") as Control)
+		await _shot("22-replacement-working-" + language)
+	var evidence: FileAccess = FileAccess.open(_out.path_join("replacement-final.json"), FileAccess.WRITE)
+	if evidence != null:
+		evidence.store_string(JSON.stringify({"fixture": "controlled full-system colony; not natural owner play", "source": source, "replacement": replacement, "order": order_id, "prediction": prediction, "actual": actual, "ticks_until_work": ticks}, "  "))
