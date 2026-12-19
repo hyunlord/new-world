@@ -51,8 +51,9 @@ use super::items::{chebyshev, colony_sites, SiteView};
 use sim_core::colony::knowledge::{gates, Knowledge};
 
 mod reassign_offer;
-use reassign_offer::{available_for_work, designated_target, task_fetch};
+use reassign_offer::{available_for_work, designated_target, designation_known, task_fetch};
 pub(super) use reassign_offer::{replacement_offer, replacement_target_exists};
+pub use reassign_offer::{work_zone_prefilter, work_zone_targets, WorkZoneTargets};
 
 /// Priority of [`JobAssignSystem`].
 pub const JOB_ASSIGN_PRIORITY: u32 = 124;
@@ -1000,8 +1001,7 @@ fn pick_work_priority(
                     && super::space::diggable(res, t)
                     && reach(t)
             };
-            let may =
-                |d: sim_core::colony::Designation| gates().designation(d) & !ctx.practice == 0;
+            let may = |d: sim_core::colony::Designation| designation_known(d, ctx.practice);
             let dig = if may(sim_core::colony::Designation::Dig) {
                 search(&index.dig, pos, radius, ex.memo(Search::DigMark), |t, _| {
                     open(t)
@@ -1055,7 +1055,7 @@ fn pick_work_priority(
             .map(|(node, ())| (JobKind::DigClay { node }, 0, ItemKind::role("clay_output")))
         }
         WorkType::Quarry
-            if gates().designation(sim_core::colony::Designation::Quarry) & !ctx.practice != 0 =>
+            if !designation_known(sim_core::colony::Designation::Quarry, ctx.practice) =>
         {
             None
         }

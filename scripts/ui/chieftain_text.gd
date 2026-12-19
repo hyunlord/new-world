@@ -77,6 +77,20 @@ static func hold_for(snapshot: Dictionary, agent_id: int) -> Dictionary:
 			return row
 	return {}
 
+static func impossible(locale: Node, row: Dictionary) -> String:
+	var keys: Dictionary = {"path": "M2_BLOCK_PATH", "knowledge": "M2_BLOCK_KNOWLEDGE"}
+	return loc(locale, "M2_IMPOSSIBLE").format({"reason": loc(locale, str(keys.get(str(row.get("reason", "")), "UI_UNKNOWN")))})
+
+static func prefilters_for(locale: Node, snapshot: Dictionary, agent_id: int) -> String:
+	var lines := PackedStringArray()
+	for order: Variant in snapshot.get("orders", []):
+		if order is not Dictionary:
+			continue
+		for row: Variant in order.get("prefilters", []):
+			if row is Dictionary and int(row.get("agent_id", -1)) == agent_id:
+				lines.append("%s #%s · %s" % [family(locale, str(order.get("family", ""))), order.get("id", 0), impossible(locale, row)])
+	return "\n".join(lines)
+
 static func person_reason(locale: Node, snapshot: Dictionary, agent_id: int) -> String:
 	var trip: Dictionary = return_for(snapshot, agent_id)
 	if not trip.is_empty():
@@ -84,6 +98,9 @@ static func person_reason(locale: Node, snapshot: Dictionary, agent_id: int) -> 
 	var waiting_row: Dictionary = hold_for(snapshot, agent_id)
 	if not waiting_row.is_empty():
 		return waiting(locale, waiting_row)
+	var blocked: String = prefilters_for(locale, snapshot, agent_id)
+	if not blocked.is_empty():
+		return blocked
 	var selected: Dictionary = {}
 	var selected_order: int = -1
 	for order: Variant in snapshot.get("orders", []):
@@ -126,6 +143,9 @@ static func person(locale: Node, snapshot: Dictionary, agent_id: int) -> String:
 	var waiting_row: Dictionary = hold_for(snapshot, agent_id)
 	if not waiting_row.is_empty():
 		lines.append(waiting(locale, waiting_row))
+	var blocked: String = prefilters_for(locale, snapshot, agent_id)
+	if not blocked.is_empty():
+		lines.append(blocked)
 	for raw: Variant in snapshot.get("orders", []):
 		if raw is not Dictionary:
 			continue

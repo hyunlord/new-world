@@ -42,7 +42,8 @@ filters new autonomous projects. `rust/crates/sim-systems/src/runtime/jobs/obedi
 reads live components and species-backed task danger for the pure will model. Assignment
 admission and active decision reviews reuse the existing jobs system.
 `rust/crates/sim-bridge/src/ffi/chieftain/mod.rs` projects stored decisions and physical
-progress for `scripts/ui/panels/chieftain_panel.gd`; the existing inspector shares
+progress and scheduler-backed expedition prerequisites for
+`scripts/ui/panels/chieftain_panel.gd`; the existing inspector shares
 `scripts/ui/chieftain_text.gd`. Commands reuse SimReads and the map OrderTool.
 Rest-first reuses actual sleep. `rust/crates/sim-systems/src/runtime/jobs/order_ration.rs`
 consumes a local extra meal through the existing food ledger and records an optional

@@ -330,3 +330,16 @@ invariance. Window fixtures are controlled, not natural owner-session evidence.
 Broader path/material/tool/tech reasons require scheduler offer explanations;
 do not infer those from bridge placement previews. External evidence belongs to
 `/Users/rexxa/work/v5m2-data/preassignment-20261219/`.
+
+
+### Expedition prerequisites before will (2026-12-19)
+Project path and practitioner-knowledge blockers per resident and live work-zone
+order, using scheduler-owned target prerequisites. Emit a reason only when every
+live target still owned by that order fails these prerequisites; an alternative
+that passes suppresses the explanation. Reservations, staffing caps and optional
+axes are not impossibility. Exclude current holds and retained order decisions.
+Render selectable localized rows and person-card reasons separately from W and
+public refusal. No new saved state, command, runtime system or dependency.
+Build/material/tool-specific prerequisites are not inferred from placement
+previews and remain outstanding, as do build/food reassignment and final natural
+owner play. Evidence: `/Users/rexxa/work/v5m2-data/impossible-20261219/`.

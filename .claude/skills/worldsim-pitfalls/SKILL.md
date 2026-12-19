@@ -341,3 +341,11 @@ checkout's macos.debug points at target/game. Read the actual extension mapping
 and build that profile before import, smoke and captures; source-level FFI checks
 do not authenticate a loaded binary. Source: `sim_bridge.gdextension`,
 `tools/v8/m2min_ui_check.gd`; ADR 0088 rest checkpoint.
+
+### Prerequisite snapshots need an initialized navigation fixture
+
+Minimal job worlds do not install the colony navigation map at construction.
+Before testing a pre-tick knowledge explanation, install the intended CostMap;
+otherwise region zero correctly reports no path first. Use native colony worlds
+for saved UI fixtures and test missing-path transitions separately. Source:
+`rust/crates/sim-test/tests/chieftain_prefilters.rs`; ADR 0088 expedition prerequisites.

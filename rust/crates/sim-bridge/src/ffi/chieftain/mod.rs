@@ -58,6 +58,17 @@ pub struct OrderView {
     pub progress_total: u64,
     /// Retained per-person decisions sorted by AgentId.
     pub decisions: Vec<DecisionView>,
+    /// Proven pre-assignment blockers, separate from will decisions and membership.
+    pub prefilters: Vec<OrderPrefilterView>,
+}
+
+/// An available resident unable to reach or practise any live expedition target.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrderPrefilterView {
+    /// Stable person identity; never a snapshot row or entity bits.
+    pub agent_id: AgentId,
+    /// Scheduler prerequisite: path or knowledge. Never a public refusal.
+    pub reason: &'static str,
 }
 
 /// A pending physical trip, independent of the already-retired expedition record.
@@ -177,6 +188,7 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
             })
         })
         .collect();
+    let prefilter_targets = sim_systems::runtime::jobs::assign::work_zone_targets(res);
     let orders: Vec<OrderView> = res
         .chieftain
         .orders
@@ -316,6 +328,20 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
                 progress_done,
                 progress_total,
                 decisions,
+                prefilters: residents
+                    .iter()
+                    .filter_map(|(&agent_id, &entity)| {
+                        sim_systems::runtime::jobs::assign::work_zone_prefilter(
+                            &engine.world,
+                            res,
+                            entity,
+                            id,
+                            &food_choices,
+                            prefilter_targets.get(&id).map_or(&[], Vec::as_slice),
+                        )
+                        .map(|reason| OrderPrefilterView { agent_id, reason })
+                    })
+                    .collect(),
             }
         })
         .collect();

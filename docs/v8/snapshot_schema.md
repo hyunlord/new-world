@@ -2719,6 +2719,8 @@ This getter performs no mutation. Work-zone replacement candidates pass runtime 
 | `tick` | int | engine command boundary, completed ticks |
 | `resources` | Array[String] | sorted unique resource names yielded by current map trees, nonempty nodes and plants; admission still validates the chosen rectangle |
 | `orders` | Array[Dictionary] | retained orders; expired expeditions and superseded food targets are removed by simulation |
+| `prefilters` | Array[Dictionary] | per-order currently unavailable work-zone candidates, sorted by AgentId; only `agent_id` and `reason` (`path` or `knowledge`), no W/band/membership; empty for other families; emitted only when every live still-owned target fails path/knowledge prerequisites, omitted for current holds and retained decisions |
+| `reason` | String | prefilter prerequisite: `path` when no live owned target is reachable, otherwise `knowledge` when every reachable target lacks its practitioner gate; not a will decision |
 | `resident_holds` | Array[Dictionary] | residents waiting before any represented order decision/return, sorted by AgentId, only while a runtime-live order exists; rows contain only `agent_id` and `hold_reason`; excludes non-apprentice children; no W, band or per-order membership |
 | `returns` | Array[Dictionary] | pending physical returns sorted by AgentId, independently of retired orders; rows contain `agent_id`, `home_x`, `home_y` (int tile coordinates), `hold_reason` (String, same observed hold vocabulary as decisions); no will score or invented order association |
 | `home_x` | int | saved return destination tile x, in a returns row |

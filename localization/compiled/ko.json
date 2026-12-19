@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2298,
+    "active_key_count": 2301,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2298,
+    "key_count": 2301,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -888,6 +888,8 @@
     "M2_BAND_DELAY": "지연",
     "M2_BAND_PETITION": "청원",
     "M2_BAND_REFUSE": "거부",
+    "M2_BLOCK_KNOWLEDGE": "필요한 지식이 없음",
+    "M2_BLOCK_PATH": "이 구역에 도달 가능한 작업지가 없음",
     "M2_BUILD": "건설 지시",
     "M2_BUILD_PARAMETERS": "현장 {site} · 우선순위 {priority} · 최대 {max_workers}명",
     "M2_DAYS": "일수",
@@ -904,6 +906,7 @@
     "M2_HOLD_OTHER": "지금은 일을 시작할 수 없음",
     "M2_HOLD_SLEEP": "수면이 먼저 필요함",
     "M2_HOLD_WATER": "물을 먼저 마셔야 함",
+    "M2_IMPOSSIBLE": "배정 불가: {reason}",
     "M2_LAST_DECISION": "저장된 판단",
     "M2_MAX_WORKERS": "최대 인원",
     "M2_MIN_WORKERS": "최소 인원",

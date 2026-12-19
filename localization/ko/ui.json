@@ -2250,5 +2250,8 @@
   "M2_REMEDY_REASSIGN": "주민 #{replacement_id}로 교체",
   "M2_REASSIGNED": "주민 #{reassigned_to}에게 지시를 넘김",
   "M2_REASSIGN_REQUESTED": "주민 #{replacement_id}로 교체를 요청했습니다.",
-  "M2_WAITING_ASSIGNMENT": "배정 전 대기"
+  "M2_WAITING_ASSIGNMENT": "배정 전 대기",
+  "M2_IMPOSSIBLE": "배정 불가: {reason}",
+  "M2_BLOCK_PATH": "이 구역에 도달 가능한 작업지가 없음",
+  "M2_BLOCK_KNOWLEDGE": "필요한 지식이 없음"
 }

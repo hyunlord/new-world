@@ -238,6 +238,16 @@ func _refresh() -> void:
 			_label(_orders, "").text = feedback_summary(_locale, raw)
 		if raw.get("decisions", []).is_empty():
 			_label(_orders, "").text = Text.loc(_locale, "M2_NOT_EVALUATED")
+		for blocked: Variant in raw.get("prefilters", []):
+			if blocked is not Dictionary:
+				continue
+			var person := Button.new()
+			var id: int = int(blocked.get("agent_id", -1))
+			person.name = "BlockedPerson%d_%d" % [int(raw.get("id", -1)), id]
+			person.text = Names.display_name(id, str(_locale.get("_current_lang"))) + "\n" + Text.impossible(_locale, blocked)
+			person.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			person.pressed.connect(_inspect.bind(id))
+			_orders.add_child(person)
 		for decision: Variant in raw.get("decisions", []):
 			if decision is not Dictionary:
 				continue

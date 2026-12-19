@@ -1,3 +1,9 @@
+## v5 M2-MIN — explain expedition prerequisites (2026-12-19)
+### Added
+- Per-order, per-resident path and practitioner-knowledge explanations before a will decision, selectable in the Korean/English order panel and shown on the person card without W or refusal.
+### Changed
+- Reuse scheduler target prerequisites; a potentially feasible alternative suppresses an impossible explanation. Tools remain optional where the scheduler permits bare-handed work. Build/food prerequisites, broader reassignment and natural-play/final acceptance remain outstanding.
+
 ## v5 M2-MIN — explain waits before order assignment (2026-12-19)
 ### Added
 - A separate read-only resident-holds list explains food, water, sleep, combat and competing commitments before a person has an order decision. Korean/English order-panel rows select the exact resident, and the person card shows the observed hold without W or a fabricated response.

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2298,
+    "active_key_count": 2301,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2298,
+    "key_count": 2301,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -888,6 +888,8 @@
     "M2_BAND_DELAY": "Delay",
     "M2_BAND_PETITION": "Petition",
     "M2_BAND_REFUSE": "Refuse",
+    "M2_BLOCK_KNOWLEDGE": "Required knowledge is missing",
+    "M2_BLOCK_PATH": "No reachable target in this zone",
     "M2_BUILD": "Construction order",
     "M2_BUILD_PARAMETERS": "Site {site} · Priority {priority} · Max. {max_workers} people",
     "M2_DAYS": "Days",
@@ -904,6 +906,7 @@
     "M2_HOLD_OTHER": "Temporarily unavailable",
     "M2_HOLD_SLEEP": "Needs sleep first",
     "M2_HOLD_WATER": "Needs water first",
+    "M2_IMPOSSIBLE": "Cannot assign: {reason}",
     "M2_LAST_DECISION": "held decision",
     "M2_MAX_WORKERS": "Max. workers",
     "M2_MIN_WORKERS": "Min. workers",

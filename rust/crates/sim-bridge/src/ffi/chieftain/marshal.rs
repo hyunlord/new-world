@@ -122,6 +122,14 @@ fn order_to_dict(view: &OrderView, tick: u64) -> VarDictionary {
         decisions.push(&decision_to_dict(decision, tick));
     }
     row.set("decisions", decisions);
+    let mut prefilters: Array<VarDictionary> = Array::new();
+    for prefilter in &view.prefilters {
+        let mut blocked = VarDictionary::new();
+        blocked.set("agent_id", number(prefilter.agent_id));
+        blocked.set("reason", prefilter.reason);
+        prefilters.push(&blocked);
+    }
+    row.set("prefilters", prefilters);
     row
 }
 

@@ -131,6 +131,8 @@ func _run() -> void:
 		await _reassign_flow()
 	if not OS.get_environment("M2_PREASSIGN_FIXTURE").is_empty():
 		await _preassignment_flow()
+	if not OS.get_environment("M2_PREFILTER_FIXTURE").is_empty():
+		await _prefilter_flow()
 	var file: FileAccess = FileAccess.open(_out.path_join("ui-check.json"), FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify({"failures": _failures, "snapshot": snapshot, "windowed": DisplayServer.get_name() != "headless"}, "  "))
@@ -1048,4 +1050,60 @@ func _preassignment_flow() -> void:
 		_panel.open()
 		await process_frame
 		_check("cleared waiting row removed " + language, (_panel.get("_orders") as VBoxContainer).get_node_or_null("WaitingPerson%d" % selected) == null)
+		inspector.close()
+
+
+func _prefilter_flow() -> void:
+	var inspector: Control = _main.get_node("UI/AgentInspectorPanel")
+	var locale: Node = root.get_node("Locale")
+	for language: String in ["ko", "en"]:
+		locale.set_language(language)
+		_check("load blocked assignment fixture " + language, bool(SimReads.mutate(_world, "load_world", [OS.get_environment("M2_PREFILTER_FIXTURE")])))
+		await process_frame
+		_world.set_sim_speed(0.0)
+		var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+		var blocked: Array[Dictionary] = []
+		for order: Dictionary in snapshot.get("orders", []):
+			for row: Dictionary in order.get("prefilters", []):
+				_check("prefilter has no invented W " + language, row.size() == 2 and row.has("agent_id") and row.has("reason"))
+				_check("prefilter observes supported cause " + language, str(row.get("reason", "")) in ["path", "knowledge"])
+				blocked.append({"order": int(order["id"]), "row": row})
+		_check("physical blockers present " + language, not blocked.is_empty())
+		if blocked.is_empty(): return
+		_panel.open()
+		for _i: int in 4: await process_frame
+		var orders: VBoxContainer = _panel.get("_orders")
+		var scroll: ScrollContainer = (_panel.get("_column") as VBoxContainer).get_parent()
+		var selected: int = int(blocked[0]["row"]["agent_id"])
+		var selected_button: Button
+		for entry: Dictionary in blocked:
+			var aid: int = int(entry["row"]["agent_id"])
+			var button: Button = orders.get_node_or_null("BlockedPerson%d_%d" % [int(entry["order"]), aid])
+			_check("blocked row selectable " + language, button != null)
+			if button == null: return
+			_check("blocked row fits panel " + language, button.size.x <= _panel.size.x)
+			_check("blocked row localized without W " + language, not button.text.contains("W ") and not button.text.contains("M2_"))
+			_check("blocked resident is not a refusal mark " + language, not MapLabels.order_marks(snapshot).has(aid))
+			if aid == selected and selected_button == null: selected_button = button
+		_check("blocked panel fits viewport " + language, root.get_visible_rect().encloses(_panel.get_global_rect()))
+		scroll.ensure_control_visible(selected_button)
+		await _shot("25-prefilter-list-" + language)
+		selected_button.pressed.emit()
+		await process_frame
+		_check("blocked row selects exact resident " + language, inspector.visible and int(inspector.get("_selected_person")) == selected)
+		var status: Label = inspector.get("_chieftain_status")
+		(inspector.get("_scroll") as ScrollContainer).ensure_control_visible(status)
+		await _shot("26-prefilter-person-" + language)
+		_check("blocked person observes reason without W " + language, status.visible and KoreanText.raw(status.text) == Text.prefilters_for(locale, snapshot, selected) and not status.text.contains("W "))
+		_check("blocked person has no will remedies " + language, (inspector.get("_chieftain_actions") as VBoxContainer).get_child_count() == 0)
+		_check_person_reason(inspector, snapshot, selected, "prefilter " + language)
+		_check("load cleared blocker fixture " + language, bool(SimReads.mutate(_world, "load_world", [OS.get_environment("M2_PREFILTER_CLEARED_FIXTURE")])))
+		await process_frame
+		_world.set_sim_speed(0.0)
+		var cleared: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+		_check("cleared blocker no stale person text " + language, Text.prefilters_for(locale, cleared, selected).is_empty())
+		_panel.open()
+		for _i: int in 4: await process_frame
+		for entry: Dictionary in blocked:
+			_check("cleared blocker row removed " + language, (_panel.get("_orders") as VBoxContainer).get_node_or_null("BlockedPerson%d_%d" % [int(entry["order"]), int(entry["row"]["agent_id"])]) == null)
 		inspector.close()
