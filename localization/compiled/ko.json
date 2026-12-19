@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2297,
+    "active_key_count": 2298,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2297,
+    "key_count": 2298,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -966,6 +966,7 @@
     "M2_TERM_TRUST": "신뢰",
     "M2_TERM_VALUE_CONFLICT": "가치 충돌",
     "M2_TITLE": "족장 지시",
+    "M2_WAITING_ASSIGNMENT": "배정 전 대기",
     "M2_WORKERS": "인원",
     "M2_ZONE": "채집 원정",
     "M2_ZONE_PARAMETERS": "{resource} · {workers}명 · {days}일 · ({min_x},{min_y})–({max_x},{max_y})",

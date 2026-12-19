@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2297,
+    "active_key_count": 2298,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2297,
+    "key_count": 2298,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -966,6 +966,7 @@
     "M2_TERM_TRUST": "Trust",
     "M2_TERM_VALUE_CONFLICT": "Value conflict",
     "M2_TITLE": "Chieftain orders",
+    "M2_WAITING_ASSIGNMENT": "Waiting before assignment",
     "M2_WORKERS": "People",
     "M2_ZONE": "Gathering expedition",
     "M2_ZONE_PARAMETERS": "{resource} · {workers} people · {days} days · ({min_x},{min_y})–({max_x},{max_y})",

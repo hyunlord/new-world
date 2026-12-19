@@ -54,6 +54,14 @@ pub(in crate::ffi) fn chieftain_to_dict(view: &ChieftainView) -> VarDictionary {
         returns.push(&row);
     }
     out.set("returns", returns);
+    let mut resident_holds: Array<VarDictionary> = Array::new();
+    for hold in &view.resident_holds {
+        let mut row = VarDictionary::new();
+        row.set("agent_id", number(hold.agent_id));
+        row.set("hold_reason", hold.hold_reason);
+        resident_holds.push(&row);
+    }
+    out.set("resident_holds", resident_holds);
     out
 }
 

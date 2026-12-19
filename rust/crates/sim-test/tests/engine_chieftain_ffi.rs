@@ -921,3 +921,272 @@ fn bridge_replacement_uses_exact_candidate_and_retains_source_history() {
     assert!(actual.active);
     assert_eq!(actual.held.evaluation().band, prediction.evaluation.band);
 }
+
+fn unassigned_scene() -> (SimEngine, Vec<(u64, hecs::Entity)>) {
+    use sim_core::components::{Child, Hunger, Life, Thirst};
+    let mut engine = sim_test::colony_engine(100);
+    let mut people: Vec<_> = engine
+        .world
+        .query::<&Agent>()
+        .iter()
+        .map(|(entity, agent)| (agent.id, entity))
+        .collect();
+    people.sort_unstable_by_key(|row| row.0);
+    let year = engine.resources.rules.life_year_ticks();
+    for &(_, entity) in &people {
+        engine
+            .world
+            .insert(
+                entity,
+                (
+                    AgentState::Idle,
+                    Hunger::new(0.0, 0.0),
+                    Thirst::new(0.0, 0.0),
+                    Sleep::new(0.0, 0.0),
+                    Mood::default(),
+                    Life {
+                        born_tick: -(30 * year as i64),
+                        lifespan_ticks: 80 * year,
+                    },
+                ),
+            )
+            .unwrap();
+        let _ = engine.world.remove_one::<Child>(entity);
+    }
+    assert!(engine.resources.chieftain.decisions.is_empty());
+    (engine, people)
+}
+
+#[test]
+fn preassignment_holds_show_actual_states_without_inventing_decisions() {
+    use sim_core::colony::people::{DraftOrder, Drafted, Fleeing};
+    let (mut engine, people) = unassigned_scene();
+    assert!(submit_food(&mut engine, 6, 3).accepted);
+    let cases = [
+        (TargetKind::Food, "food"),
+        (TargetKind::Water, "water"),
+        (TargetKind::Sleep, "sleep"),
+        (TargetKind::GatherFood, "commitment"),
+    ];
+    for (index, (target, _)) in cases.iter().enumerate() {
+        engine
+            .world
+            .insert_one(people[index].1, AgentState::Consuming { target: *target })
+            .unwrap();
+    }
+    engine
+        .world
+        .insert_one(
+            people[4].1,
+            Fleeing {
+                until: 100,
+                from: 1,
+                to: (1, 1),
+                since: 0,
+            },
+        )
+        .unwrap();
+    engine
+        .world
+        .insert_one(
+            people[5].1,
+            Drafted {
+                since: 0,
+                order: DraftOrder::Hold,
+                arming: None,
+            },
+        )
+        .unwrap();
+    let before = save::save(&mut engine).unwrap();
+    let view = collect_chieftain(&engine);
+    let actual: Vec<_> = view
+        .resident_holds
+        .iter()
+        .map(|row| (row.agent_id, row.hold_reason))
+        .collect();
+    let expected: Vec<_> = [
+        "food",
+        "water",
+        "sleep",
+        "commitment",
+        "combat",
+        "commitment",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, hold)| (people[i].0, hold))
+    .collect();
+    assert_eq!(actual, expected);
+    assert!(view.orders.iter().all(|order| order.decisions.is_empty()));
+    assert!(engine.resources.chieftain.decisions.is_empty());
+    assert_eq!(save::save(&mut engine).unwrap(), before);
+    assert_eq!(collect_chieftain(&save::load(&before).unwrap()), view);
+    if let Ok(path) = std::env::var("M2_PREASSIGN_FIXTURE_OUT") {
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(std::path::Path::new(&path).join("before.wsave"), &before).unwrap();
+    }
+    for &(_, entity) in people.iter().take(6) {
+        engine.world.insert_one(entity, AgentState::Idle).unwrap();
+    }
+    engine.world.remove_one::<Fleeing>(people[4].1).unwrap();
+    engine.world.remove_one::<Drafted>(people[5].1).unwrap();
+    let cleared = collect_chieftain(&engine);
+    assert!(cleared.resident_holds.is_empty());
+    let bytes = save::save(&mut engine).unwrap();
+    assert_eq!(collect_chieftain(&save::load(&bytes).unwrap()), cleared);
+    if let Ok(path) = std::env::var("M2_PREASSIGN_FIXTURE_OUT") {
+        std::fs::write(std::path::Path::new(&path).join("cleared.wsave"), bytes).unwrap();
+    }
+}
+
+#[test]
+fn preassignment_idle_needs_reuse_real_food_availability_and_sleep_guards() {
+    use sim_core::components::{Hunger, Position, Thirst};
+    let (mut engine, people) = unassigned_scene();
+    let (id, person) = people[0];
+    assert!(submit_food(&mut engine, 6, 3).accepted);
+    engine.resources.colony.ground_items.clear();
+    engine.resources.food.pots.clear();
+    sim_systems::runtime::nav::ensure(&mut engine.resources);
+    engine
+        .world
+        .insert_one(person, Hunger::new(100.0, 0.0))
+        .unwrap();
+    assert!(
+        collect_chieftain(&engine).resident_holds.is_empty(),
+        "no meal means hungry people may forage"
+    );
+    let pos = *engine.world.get::<&Position>(person).unwrap();
+    sim_systems::runtime::food::items::create_ground(
+        &mut engine.resources,
+        (pos.x, pos.y),
+        sim_core::colony::ItemSpec::raw(ItemKind::from_name("roots").unwrap(), None),
+        2,
+        0,
+        sim_systems::runtime::food::items::FoodSource::Harvest,
+    )
+    .unwrap();
+    let before = save::save(&mut engine).unwrap();
+    let view = collect_chieftain(&engine);
+    assert_eq!(view.resident_holds.len(), 1);
+    assert_eq!(
+        (
+            view.resident_holds[0].agent_id,
+            view.resident_holds[0].hold_reason
+        ),
+        (id, "food")
+    );
+    assert_eq!(save::save(&mut engine).unwrap(), before);
+    engine
+        .world
+        .insert(person, (Hunger::new(0.0, 0.0), Thirst::new(100.0, 0.0)))
+        .unwrap();
+    assert_eq!(
+        collect_chieftain(&engine).resident_holds[0].hold_reason,
+        "water"
+    );
+    engine
+        .world
+        .insert(person, (Thirst::new(0.0, 0.0), Sleep::new(100.0, 0.0)))
+        .unwrap();
+    engine.resources.sleep_tiles.clear();
+    assert!(collect_chieftain(&engine).resident_holds.is_empty());
+    engine.resources.sleep_tiles.insert((1, 1), 1);
+    assert_eq!(
+        collect_chieftain(&engine).resident_holds[0].hold_reason,
+        "sleep"
+    );
+    engine
+        .world
+        .insert_one(person, Sleep::new(0.0, 0.0))
+        .unwrap();
+    assert!(collect_chieftain(&engine).resident_holds.is_empty());
+    assert!(engine.resources.chieftain.decisions.is_empty());
+}
+
+#[test]
+fn preassignment_holds_require_live_orders_and_omit_decisions_returns_and_children() {
+    use sim_core::colony::chieftain::{OrderKind, OrderReturn};
+    use sim_core::components::{Child, Life};
+    let (mut engine, people) = unassigned_scene();
+    let tile = tree(&engine);
+    for &(_, entity) in people.iter().take(4) {
+        engine
+            .world
+            .insert_one(
+                entity,
+                AgentState::Consuming {
+                    target: TargetKind::Water,
+                },
+            )
+            .unwrap();
+    }
+    assert!(collect_chieftain(&engine).resident_holds.is_empty());
+    assert!(submit_zone(&mut engine, "log", rectangle(tile), 1, 2, 0).accepted);
+    assert_eq!(collect_chieftain(&engine).resident_holds.len(), 4);
+    let order = *engine.resources.chieftain.orders.keys().next().unwrap();
+    let until = match engine.resources.chieftain.orders[&order].kind {
+        OrderKind::WorkZone { until, .. } => until,
+        _ => panic!("expected expedition"),
+    };
+    engine.resources.current_tick = until;
+    assert!(
+        collect_chieftain(&engine).resident_holds.is_empty(),
+        "elapsed expedition is not live before retirement tick"
+    );
+    engine.resources.current_tick = 0;
+    let _ = admit(
+        &mut engine.world,
+        &mut engine.resources,
+        people[0].1,
+        order,
+        JobKind::Chop { tree: tile },
+        tile,
+    );
+    assert!(engine
+        .resources
+        .chieftain
+        .decisions
+        .contains_key(&(order, people[0].0)));
+    engine
+        .world
+        .insert_one(people[1].1, OrderReturn { home: tile })
+        .unwrap();
+    let year = engine.resources.rules.life_year_ticks();
+    engine
+        .world
+        .insert(
+            people[2].1,
+            (
+                Child { born_tick: 0 },
+                Life {
+                    born_tick: 0,
+                    lifespan_ticks: 80 * year,
+                },
+            ),
+        )
+        .unwrap();
+    let age = u64::from(engine.resources.rules.life().unwrap().child_until_years);
+    engine
+        .world
+        .insert(
+            people[3].1,
+            (
+                Child { born_tick: 0 },
+                Life {
+                    born_tick: -(age as i64 * year as i64),
+                    lifespan_ticks: 80 * year,
+                },
+            ),
+        )
+        .unwrap();
+    assert!(sim_systems::runtime::agent::aging::apprentice(
+        &engine.world,
+        &engine.resources,
+        people[3].1
+    ));
+    let view = collect_chieftain(&engine);
+    assert_eq!(view.resident_holds.len(), 1);
+    assert_eq!(view.resident_holds[0].agent_id, people[3].0);
+    assert_eq!(view.resident_holds[0].hold_reason, "water");
+}

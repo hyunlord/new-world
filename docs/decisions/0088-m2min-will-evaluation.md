@@ -313,3 +313,20 @@ creating source exemption, preserving the first promised assignment. Regression
 was observed red before this guard. Native pending/fulfilled saves preserve bridge
 views and replay bytes; the minimal four-system job fixture is not a native loader
 fixture. Window evidence is controlled, not final natural-play acceptance.
+
+
+### Resident holds before assignment (2026-12-19)
+Expose a separate sorted resident-holds projection only while the shared runtime
+order-liveness predicate finds a live order. Reuse the existing food-choice and
+need/commitment checks; exclude non-apprentice children and residents already
+represented by a retained decision or physical return. This is a resident's
+current hold, not membership in any order, a feasibility proof, or a will score.
+Keep rows limited to AgentId and reason. The existing order panel and person
+card render localized holds and select the real resident, with no remedy buttons
+or fabricated refusal. No new saved state, command, system or dependency.
+Tests cover actual pre-decision states, physical food availability, sleep guards,
+terminal expedition liveness, child filtering, clearing, and native save/read
+invariance. Window fixtures are controlled, not natural owner-session evidence.
+Broader path/material/tool/tech reasons require scheduler offer explanations;
+do not infer those from bridge placement previews. External evidence belongs to
+`/Users/rexxa/work/v5m2-data/preassignment-20261219/`.

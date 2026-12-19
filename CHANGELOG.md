@@ -1,3 +1,9 @@
+## v5 M2-MIN — explain waits before order assignment (2026-12-19)
+### Added
+- A separate read-only resident-holds list explains food, water, sleep, combat and competing commitments before a person has an order decision. Korean/English order-panel rows select the exact resident, and the person card shows the observed hold without W or a fabricated response.
+### Changed
+- Reuse the scheduler's live-order and need predicates, excluding already represented decisions/returns and non-apprentice children. No saved field, command, runtime system or dependency; broad impossible-task reasons and final natural-play acceptance remain outstanding.
+
 ## v5 M2-MIN — named expedition replacement (2026-12-19)
 ### Added
 - Recorded work-zone replacement selects a feasible resident for one concrete resource task using the shared will evaluator. Optional saved intent retains the source's order-specific exemption while the replacement follows ordinary assignment, needs, reservations and movement.

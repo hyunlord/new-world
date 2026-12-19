@@ -129,6 +129,8 @@ func _run() -> void:
 		await _escort_flow()
 	if not OS.get_environment("M2_REASSIGN_FIXTURE").is_empty():
 		await _reassign_flow()
+	if not OS.get_environment("M2_PREASSIGN_FIXTURE").is_empty():
+		await _preassignment_flow()
 	var file: FileAccess = FileAccess.open(_out.path_join("ui-check.json"), FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify({"failures": _failures, "snapshot": snapshot, "windowed": DisplayServer.get_name() != "headless"}, "  "))
@@ -988,3 +990,62 @@ func _reassign_flow() -> void:
 	var evidence: FileAccess = FileAccess.open(_out.path_join("replacement-final.json"), FileAccess.WRITE)
 	if evidence != null:
 		evidence.store_string(JSON.stringify({"fixture": "controlled full-system colony; not natural owner play", "source": source, "replacement": replacement, "order": order_id, "prediction": prediction, "actual": actual, "ticks_until_work": ticks}, "  "))
+
+
+func _preassignment_flow() -> void:
+	var inspector: Control = _main.get_node("UI/AgentInspectorPanel")
+	var locale: Node = root.get_node("Locale")
+	for language: String in ["ko", "en"]:
+		locale.set_language(language)
+		_check("load controlled preassignment fixture " + language, bool(SimReads.mutate(_world, "load_world", [OS.get_environment("M2_PREASSIGN_FIXTURE")])))
+		await process_frame
+		_world.set_sim_speed(0.0)
+		var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+		var waiting: Array = snapshot.get("resident_holds", [])
+		_check("six preassignment holds " + language, waiting.size() == 6)
+		if waiting.size() != 6: return
+		for row: Dictionary in waiting:
+			_check("unassigned row has only observed facts " + language, row.size() == 2 and row.has("agent_id") and row.has("hold_reason"))
+			_check("unassigned has no map will badge " + language, not MapLabels.order_marks(snapshot).has(int(row["agent_id"])))
+		for order: Dictionary in snapshot.get("orders", []):
+			_check("no invented decisions " + language, order.get("decisions", []).is_empty())
+		_panel.open()
+		for _i: int in 4: await process_frame
+		var orders: VBoxContainer = _panel.get("_orders")
+		var scroll: ScrollContainer = (_panel.get("_column") as VBoxContainer).get_parent()
+		var selected: int = int(waiting[0]["agent_id"])
+		var selected_button: Button
+		for row: Dictionary in waiting:
+			var aid: int = int(row["agent_id"])
+			var button: Button = orders.get_node_or_null("WaitingPerson%d" % aid)
+			_check("selectable preassignment row " + language, button != null)
+			if button == null: return
+			_check("waiting row fits panel " + language, button.size.x <= _panel.size.x)
+			_check("waiting row has no W " + language, not button.text.contains("W ") and not button.text.contains("M2_"))
+			if aid == selected: selected_button = button
+		_check("waiting panel fits viewport " + language, root.get_visible_rect().encloses(_panel.get_global_rect()))
+		scroll.ensure_control_visible(selected_button)
+		await _shot("23-preassignment-list-" + language)
+		selected_button.pressed.emit()
+		await process_frame
+		_check("waiting row selects exact person " + language, inspector.visible and int(inspector.get("_selected_person")) == selected)
+		var status: Label = inspector.get("_chieftain_status")
+		(inspector.get("_scroll") as ScrollContainer).ensure_control_visible(status)
+		await _shot("24-preassignment-person-" + language)
+		var shown: String = KoreanText.raw(status.text)
+		_check("waiting person observes hold only " + language, status.visible and shown == Text.waiting(locale, waiting[0]) and not shown.contains("W "))
+		_check("waiting has no remedy buttons " + language, (inspector.get("_chieftain_actions") as VBoxContainer).get_child_count() == 0)
+		_check_person_reason(inspector, snapshot, selected, "preassignment " + language)
+		_check("load cleared preassignment fixture " + language, bool(SimReads.mutate(_world, "load_world", [OS.get_environment("M2_PREASSIGN_CLEARED_FIXTURE")])))
+		await process_frame
+		_world.set_sim_speed(0.0)
+		var cleared: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+		_check("cleared hold projection empty " + language, cleared.get("resident_holds", []).is_empty())
+		_check("cleared person has no chieftain reason " + language, Text.person(locale, cleared, selected).is_empty() and Text.person_reason(locale, cleared, selected).is_empty())
+		inspector.show_person(selected)
+		for _i: int in 4: await process_frame
+		_check("cleared inspector hides stale hold " + language, not status.visible and status.text.is_empty())
+		_panel.open()
+		await process_frame
+		_check("cleared waiting row removed " + language, (_panel.get("_orders") as VBoxContainer).get_node_or_null("WaitingPerson%d" % selected) == null)
+		inspector.close()

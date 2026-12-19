@@ -204,14 +204,14 @@ func _process(delta: float) -> void:
 func _refresh() -> void:
 	var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
 	_mode.set_pressed_no_signal(bool(snapshot.get("enabled", false)))
-	var signature: String = JSON.stringify([snapshot.get("tick", 0), snapshot.get("orders", []), snapshot.get("returns", [])])
+	var signature: String = JSON.stringify([snapshot.get("tick", 0), snapshot.get("orders", []), snapshot.get("returns", []), snapshot.get("resident_holds", [])])
 	if signature == _signature:
 		return
 	_signature = signature
 	for child: Node in _orders.get_children():
 		_orders.remove_child(child)
 		child.queue_free()
-	if snapshot.get("orders", []).is_empty() and snapshot.get("returns", []).is_empty():
+	if snapshot.get("orders", []).is_empty() and snapshot.get("returns", []).is_empty() and snapshot.get("resident_holds", []).is_empty():
 		_label(_orders, "").text = Text.loc(_locale, "M2_NO_ORDERS")
 	for trip: Variant in snapshot.get("returns", []):
 		if trip is not Dictionary:
@@ -248,6 +248,18 @@ func _refresh() -> void:
 			person.pressed.connect(_inspect.bind(id))
 			_orders.add_child(person)
 		_orders.add_child(HSeparator.new())
+	if not snapshot.get("resident_holds", []).is_empty():
+		_label(_orders, "").text = Text.loc(_locale, "M2_WAITING_ASSIGNMENT")
+		for row: Variant in snapshot.get("resident_holds", []):
+			if row is not Dictionary:
+				continue
+			var person := Button.new()
+			var id: int = int(row.get("agent_id", -1))
+			person.name = "WaitingPerson%d" % id
+			person.text = Names.display_name(id, str(_locale.get("_current_lang"))) + "\n" + Text.waiting(_locale, row)
+			person.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			person.pressed.connect(_inspect.bind(id))
+			_orders.add_child(person)
 
 static func feedback_summary(locale: Node, order: Dictionary) -> String:
 	var counts: Dictionary = {"accept": 0, "delay": 0, "petition": 0, "refuse": 0, "hold": 0}

@@ -33,7 +33,9 @@ pub fn pending(world: &World, entity: Entity) -> bool {
     world.get::<&OrderRest>(entity).is_ok()
 }
 
-pub(super) fn active(world: &World, res: &SimResources, order: u64) -> bool {
+/// Whether an order is still live for assignment prerequisites and remedy admission.
+/// Shares the runtime terminal predicate, including stock completion before retirement.
+pub fn active(world: &World, res: &SimResources, order: u64) -> bool {
     if res.rules.colony.is_none() {
         return false;
     }

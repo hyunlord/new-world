@@ -71,6 +71,15 @@ pub struct ReturnView {
     pub hold_reason: &'static str,
 }
 
+/// A resident currently held before any recorded order assignment, without a will score.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResidentHoldView {
+    /// Stable person identity.
+    pub agent_id: AgentId,
+    /// Observed assignment prerequisite; not a refusal or order membership.
+    pub hold_reason: &'static str,
+}
+
 /// A stable ordered projection of the simulation, without mutation or policy duplication.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChieftainView {
@@ -84,6 +93,8 @@ pub struct ChieftainView {
     pub orders: Vec<OrderView>,
     /// Existing saved return trips, sorted by AgentId and cleared by runtime arrival.
     pub returns: Vec<ReturnView>,
+    /// Unrepresented working-age residents with a current hold while live orders exist.
+    pub resident_holds: Vec<ResidentHoldView>,
 }
 
 /// Collect current physical progress and exact held values. Previewing changes no state.
@@ -116,13 +127,19 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
     } else {
         None
     };
+    let has_live_orders = res
+        .chieftain
+        .orders
+        .keys()
+        .any(|&id| sim_systems::runtime::jobs::order_rest::active(&engine.world, res, id));
     let mut food_choices = sim_systems::runtime::food::choice::FoodChoiceIndex::default();
-    if !res.chieftain.decisions.is_empty()
+    if has_live_orders
+        || !res.chieftain.decisions.is_empty()
         || engine.world.query::<&OrderReturn>().iter().next().is_some()
     {
         food_choices.refresh(res);
     }
-    let returns = residents
+    let returns: Vec<ReturnView> = residents
         .iter()
         .filter_map(|(&agent_id, &entity)| {
             let home = engine.world.get::<&OrderReturn>(entity).ok()?.home;
@@ -160,7 +177,7 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
             })
         })
         .collect();
-    let orders = res
+    let orders: Vec<OrderView> = res
         .chieftain
         .orders
         .iter()
@@ -302,6 +319,37 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
             }
         })
         .collect();
+    let represented: BTreeSet<_> = orders
+        .iter()
+        .flat_map(|order| order.decisions.iter().map(|row| row.agent_id))
+        .chain(returns.iter().map(|row| row.agent_id))
+        .collect();
+    let resident_holds = if has_live_orders {
+        residents
+            .iter()
+            .filter(|&(&agent_id, &entity)| {
+                !represented.contains(&agent_id)
+                    && (engine
+                        .world
+                        .get::<&sim_core::components::Child>(entity)
+                        .is_err()
+                        || sim_systems::runtime::agent::aging::apprentice(
+                            &engine.world,
+                            res,
+                            entity,
+                        ))
+            })
+            .filter_map(|(&agent_id, &entity)| {
+                let hold_reason = hold_reason(engine, entity, agent_id, false, &food_choices);
+                (!hold_reason.is_empty()).then_some(ResidentHoldView {
+                    agent_id,
+                    hold_reason,
+                })
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let mut resources = BTreeSet::new();
     if !res.colony.trees.is_empty() {
         resources.insert(ItemKind::role("tree_output").name().to_owned());
@@ -327,6 +375,7 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
         resources: resources.into_iter().collect(),
         orders,
         returns,
+        resident_holds,
     }
 }
 

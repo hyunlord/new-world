@@ -67,10 +67,23 @@ static func return_for(snapshot: Dictionary, agent_id: int) -> Dictionary:
 			return row
 	return {}
 
+static func waiting(locale: Node, row: Dictionary) -> String:
+	var reason: String = loc(locale, str(HOLDS.get(str(row.get("hold_reason", "")), "M2_HOLD_OTHER")))
+	return loc(locale, "M2_WAITING_ASSIGNMENT") + " · " + loc(locale, "M2_ON_HOLD").format({"reason": reason})
+
+static func hold_for(snapshot: Dictionary, agent_id: int) -> Dictionary:
+	for row: Variant in snapshot.get("resident_holds", []):
+		if row is Dictionary and int(row.get("agent_id", -1)) == agent_id:
+			return row
+	return {}
+
 static func person_reason(locale: Node, snapshot: Dictionary, agent_id: int) -> String:
 	var trip: Dictionary = return_for(snapshot, agent_id)
 	if not trip.is_empty():
 		return returning(locale, trip)
+	var waiting_row: Dictionary = hold_for(snapshot, agent_id)
+	if not waiting_row.is_empty():
+		return waiting(locale, waiting_row)
 	var selected: Dictionary = {}
 	var selected_order: int = -1
 	for order: Variant in snapshot.get("orders", []):
@@ -110,6 +123,9 @@ static func person(locale: Node, snapshot: Dictionary, agent_id: int) -> String:
 	var trip: Dictionary = return_for(snapshot, agent_id)
 	if not trip.is_empty():
 		lines.append(returning(locale, trip))
+	var waiting_row: Dictionary = hold_for(snapshot, agent_id)
+	if not waiting_row.is_empty():
+		lines.append(waiting(locale, waiting_row))
 	for raw: Variant in snapshot.get("orders", []):
 		if raw is not Dictionary:
 			continue
