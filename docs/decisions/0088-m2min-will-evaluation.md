@@ -248,3 +248,47 @@ and deadline predicate with retirement; remove the ration-only duplicate. A regr
 first reproduced the enabled rest action, then verifies rejection, unchanged fatigue/W,
 read-only bridge eligibility and byte-identical command replay after save/load. No new
 saved state, UI text or simulation system; other unfinished M2 remedies remain pending.
+
+### Physical expedition escorts (2026-12-19)
+Append `OrderEscorts` to the recorded command enum and an optional `OrderEscort`
+component on each of two existing defenders. Reuse draft movement and combat;
+select idle armed adults by AgentId, preserving needs and commitments. Defenders
+rendezvous at the actual owned resource target before any risk reduction; this
+avoids deadlocking a distant petitioner. Retarget after completed/reserved work.
+Only two present, live, armed defenders enable the authored 500-permille discount
+within four tiles. Hunt/attack predators at the post receive ordinary attacks.
+Manual draft commands detach ownership so pair cleanup never undrafts a new
+manual assignment. Lost coverage interrupts accepted work without deleting the
+prior refusal/delay history. Save registration preserves empty archetypes and
+omits the codec for untouched worlds. UI makes the work-zone/armed-idle scope
+explicit; one active guard pair per work-zone order, with other order families
+and replacement still outside this slice. No dependency or new runtime system.
+Evidence and limitations live in
+`/Users/rexxa/work/v5m2-data/escort-resume-20261219/` (original interrupted evidence remains in `escorts-20261219`).
+
+D-M2-4 resume: compare the effective risk after real guard coverage, so a new
+predator threat interrupts the accepted hold even while both guards remain.
+When guards resume their post, drop their outgoing fights using the existing
+combat helper; retain incoming fights. Both defects have focused regression
+cases. Keep Cargo-capable documentation commands under the same mux2 lock and
+pass-local Cargo/TMP environment as builds.
+
+Full workspace fixtures exposed a diagnostic coupled to the current save version.
+Keep the life-clock boundary at its historical format 31 for both rejection and
+its message; a later format bump must not relabel that migration milestone.
+The genuine legacy fixtures and an always-run exact-message assertion cover it.
+The policy round-trip test now checks the current save version instead of a stale
+format-31 literal; the chieftain command test still explicitly requires format 32.
+Its format-29 colony rejection and baseline compatibility assertions are retained.
+
+### Screen-space order badge groups (D-M2-5, 2026-12-19)
+Cluster visible projected order badges by their real label rectangles, including
+transitive overlap and the wider count labels. Sort by AgentId for deterministic
+membership, preserve each person's bits/state, and rebuild from individual
+positions each frame so separated people recover their individual glyphs.
+Reuse the existing state icons and refusal timer; display one refusal bubble per
+group. Suppress redundant population counts when everyone at a spot has an order
+badge; keep useful mixed/unmarked totals clear of the order rectangles. No sim,
+bridge, saved state, localization, or dependency change. Actual paused 30-person
+zoom checks and co-located renderer regressions preserve native snapshots.
+Isolated clustering timings are diagnostic only, not frame/tick acceptance.

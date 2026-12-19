@@ -517,6 +517,13 @@ pub enum Command {
         /// Resident identity, not ECS entity bits.
         agent: AgentId,
     },
+    /// Assign two available armed adults to protect this expedition worker.
+    OrderEscorts {
+        /// Existing work-zone identity.
+        order: u64,
+        /// Beneficiary identity, not ECS entity bits.
+        agent: AgentId,
+    },
 }
 
 impl Command {
@@ -584,6 +591,7 @@ impl Command {
             Self::OrderWorkZone { .. } => "order_work_zone",
             Self::OrderRestFirst { .. } => "order_rest_first",
             Self::OrderExtraRation { .. } => "order_extra_ration",
+            Self::OrderEscorts { .. } => "order_escorts",
         }
     }
 }

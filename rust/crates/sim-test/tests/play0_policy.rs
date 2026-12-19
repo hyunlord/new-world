@@ -77,8 +77,8 @@ fn levers_are_logged_saved_and_pre_life_clock_colony_saves_are_refused() {
     let expected = engine.resources.policy.clone();
     assert_eq!(expected.reserve_days, Some(20));
     assert_eq!(expected.reserve_set, Some(0));
-    let bytes = save::save(&mut engine).expect("format 31");
-    assert_eq!(&bytes[8..12], &31u32.to_le_bytes());
+    let bytes = save::save(&mut engine).expect("current format");
+    assert_eq!(&bytes[8..12], &save::FORMAT_VERSION.to_le_bytes());
     assert_eq!(
         save::load(&bytes).expect("loads").resources.policy,
         expected

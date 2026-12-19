@@ -115,6 +115,7 @@ pub const MAGIC: [u8; 8] = *b"WORLDSIM";
 ///      layout as 30; a colony save older than 31 is refused ([`SaveError::LifeClock`]), a baseline save loads.
 /// 32 = chieftain orders, ownership and held assignment decisions.
 pub const FORMAT_VERSION: u32 = 32;
+const LIFE_CLOCK_FORMAT_VERSION: u32 = 31;
 mod cultivation_catalog;
 mod cultivation_validation;
 mod legacy_cultivation_v15;
@@ -167,7 +168,7 @@ impl fmt::Display for SaveError {
             Self::Systems(e) => write!(f, "save systems: {e}"),
             Self::LifeClock { found } => write!(
                 f,
-                "colony save format {found} predates the life clock (format {FORMAT_VERSION}: 1,200-tick days, ages in seasons) and cannot be converted; start a new colony"
+                "colony save format {found} predates the life clock (format {LIFE_CLOCK_FORMAT_VERSION}: 1,200-tick days, ages in seasons) and cannot be converted; start a new colony"
             ),
         }
     }
@@ -1002,7 +1003,7 @@ pub fn load_with(
             .map_err(SaveError::World)?;
     }
     // v5 M1b: refuse a pre-life-clock colony save before building anything from it.
-    if source_version < 31 && resources.rules.colony.is_some() {
+    if source_version < LIFE_CLOCK_FORMAT_VERSION && resources.rules.colony.is_some() {
         return Err(SaveError::LifeClock {
             found: source_version,
         });
@@ -1357,7 +1358,10 @@ mod tests {
         bytes = save_as(&mut colony, 30).expect("format30 colony save");
         let refused = load_with(&bytes, |_| {}).err().expect("refused");
         assert_eq!(refused, SaveError::LifeClock { found: 30 });
-        assert!(refused.to_string().contains("start a new colony"));
+        assert_eq!(
+            refused.to_string(),
+            "colony save format 30 predates the life clock (format 31: 1,200-tick days, ages in seasons) and cannot be converted; start a new colony"
+        );
 
         let mut baseline = SimEngine::new(4, 4, sim_core::MaterialRegistry::new());
         let old = save_as(&mut baseline, 30).expect("format30 baseline save");

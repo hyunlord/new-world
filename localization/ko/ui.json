@@ -2243,5 +2243,8 @@
   "M2_SUMMARY_HOLD": "보류",
   "M2_SUMMARY_DECISIONS": "기록된 판단: {counts}",
   "M2_REFUSAL_BUBBLE": "이 일은 못 하겠어요.",
-  "M2_RETURN_HOME": "마을로 귀환 ({home_x}, {home_y})"
+  "M2_RETURN_HOME": "마을로 귀환 ({home_x}, {home_y})",
+  "M2_REMEDY_ESCORTS": "호위 2명 배정",
+  "M2_ESCORT_NOTE": "원정에 한해 쉬는 무장 성인 2명이 작업지를 지킵니다. 두 명이 도착해야 위험이 감소하며, 욕구와 직접 지시가 우선합니다.",
+  "M2_ESCORT_REQUESTED": "호위 2명이 작업지를 지키러 이동합니다."
 }

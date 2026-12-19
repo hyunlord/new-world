@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2291,
+    "active_key_count": 2294,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2291,
+    "key_count": 2294,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "en",
@@ -893,6 +893,8 @@
     "M2_DAYS": "Days",
     "M2_DELAY_LEFT": "Delay remaining: {ticks} ticks",
     "M2_DRAW": "Draw map zone",
+    "M2_ESCORT_NOTE": "Work zones: two free, armed adults guard the task. Risk falls only after both arrive; needs and direct orders take priority.",
+    "M2_ESCORT_REQUESTED": "Two escorts are moving to guard the task.",
     "M2_FOOD": "Food stock target",
     "M2_FOOD_PARAMETERS": "{days} food days · Min. {min_workers} people",
     "M2_HOLD_BREAKDOWN": "Recovering from distress",
@@ -929,6 +931,7 @@
     "M2_RATION_GRANTED": "Extra meal eaten. Its reward applies to this order at the next work decision.",
     "M2_RATION_LOCAL_NOTE": "One extra meal per order. Fresh food must be carried or at this person’s tile.",
     "M2_REFUSAL_BUBBLE": "I cannot do this.",
+    "M2_REMEDY_ESCORTS": "Assign 2 escorts",
     "M2_REMEDY_FORECAST_NOTE": "Forecast assumes other conditions stay the same. Only available remedies can be applied.",
     "M2_REMEDY_RATION": "Extra ration",
     "M2_REMEDY_REST": "Rest first",

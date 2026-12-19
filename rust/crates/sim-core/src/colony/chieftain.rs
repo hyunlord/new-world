@@ -193,3 +193,14 @@ pub struct OrderExpedition {
     /// Active expeditions whose retirement still owes this person a return trip.
     pub orders: BTreeSet<u64>,
 }
+
+/// A real defender assigned to guard a beneficiary's work-zone task. Optional format32 state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderEscort {
+    /// Existing player expedition identity.
+    pub order: u64,
+    /// Person whose assignment needs protection.
+    pub beneficiary: crate::components::AgentId,
+    /// Reachable resource post; updates to the beneficiary's actual job destination.
+    pub post: (u32, u32),
+}

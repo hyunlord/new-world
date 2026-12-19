@@ -186,6 +186,7 @@ impl RuntimeSystem for DraftSystem {
         let Some(rule) = super::rule(res) else {
             return;
         };
+        crate::runtime::jobs::order_escorts::refresh(world, res);
         let mut rows: Vec<DraftRow> = world
             .query::<(
                 &Agent,

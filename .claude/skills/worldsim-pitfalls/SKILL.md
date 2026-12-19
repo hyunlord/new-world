@@ -13,6 +13,8 @@ every agent must know even when it is not working in that area. Sources are comm
 
 ## Rules
 
+- `tools/v8/system_table.py --write` invokes Cargo: run it and all Cargo-capable docs checks under mux2 with the pass-local `CARGO_HOME` and `TMPDIR` (M2-MIN D-M2-4).
+
 - **Do** grep the code before believing a note that a feature is "missing", and check its wiring (registered in `register_default_runtime_systems`, which `build_game_engine` reaches through `build_world_with`, and listed in the generated system table of `docs/ARCHITECTURE.md`; reachable from the bridge). *Reason:* 10 of 11 features labelled missing in April 2026 were 85–100 % implemented; one system existed but was never registered.
 - **Do** run identity (`tools/v8/identity.sh`) before writing "no behaviour change". *Reason:* only summaries plus chronicles compared by content prove it; reasoning about a diff does not.
 - **Do** write a claim (test passed, identity green, review fixed) only after its artefact exists; mark it PENDING until then. *Reason:* V7 reports cited checks that had not run, in four passes.

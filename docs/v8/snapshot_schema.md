@@ -2755,9 +2755,9 @@ this getter, and no escort or alternative-candidate eligibility is invented.
 | `term` | String | legitimacy, duty, trust, reward, fit, risk, fear, fatigue, discontent, value_conflict |
 | `value_milli` | int | exact signed W contribution |
 | `remedies` | Array[Dictionary] | at most two positive-improvement preview rows |
-| `kind` | String | extra_ration or rest_first; reserved escorts/pick_someone_else names are never emitted without eligibility |
+| `kind` | String | extra_ration, rest_first, or eligible escorts; pick_someone_else remains unavailable |
 | `delta_milli` | int | predicted improvement from the held score |
-| `available` | bool | true for an eligible rest_first or extra_ration action; ration requires one fresh edible piece carried by the person or at their tile |
+| `available` | bool | true for eligible rest_first, extra_ration or escorts; ration needs one local edible piece, escorts need two free armed adults and a reachable work-zone task |
 | `rest_pending` | bool | actual rest request excuses this person from work until sleep recovery |
 | `hold_reason` | String | current rest_first, food, water, sleep, commitment (including draft), combat (including flight) or breakdown hold; empty means no observed hold, not proof of task feasibility |
 
@@ -2782,3 +2782,12 @@ Repeated grants, inactive orders, accepted decisions and unavailable food reject
 Negative bridge identities reject before submission. Actual W refreshes at the
 next feasible assignment; the receipt is not a fabricated acceptance decision.
 Returns the standard accepted/count/reason command result.
+
+### `cmd_order_escorts(order: int, agent: int)`
+
+Recorded work-zone remedy. Selects two unused, armed, idle adults by AgentId and
+sends their existing draft orders to guard the actual resource task. The authored
+risk reduction applies only while both physically cover the task; it is never
+applied by the receipt or UI. Needs, death, terminal work and manual draft orders
+release ownership. Predators near the guarded task are attacked through existing
+combat. Returns the standard accepted/count/reason result (count 2 on success).

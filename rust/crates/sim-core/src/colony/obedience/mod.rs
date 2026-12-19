@@ -134,6 +134,7 @@ struct Data {
     review_ticks: u64,
     defaults: [u16; 10],
     escort_risk_reduction: u16,
+    escort_radius: u16,
     ration_reward: u16,
     rested_fatigue: u16,
     mood_neutral: u16,
@@ -165,6 +166,7 @@ impl Model {
             || data.delay_ticks[0] > data.delay_ticks[1]
             || data.hold_ticks == 0
             || data.review_ticks == 0
+            || data.escort_radius == 0
             || data.refusal_radius == 0
             || data.refusal_discontent > 1000
             || data.mood_neutral == 0

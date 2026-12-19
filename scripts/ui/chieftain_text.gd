@@ -36,9 +36,15 @@ static func decision(locale: Node, row: Dictionary, details: bool = true, tick: 
 			if raw is Dictionary:
 				var value: int = int(raw.get("value_milli", 0))
 				text += "\n%s %s%s" % [loc(locale, str(TERMS.get(str(raw.get("term", "")), "UI_UNKNOWN"))), "+" if value >= 0 else "", score(value)]
+		var risk_present: bool = false
+		for term: Variant in row.get("terms", []):
+			if term is Dictionary and str(term.get("term", "")) == "risk" and int(term.get("value_milli", 0)) < 0:
+				risk_present = true
+		if risk_present:
+			text += "\n" + loc(locale, "M2_ESCORT_NOTE")
 		for raw: Variant in row.get("remedies", []):
 			if raw is Dictionary:
-				var key: String = "M2_REMEDY_RATION" if str(raw.get("kind", "")) == "extra_ration" else "M2_REMEDY_REST"
+				var key: String = str({"extra_ration": "M2_REMEDY_RATION", "rest_first": "M2_REMEDY_REST", "escorts": "M2_REMEDY_ESCORTS"}.get(str(raw.get("kind", "")), "M2_REMEDY_REST"))
 				text += "\n%s: +%s → W %s · %s" % [loc(locale, key), score(int(raw.get("delta_milli", 0))), score(int(raw.get("score_milli", 0))), band(locale, str(raw.get("band", "")))]
 				if str(raw.get("kind", "")) == "extra_ration" and not bool(raw.get("available", false)):
 					text += "\n" + loc(locale, "M2_RATION_LOCAL_NOTE")

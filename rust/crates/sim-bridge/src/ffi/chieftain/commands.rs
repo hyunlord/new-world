@@ -109,3 +109,11 @@ pub fn submit_ration(engine: &mut SimEngine, order: i64, agent: i64) -> CommandR
     };
     sim_systems::commands::submit(engine, Command::OrderExtraRation { order, agent })
 }
+
+/// Assign two real armed escorts through the replay log.
+pub fn submit_escorts(engine: &mut SimEngine, order: i64, agent: i64) -> CommandResult {
+    let (Ok(order), Ok(agent)) = (u64::try_from(order), u64::try_from(agent)) else {
+        return CommandResult::rejected(RejectReason::Unknown);
+    };
+    sim_systems::commands::submit(engine, Command::OrderEscorts { order, agent })
+}

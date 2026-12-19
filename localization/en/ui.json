@@ -2243,5 +2243,8 @@
   "M2_SUMMARY_HOLD": "on hold",
   "M2_SUMMARY_DECISIONS": "Recorded decisions: {counts}",
   "M2_REFUSAL_BUBBLE": "I cannot do this.",
-  "M2_RETURN_HOME": "Return to camp ({home_x}, {home_y})"
+  "M2_RETURN_HOME": "Return to camp ({home_x}, {home_y})",
+  "M2_REMEDY_ESCORTS": "Assign 2 escorts",
+  "M2_ESCORT_NOTE": "Work zones: two free, armed adults guard the task. Risk falls only after both arrive; needs and direct orders take priority.",
+  "M2_ESCORT_REQUESTED": "Two escorts are moving to guard the task."
 }

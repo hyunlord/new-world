@@ -167,6 +167,7 @@ fn apply_inner(
         | Command::OrderBuild { .. }
         | Command::OrderFoodStock { .. }
         | Command::OrderWorkZone { .. }
+        | Command::OrderEscorts { .. }
         | Command::OrderExtraRation { .. }
         | Command::OrderRestFirst { .. }) => chieftain::apply(world, res, command, tick),
         Command::ZoneField { min, max, crop } => {
@@ -265,6 +266,7 @@ fn apply_inner(
                     | Command::OrderFoodStock { .. }
                     | Command::OrderWorkZone { .. }
                     | Command::OrderRestFirst { .. }
+                    | Command::OrderEscorts { .. }
                     | Command::OrderExtraRation { .. }
             ) {
                 return CommandResult::rejected(RejectReason::Unknown);
@@ -862,6 +864,7 @@ fn set_drafted(
     let now = world
         .get::<&sim_core::colony::people::Drafted>(entity)
         .is_ok();
+    let _ = world.remove_one::<sim_core::colony::chieftain::OrderEscort>(entity);
     if now == drafted {
         return CommandResult::ok(0);
     }
@@ -886,6 +889,7 @@ fn draft_order(
         return CommandResult::rejected(RejectReason::Unknown);
     };
     if crate::runtime::wildlife::draft::order(world, entity, order) {
+        let _ = world.remove_one::<sim_core::colony::chieftain::OrderEscort>(entity);
         CommandResult::ok(1)
     } else {
         CommandResult::rejected(RejectReason::NotDrafted)

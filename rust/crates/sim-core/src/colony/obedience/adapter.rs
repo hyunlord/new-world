@@ -66,6 +66,16 @@ impl Model {
         mood.value = (neutral - (discontent * neutral + 999) / 1000) as i16;
     }
 
+    /// Physical coverage distance for both defenders, in Chebyshev tiles.
+    pub fn escort_radius(&self) -> u32 {
+        u32::from(self.0.escort_radius)
+    }
+
+    /// Risk reduction after two actual defenders cover this task.
+    pub fn escort_risk_reduction(&self) -> u16 {
+        self.0.escort_risk_reduction
+    }
+
     /// Authored recovery target for a real rest-first remedy, in fatigue permille.
     pub fn rested_fatigue(&self) -> u16 {
         self.0.rested_fatigue

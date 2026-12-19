@@ -161,6 +161,7 @@ fn decision_to_dict(view: &DecisionView, tick: u64) -> VarDictionary {
             match prediction.remedy {
                 Remedy::RestFirst => view.rest_available,
                 Remedy::ExtraRation => view.ration_available,
+                Remedy::Escorts => view.escorts_available,
                 _ => false,
             },
         );

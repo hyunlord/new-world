@@ -1,6 +1,6 @@
 {
   "meta": {
-    "active_key_count": 2291,
+    "active_key_count": 2294,
     "categories_order": [
       "ui",
       "buildings"
@@ -11,7 +11,7 @@
     "embed_keys": false,
     "fallback_locale": "en",
     "include_sources": false,
-    "key_count": 2291,
+    "key_count": 2294,
     "key_owners_path": "key_owners.json",
     "key_registry_path": "key_registry.json",
     "locale": "ko",
@@ -893,6 +893,8 @@
     "M2_DAYS": "일수",
     "M2_DELAY_LEFT": "지연 남은 시간: {ticks}틱",
     "M2_DRAW": "지도에 구역 지정",
+    "M2_ESCORT_NOTE": "원정에 한해 쉬는 무장 성인 2명이 작업지를 지킵니다. 두 명이 도착해야 위험이 감소하며, 욕구와 직접 지시가 우선합니다.",
+    "M2_ESCORT_REQUESTED": "호위 2명이 작업지를 지키러 이동합니다.",
     "M2_FOOD": "식량 비축 목표",
     "M2_FOOD_PARAMETERS": "식량 {days}일분 · 최소 {min_workers}명",
     "M2_HOLD_BREAKDOWN": "심리적 충격에서 회복 중",
@@ -929,6 +931,7 @@
     "M2_RATION_GRANTED": "추가 식사를 마쳤습니다. 다음 작업 판단부터 이 지시에 보상이 반영됩니다.",
     "M2_RATION_LOCAL_NOTE": "지시마다 추가 식사 1회. 소지 중이거나 현재 위치에 신선한 음식이 있어야 합니다.",
     "M2_REFUSAL_BUBBLE": "이 일은 못 하겠어요.",
+    "M2_REMEDY_ESCORTS": "호위 2명 배정",
     "M2_REMEDY_FORECAST_NOTE": "다른 조건이 같을 때의 예상치입니다. 가능한 해결책만 적용할 수 있습니다.",
     "M2_REMEDY_RATION": "추가 배식",
     "M2_REMEDY_REST": "먼저 휴식",

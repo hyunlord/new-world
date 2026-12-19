@@ -1,3 +1,12 @@
+## v5 M2-MIN — real expedition escorts (2026-12-19)
+### Added
+- Overlapping order icons merge into per-state count badges in screen space and separate again on zoom-in; mixed population counters remain readable.
+- Recorded two-defender escort remedy reuses draft movement and combat. Two free armed adults rendezvous at an owned, unreserved work-zone target before its risk discount becomes real; task changes, needs, death and manual orders retain physical authority.
+- Optional saved defender ownership, pure bridge eligibility and Korean/English person-card action. Existing refusal history and delay clocks survive a failed rendezvous; lost protection or increased effective danger interrupts accepted work. Automatic return to the guard post clears outgoing attacks while preserving incoming fights.
+### Changed
+- Legacy colony refusal messages retain the historical life-clock format 31 after later save-format bumps; genuine legacy fixtures and the always-run refusal regression cover the diagnostic.
+- No new system or dependency. Work-zone-only, already-armed/idle defender eligibility is explicit; natural owner-session and final acceptance remain pending.
+
 ## v5 M2-MIN — reject remedies after expedition stock completion (2026-12-19)
 ### Changed
 - Rest-first and extra-ration admission share the physical-stock/deadline predicate used by expedition retirement. A completed stock target rejects rest immediately, even before the next assignment tick removes its order record.

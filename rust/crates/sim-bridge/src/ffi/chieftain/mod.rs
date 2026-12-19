@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod commands;
 mod marshal;
 pub use commands::{
-    submit_build, submit_food, submit_mode, submit_ration, submit_rest, submit_zone,
+    submit_build, submit_escorts, submit_food, submit_mode, submit_ration, submit_rest, submit_zone,
 };
 pub(super) use marshal::chieftain_to_dict;
 
@@ -32,6 +32,8 @@ pub struct DecisionView {
     pub rest_available: bool,
     /// Whether a real local bonus meal can be granted for this order.
     pub ration_available: bool,
+    /// Two free armed adults can be assigned to this live work-zone task.
+    pub escorts_available: bool,
     /// Counterfactuals; only eligible actions are executable.
     pub remedies: Vec<RemedyPrediction>,
 }
@@ -237,10 +239,28 @@ pub fn collect_chieftain(engine: &SimEngine) -> ChieftainView {
                             &food_choices,
                         )
                     }),
-                    // No escort/candidate eligibility is invented; unavailable previews are explicit.
+                    escorts_available: sim_systems::runtime::jobs::order_escorts::available(
+                        &engine.world,
+                        res,
+                        id,
+                        agent_id,
+                    ),
+                    // The runtime owns physical defender eligibility.
                     remedies: model
                         .as_ref()
-                        .and_then(|m| m.remedies(held.inputs(), &[], false).ok())
+                        .and_then(|m| {
+                            m.remedies(
+                                held.inputs(),
+                                &[],
+                                sim_systems::runtime::jobs::order_escorts::available(
+                                    &engine.world,
+                                    res,
+                                    id,
+                                    agent_id,
+                                ),
+                            )
+                            .ok()
+                        })
                         .unwrap_or_default(),
                 })
                 .collect();

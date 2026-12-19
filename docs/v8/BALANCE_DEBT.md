@@ -613,3 +613,11 @@ Authored starting values (D-FEATURE-FIRST). The causes, not these numbers, carry
 Effects occur once per entry into Refuse, in deterministic resident order. Young
 children without the existing mood mechanic are excluded. No new social-memory
 field is persisted. Large-population/per-tick performance remains unmeasured.
+
+## v5 M2-MIN physical escorts (2026-12-19)
+
+- `obedience.ron`: two real defenders within `escort_radius: 4` enable the existing
+  `escort_risk_reduction: 500`. Existing threat movement/combat still applies.
+- Work-zone-only, armed idle adults; no automatic equipment procurement or new
+  escort job system. Busy fresh colonies may lack eligible defenders; UI states
+  the prerequisites. Natural-play viability/performance remain unmeasured.

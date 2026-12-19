@@ -1185,6 +1185,15 @@ impl WorldSimNode {
             agent,
         ))
     }
+    /// Assign two available armed defenders to a work-zone task.
+    #[func]
+    fn cmd_order_escorts(&mut self, order: i64, agent: i64) -> VarDictionary {
+        result_to_dict(super::chieftain::submit_escorts(
+            &mut self.engine,
+            order,
+            agent,
+        ))
+    }
     /// Order an existing template with bounded priority and workers.
     #[func]
     fn cmd_order_build(

@@ -402,6 +402,7 @@ func _draw_people(view: Rect2) -> void:
 	var camera2d: Camera2D = get_node_or_null("/root/Main/Camera2D") as Camera2D
 	var counting: bool = camera2d != null and camera2d.zoom.x < 1.0
 	var spots: Dictionary = {}
+	var order_rows: Array[Dictionary] = []
 	for i: int in ids.size():
 		var aid: int = agent_ids[i] if i < agent_ids.size() else -1
 		# Most people carry no mark: skip the body lookup and projection for them.
@@ -418,8 +419,12 @@ func _draw_people(view: Rect2) -> void:
 		var p: Vector2 = cam.unproject_position(top)
 		if not view.grow(16.0).has_point(p):
 			continue
+		var order_visible: bool = false
 		if _order_marks.has(aid):
-			_draw_order_mark(aid, ids[i], p, view)
+			var anchor: Vector2 = p - Vector2(0, float(ArtData.param("labels.order_head_gap_px", 22)))
+			if view.has_point(anchor):
+				order_visible = true
+				order_rows.append({"agent_id": aid, "bits": ids[i], "state": str(_order_marks[aid]["state"]), "at": anchor})
 		var asleep: bool = i < states.size() and i < targets.size() and states[i] == 3 and targets[i] == 3
 		if i < drafted.size() and drafted[i] != 0:
 			draw_arc(p, 8.0, 0.0, TAU, 20, INK, drafted_px + 2.0)
@@ -442,13 +447,33 @@ func _draw_people(view: Rect2) -> void:
 				_drawn.append({"kind": "mood", "text": "", "at": p, "bits": ids[i], "tint": tint})
 		if counting:
 			var spot: Vector2i = Vector2i((Vector2(feet.x, feet.z) * 100.0).round())
-			var row: Array = spots.get(spot, [p, 0])
+			var row: Array = spots.get(spot, [p, 0, 0])
 			row[1] = int(row[1]) + 1
+			row[2] = int(row[2]) + (1 if order_visible else 0)
 			row[0] = (row[0] as Vector2) if (row[0] as Vector2).y <= p.y else p
 			spots[spot] = row
+	_draw_order_badges(order_rows, view)
+	var badge_boxes: Array[Rect2] = []
+	for badge: Dictionary in _drawn:
+		if badge.get("kind", "") in ["order", "order_cluster"]:
+			badge_boxes.append(badge["box"])
 	for row: Array in spots.values():
-		if int(row[1]) > 1:
-			_label(str(int(row[1])), (row[0] as Vector2) - Vector2(0, 16), view, "count")
+		# Order counts already represent everyone at an all-marked spot.
+		if int(row[1]) <= 1 or int(row[2]) == int(row[1]):
+			continue
+		var text: String = str(int(row[1]))
+		var anchor: Vector2 = (row[0] as Vector2) - Vector2(0, 16)
+		var px: int = int(ArtData.param("labels.font_px", 24))
+		var moved: bool = true
+		while moved:
+			moved = false
+			var box: Rect2 = label_rect(_font, text, anchor, px)
+			for badge: Rect2 in badge_boxes:
+				if box.grow(2.0).intersects(badge):
+					anchor.y = badge.end.y + box.size.y + 3.0
+					moved = true
+					break
+		_label(text, anchor, view, "count")
 
 
 ## Completed orders never retain marks. Physical assignments win over older candidate decisions.
@@ -496,21 +521,88 @@ func _update_order_marks(snapshot: Dictionary) -> void:
 	_order_marks = next
 
 
-func _draw_order_mark(aid: int, bits: int, head: Vector2, view: Rect2) -> void:
-	var state: String = str(_order_marks[aid]["state"])
-	var glyph: String = "Ⅱ" if state == "on_hold" else str(ChieftainText.ICONS.get(state, "?"))
-	if state == "returning":
-		glyph = "←"
-	var anchor: Vector2 = head - Vector2(0, float(ArtData.param("labels.order_head_gap_px", 22)))
-	if not view.has_point(anchor):
-		return
-	draw_label(self, _font, glyph, anchor, int(ArtData.param("labels.order_font_px", 12)))
-	_drawn.append({"kind": "order", "text": glyph, "at": anchor, "bits": bits, "agent_id": aid, "state": state})
-	if float(_refusal_until.get(aid, 0.0)) > _presentation_seconds:
-		var text: String = ChieftainText.loc(get_node_or_null("/root/Locale"), "M2_REFUSAL_BUBBLE")
-		var bubble: Vector2 = anchor - Vector2(0, float(ArtData.param("labels.font_px", 24)) * 1.5)
-		_label(text, bubble, view, "order_refusal")
-		draw_line(bubble, anchor - Vector2(0, float(ArtData.param("labels.font_px", 24))), TEXT, 2.0)
+## Only projected, visible marks participate. Recompute from individuals so zooming separates them again.
+static func order_clusters(rows: Array[Dictionary], font: Font, px: int) -> Array[Dictionary]:
+	var ordered: Array[Dictionary] = rows.duplicate()
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["agent_id"]) < int(b["agent_id"]))
+	var groups: Array[Dictionary] = []
+	for row: Dictionary in ordered:
+		var members: Array[Dictionary] = [row]
+		groups.append(_order_group(members, font, px))
+	var merged: bool = true
+	while merged:
+		merged = false
+		for i: int in groups.size():
+			for j: int in range(i + 1, groups.size()):
+				if not _order_groups_touch(groups[i], groups[j], font, px):
+					continue
+				var members: Array[Dictionary] = []
+				members.assign(groups[i]["members"])
+				members.append_array(groups[j]["members"])
+				members.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["agent_id"]) < int(b["agent_id"]))
+				groups[i] = _order_group(members, font, px)
+				groups.remove_at(j)
+				merged = true
+				break
+			if merged:
+				break
+	return groups
+
+
+static func _order_glyph(state: String) -> String:
+	if state == "on_hold": return "Ⅱ"
+	if state == "returning": return "←"
+	return str(ChieftainText.ICONS.get(state, "?"))
+
+
+static func _order_group(members: Array[Dictionary], font: Font, px: int) -> Dictionary:
+	var anchor: Vector2 = Vector2.ZERO
+	var counts: Dictionary = {}
+	for row: Dictionary in members:
+		anchor += row["at"] as Vector2
+		var state: String = str(row["state"])
+		counts[state] = int(counts.get(state, 0)) + 1
+	anchor /= float(members.size())
+	var parts: PackedStringArray = []
+	for state: String in ["accept", "delay", "petition", "refuse", "on_hold", "returning"]:
+		if counts.has(state):
+			parts.append(_order_glyph(state) + (" %d" % int(counts[state]) if members.size() > 1 else ""))
+	var text: String = "  ".join(parts)
+	return {"members": members, "counts": counts, "at": anchor, "text": text, "box": label_rect(font, text, anchor, px)}
+
+
+static func _order_groups_touch(a: Dictionary, b: Dictionary, font: Font, px: int) -> bool:
+	# Include the resulting count label, not just the smaller original glyphs.
+	if (a["box"] as Rect2).grow(2.0).intersects((b["box"] as Rect2).grow(2.0)):
+		return true
+	# Retain transitive overlap even if a merged group's centre moved away from one member.
+	for left: Dictionary in a["members"]:
+		var box: Rect2 = label_rect(font, _order_glyph(str(left["state"])), left["at"], px).grow(2.0)
+		for right: Dictionary in b["members"]:
+			if box.intersects(label_rect(font, _order_glyph(str(right["state"])), right["at"], px).grow(2.0)):
+				return true
+	return false
+
+
+func _draw_order_badges(rows: Array[Dictionary], view: Rect2) -> void:
+	var px: int = int(ArtData.param("labels.order_font_px", 12))
+	for group: Dictionary in order_clusters(rows, _font, px):
+		var anchor: Vector2 = group["at"]
+		var members: Array = group["members"]
+		draw_label(self, _font, str(group["text"]), anchor, px)
+		var drawn: Dictionary = group.duplicate()
+		drawn["kind"] = "order_cluster" if members.size() > 1 else "order"
+		if members.size() == 1:
+			drawn.merge(members[0])
+		_drawn.append(drawn)
+		var refusal: bool = false
+		for member: Dictionary in members:
+			refusal = refusal or float(_refusal_until.get(int(member["agent_id"]), 0.0)) > _presentation_seconds
+		if refusal:
+			var text: String = ChieftainText.loc(get_node_or_null("/root/Locale"), "M2_REFUSAL_BUBBLE")
+			var bubble: Vector2 = anchor - Vector2(0, float(ArtData.param("labels.font_px", 24)) * 1.5)
+			_label(text, bubble, view, "order_refusal")
+			draw_line(bubble, anchor - Vector2(0, float(ArtData.param("labels.font_px", 24))), TEXT, 2.0)
 
 
 func _draw_hunt_marks(view: Rect2) -> void:
@@ -605,12 +697,18 @@ func _label(text: String, anchor: Vector2, view: Rect2, kind: String) -> void:
 
 
 ## Text centred on `anchor.x` with its box's bottom at `anchor.y` (screen), `labels.font_px` pixels on a dark box.
-static func draw_label(ci: CanvasItem, font: Font, text: String, anchor: Vector2, font_px: int = 0) -> void:
-	var px: int = font_px if font_px > 0 else int(ArtData.param("labels.font_px", 24))
+static func label_rect(font: Font, text: String, anchor: Vector2, px: int) -> Rect2:
 	var size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
 	var pad: float = floorf(px / 4.0)
 	var box: Rect2 = Rect2(anchor.round() + Vector2(-size.x * 0.5 - pad, -px - pad), Vector2(size.x + pad * 2.0, px + pad)).abs()
 	box.position = box.position.round()
+	return box
+
+
+static func draw_label(ci: CanvasItem, font: Font, text: String, anchor: Vector2, font_px: int = 0) -> void:
+	var px: int = font_px if font_px > 0 else int(ArtData.param("labels.font_px", 24))
+	var pad: float = floorf(px / 4.0)
+	var box: Rect2 = label_rect(font, text, anchor, px)
 	ci.draw_rect(box, BACK)
 	ci.draw_rect(box, BACK_LINE, false, 2.0)
 	ci.draw_string(font, box.position + Vector2(pad, px - 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT)

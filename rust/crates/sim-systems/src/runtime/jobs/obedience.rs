@@ -36,7 +36,22 @@ pub(super) fn refresh_active(
         .filter_map(|(entity, (agent, job))| {
             let order = super::player_orders::order_for(res, job.kind)?;
             let held = res.chieftain.decisions.get(&(order, agent.id));
-            if held.is_some_and(|held| !held.review_due(model, tick)) {
+            let site = match job.stage {
+                sim_core::colony::JobStage::ToSource => job.fetch.unwrap_or(job.kind.source()),
+                sim_core::colony::JobStage::ToDest => job.kind.dest().unwrap_or(job.kind.source()),
+                sim_core::colony::JobStage::Working { .. } => job.kind.source(),
+            };
+            let threat_increased = held.is_some_and(|held| {
+                let raw_risk = site_risk(res, model, site);
+                let effective_risk =
+                    if super::order_escorts::protected(world, res, entity, order, site, model) {
+                        raw_risk.saturating_sub(model.escort_risk_reduction())
+                    } else {
+                        raw_risk
+                    };
+                effective_risk > held.inputs().get(Term::Risk)
+            });
+            if held.is_some_and(|held| !held.review_due(model, tick)) && !threat_increased {
                 return None;
             }
             let space = matches!(job.kind, JobKind::Build { site } if res.colony.space_sites.contains_key(&site));
@@ -183,6 +198,17 @@ pub fn admit(
         };
         inputs = untrained;
     }
+    if super::order_escorts::protected(world, res, entity, order, site, model) {
+        let Ok(guarded) = inputs.with(
+            Term::Risk,
+            inputs
+                .get(Term::Risk)
+                .saturating_sub(model.escort_risk_reduction()),
+        ) else {
+            return false;
+        };
+        inputs = guarded;
+    }
     let tick = res.current_tick;
     let was_refused = res
         .chieftain
@@ -192,7 +218,8 @@ pub fn admit(
     let may_work = match res.chieftain.decisions.entry((order, id)) {
         std::collections::btree_map::Entry::Occupied(mut entry) => {
             let held = entry.get_mut();
-            held.refresh(model, inputs, tick, false).is_ok() && held.may_work(tick)
+            let threat = inputs.get(Term::Risk) > held.inputs().get(Term::Risk);
+            held.refresh(model, inputs, tick, threat).is_ok() && held.may_work(tick)
         }
         std::collections::btree_map::Entry::Vacant(entry) => {
             let Ok(held) = HeldDecision::new(model, inputs, tick) else {

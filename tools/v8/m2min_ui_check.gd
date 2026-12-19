@@ -114,6 +114,7 @@ func _run() -> void:
 	_hold_text_checks(locale)
 	_order_reason_checks(locale)
 	_map_feedback_checks(locale)
+	_map_cluster_checks()
 	if not OS.get_environment("M2_THIRTY_FIXTURE").is_empty():
 		await _thirty_flow()
 	if not OS.get_environment("M2_REST_FIXTURE").is_empty():
@@ -124,6 +125,8 @@ func _run() -> void:
 		await _refusal_map_flow()
 	if not OS.get_environment("M2_RETURN_FIXTURE").is_empty():
 		await _return_flow()
+	if not OS.get_environment("M2_ESCORT_FIXTURE").is_empty():
+		await _escort_flow()
 	var file: FileAccess = FileAccess.open(_out.path_join("ui-check.json"), FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify({"failures": _failures, "snapshot": snapshot, "windowed": DisplayServer.get_name() != "headless"}, "  "))
@@ -424,6 +427,7 @@ func _thirty_flow() -> void:
 	_check("same danger produces different observed bands", bands.size() >= 2)
 	await _shot("09-thirty-actual-orders-ko")
 	await _map_capture(int(bands.values()[0]), "11-map-orders-ko")
+	await _cluster_zoom_flow(snapshot)
 	root.get_node("Locale").set_language("en")
 	_panel.open()
 	await _shot("11-summary-en")
@@ -552,6 +556,170 @@ func _map_feedback_checks(locale: Node) -> void:
 	locale.set_language("en")
 
 
+func _map_cluster_checks() -> void:
+	var font: Font = load(MapLabels.FONT_PATH) as Font
+	var rows: Array[Dictionary] = [
+		{"agent_id": 1, "bits": 11, "state": "petition", "at": Vector2(100, 100)},
+		{"agent_id": 2, "bits": 22, "state": "delay", "at": Vector2(100, 114)},
+		{"agent_id": 3, "bits": 33, "state": "petition", "at": Vector2(100, 128)},
+		{"agent_id": 4, "bits": 44, "state": "accept", "at": Vector2(400, 100)}]
+	var groups: Array[Dictionary] = MapLabels.order_clusters(rows, font, 12)
+	_check("overlapping glyph chain forms one mixed group", groups.size() == 2 and groups[0]["members"].size() == 3)
+	_check("cluster counts retain every actual band", groups[0]["counts"] == {"petition": 2, "delay": 1} and str(groups[0]["text"]).contains("? 2") and str(groups[0]["text"]).contains("◷ 1"))
+	_check("separate person retains individual glyph", groups[1]["text"] == "●" and groups[1]["members"][0]["agent_id"] == 4)
+	var reversed: Array[Dictionary] = rows.duplicate()
+	reversed.reverse()
+	_check("cluster result independent of snapshot iteration", MapLabels.order_clusters(reversed, font, 12) == groups)
+	var pair: Array[Dictionary] = [rows[0], rows[1]]
+	var pair_box: Rect2 = MapLabels.order_clusters(pair, font, 12)[0]["box"]
+	var glyph_box: Rect2 = MapLabels.label_rect(font, "?", Vector2.ZERO, 12)
+	rows[2]["at"] = Vector2(pair_box.end.x + glyph_box.size.x * 0.5 - 1.0, 107)
+	groups = MapLabels.order_clusters(rows, font, 12)
+	_check("expanded count label absorbs its overlapping neighbour", groups.size() == 2 and groups[0]["members"].size() == 3)
+	for i: int in rows.size():
+		rows[i]["at"] = Vector2(100 + 100 * i, 100)
+	groups = MapLabels.order_clusters(rows, font, 12)
+	_check("separation restores all individual icons", groups.size() == rows.size() and groups.all(func(row: Dictionary) -> bool: return row["members"].size() == 1))
+	_check("empty scene has no retained cluster", MapLabels.order_clusters([], font, 12).is_empty())
+
+
+func _cluster_zoom_flow(snapshot: Dictionary) -> void:
+	var rig: Node = _main.get_node("World3D/CameraRig")
+	var labels: Node = _main.get_node("World3D/LabelLayer/Labels")
+	var marks: Dictionary = MapLabels.order_marks(snapshot)
+	var people: Dictionary = SimReads.read(_world, "get_agent_snapshot")
+	var ids: PackedInt64Array = people.get("agent_ids", PackedInt64Array())
+	var bits: PackedInt64Array = people.get("ids", PackedInt64Array())
+	var xs: PackedInt32Array = people.get("xs", PackedInt32Array())
+	var ys: PackedInt32Array = people.get("ys", PackedInt32Array())
+	var centre: Vector2 = Vector2.ZERO
+	for i: int in ids.size():
+		centre += Vector2(xs[i], ys[i]) + Vector2(0.5, 0.5)
+	rig.set_focus(centre / float(ids.size()))
+	var far_singles: int = 0
+	var evidence: Array[Dictionary] = []
+	for zoom: float in [0.5, 4.0]:
+		rig.set_legacy_zoom(zoom)
+		for _i: int in 20: await process_frame
+		var rows: Array[Dictionary] = []
+		var seen: Dictionary = {}
+		var singles: int = 0
+		var clusters: int = 0
+		var identities: bool = true
+		var nonoverlap: bool = true
+		for row: Dictionary in labels.drawn():
+			if row.get("kind", "") not in ["order", "order_cluster"]: continue
+			for prior: Dictionary in rows:
+				nonoverlap = nonoverlap and not (row["box"] as Rect2).intersects(prior["box"] as Rect2)
+			rows.append(row)
+			singles += 1 if row["kind"] == "order" else 0
+			clusters += 1 if row["kind"] == "order_cluster" else 0
+			var counts: Dictionary = {}
+			for member: Dictionary in row["members"]:
+				var aid: int = int(member["agent_id"])
+				var index: int = ids.find(aid)
+				identities = identities and not seen.has(aid) and index >= 0 and int(member["bits"]) == bits[index] and str(member["state"]) == str(marks.get(aid, {}).get("state", ""))
+				seen[aid] = true
+				var state: String = str(member["state"])
+				counts[state] = int(counts.get(state, 0)) + 1
+			identities = identities and counts == row["counts"]
+		_check("zoom %s counts each of thirty actual people exactly once" % zoom, identities and seen.size() == marks.size() and seen.size() == 30)
+		_check("zoom %s badge rectangles do not overlap" % zoom, nonoverlap)
+		if zoom < 1.0:
+			far_singles = singles
+			_check("far view merges the actual crowd", clusters > 0 and rows.size() < 30)
+		else:
+			_check("zoom in restores separated individual icons", singles > far_singles)
+		await _shot("20-map-cluster-%s-ko" % ("far" if zoom < 1.0 else "near"))
+		var projected: Array[Dictionary] = []
+		for row: Dictionary in rows: projected.append_array(row["members"])
+		var font: Font = load(MapLabels.FONT_PATH) as Font
+		var px: int = int(MapLabels.ArtData.param("labels.order_font_px", 12))
+		var started: int = Time.get_ticks_usec()
+		for _sample: int in 100: MapLabels.order_clusters(projected, font, px)
+		var cluster_mean_usec: float = float(Time.get_ticks_usec() - started) / 100.0
+		evidence.append({"zoom": zoom, "single_badges": singles, "group_badges": clusters, "people": seen.size(), "nonoverlap": nonoverlap, "identities": identities, "drawn": rows,
+			"cluster_timing": {"samples": 100, "visible_people": projected.size(), "mean_usec": cluster_mean_usec, "scope": "order_clusters only; not frame or simulation tick acceptance"}})
+	var file: FileAccess = FileAccess.open(_out.path_join("map-clusters.json"), FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify({"fixture": "paused controlled thirty-person actual admission; camera-only changes", "views": evidence}, "  "))
+	await _co_located_count_flow(marks)
+	rig.set_legacy_zoom(1.0)
+
+
+func _co_located_count_flow(marks: Dictionary) -> void:
+	# Presentation-only collision fixture: move drawn bodies, never their simulation positions.
+	var people: Node = _main.get_node("World3D/People")
+	var labels: Node = _main.get_node("World3D/LabelLayer/Labels")
+	var rig: Node = _main.get_node("World3D/CameraRig")
+	var before: Dictionary = SimReads.read(_world, "get_agent_snapshot").duplicate(true)
+	var ids: PackedInt64Array = before.get("agent_ids", PackedInt64Array())
+	var bits: PackedInt64Array = before.get("ids", PackedInt64Array())
+	var selected: PackedInt64Array = ids.slice(0, 4)
+	var selected_bits: PackedInt64Array = bits.slice(0, 4)
+	_check("co-location fixture has four real marked people", selected.size() == 4 and Array(selected).all(func(aid: int) -> bool: return marks.has(aid)))
+	if selected.size() != 4: return
+	var prior_state: Dictionary = people.get("_state")
+	var state: Dictionary = prior_state.duplicate(true)
+	var prior_people: Dictionary = labels.get("_people")
+	var prior_marks: Dictionary = labels.get("_order_marks")
+	var prior_refusals: Dictionary = labels.get("_refusal_until")
+	var people_processing: bool = people.is_processing()
+	var labels_processing: bool = labels.is_processing()
+	people.set_process(false)
+	labels.set_process(false)
+	var feet: Vector3 = state[int(selected[0])]["feet"]
+	rig.set_focus(Vector2(feet.x, feet.z))
+	rig.set_legacy_zoom(0.5)
+	var transforms: Array[Dictionary] = []
+	for i: int in selected.size():
+		state[int(selected[i])]["feet"] = feet
+		state[int(selected[i])]["h"] = 1.7
+		for instance: Array in people.call("figure_instances", int(selected_bits[i])):
+			var mesh: MultiMesh = instance[0]
+			var index: int = int(instance[1])
+			var prior: Transform3D = mesh.get_instance_transform(index)
+			transforms.append({"mesh": mesh, "index": index, "transform": prior})
+			var moved: Transform3D = prior
+			moved.origin = feet
+			mesh.set_instance_transform(index, moved)
+	people.set("_state", state)
+	labels.set("_people", {"ids": selected_bits, "agent_ids": selected})
+	labels.set("_refusal_until", {})
+	var font: Font = load(MapLabels.FONT_PATH) as Font
+	for marked: int in [4, 2, 0]:
+		var subset: Dictionary = {}
+		for i: int in marked: subset[int(selected[i])] = marks[int(selected[i])]
+		labels.set("_order_marks", subset)
+		labels.queue_redraw()
+		for _i: int in 3: await process_frame
+		var counts: Array[Dictionary] = []
+		var badges: Array[Dictionary] = []
+		for row: Dictionary in labels.drawn():
+			if row.get("kind", "") == "count": counts.append(row)
+			if row.get("kind", "") in ["order", "order_cluster"]: badges.append(row)
+		var label: String = "all-marked" if marked == 4 else ("mixed" if marked == 2 else "unmarked")
+		_check("co-located %s retains exact badge membership" % label, badges.is_empty() if marked == 0 else badges.size() == 1 and badges[0]["members"].size() == marked)
+		_check("co-located %s population count is useful, not redundant" % label, counts.is_empty() if marked == 4 else counts.size() == 1 and counts[0]["text"] == "4")
+		var nonoverlap: bool = true
+		for count: Dictionary in counts:
+			var box: Rect2 = MapLabels.label_rect(font, str(count["text"]), count["at"], int(MapLabels.ArtData.param("labels.font_px", 24)))
+			for badge: Dictionary in badges:
+				nonoverlap = nonoverlap and not box.intersects(badge["box"] as Rect2)
+		_check("co-located %s population count does not cover order badge" % label, nonoverlap)
+		await _shot("21-map-colocated-%s-ko" % label)
+	for item: Dictionary in transforms:
+		(item["mesh"] as MultiMesh).set_instance_transform(int(item["index"]), item["transform"])
+	people.set("_state", prior_state)
+	labels.set("_people", prior_people)
+	labels.set("_order_marks", prior_marks)
+	labels.set("_refusal_until", prior_refusals)
+	people.set_process(people_processing)
+	labels.set_process(labels_processing)
+	labels.queue_redraw()
+	_check("co-location rendering leaves native people unchanged", SimReads.read(_world, "get_agent_snapshot") == before)
+
+
 func _map_capture(agent_id: int, name: String) -> void:
 	_panel.hide()
 	_main.get_node("UI/AgentInspectorPanel").close()
@@ -572,10 +740,11 @@ func _map_capture(agent_id: int, name: String) -> void:
 	var entity_ids: PackedInt64Array = people.get("ids", PackedInt64Array())
 	var expected: Dictionary = MapLabels.order_marks(SimReads.read(_world, "get_chieftain_orders"))
 	for row: Dictionary in labels.drawn():
-		if row.get("kind", "") == "order":
+		if row.get("kind", "") in ["order", "order_cluster"]:
 			count += 1
-			if int(row.get("agent_id", -1)) == agent_id:
-				selected_drawn = int(row.get("bits", -1)) == entity_ids[index] and row.get("state", "") == expected.get(agent_id, {}).get("state", "")
+			for member: Dictionary in row.get("members", []):
+				if int(member.get("agent_id", -1)) == agent_id:
+					selected_drawn = int(member.get("bits", -1)) == entity_ids[index] and member.get("state", "") == expected.get(agent_id, {}).get("state", "")
 	_check("real map renders actual order marks " + name, count > 0)
 	_check("map mark uses selected person identity and actual band " + name, selected_drawn)
 	if name.begins_with("12-map-refusal-"):
@@ -655,3 +824,76 @@ func _return_flow() -> void:
 		var ys: PackedInt32Array = arrived.get("ys", PackedInt32Array())
 		_check("physical return ends at camp " + language, at >= 0 and absi(int(xs[at]) - int(trip["home_x"])) <= 1 and absi(int(ys[at]) - int(trip["home_y"])) <= 1 and Text.return_for(SimReads.read(_world, "get_chieftain_orders"), aid).is_empty())
 		inspector.close()
+
+
+func _escort_flow() -> void:
+	_check("load controlled escort colony fixture", bool(SimReads.mutate(_world, "load_world", [OS.get_environment("M2_ESCORT_FIXTURE")])))
+	await process_frame
+	_world.set_sim_speed(0.0)
+	_panel.hide()
+	var snapshot: Dictionary = SimReads.read(_world, "get_chieftain_orders")
+	var selected: int = -1
+	var order_id: int = -1
+	var prediction: Dictionary = {}
+	var before: Dictionary = {}
+	for order: Variant in snapshot.get("orders", []):
+		for row: Variant in order.get("decisions", []):
+			for remedy: Variant in row.get("remedies", []):
+				if remedy.get("kind", "") == "escorts" and bool(remedy.get("available", false)):
+					selected = int(row.get("agent_id", -1))
+					order_id = int(order.get("id", -1))
+					prediction = remedy.duplicate(true)
+					before = row.duplicate(true)
+	_check("actual escort remedy available", selected >= 0)
+	if selected < 0:
+		return
+	var inspector: Control = _main.get_node("UI/AgentInspectorPanel")
+	var locale: Node = root.get_node("Locale")
+	var actions: VBoxContainer = inspector.get("_chieftain_actions")
+	for language: String in ["ko", "en"]:
+		locale.set_language(language)
+		inspector.show_person(selected)
+		for _i: int in 4: await process_frame
+		var button: Button = _remedy_button(actions, "M2_REMEDY_ESCORTS")
+		_check("escort button localized " + language, button != null)
+		if button == null:
+			return
+		_check("escort prerequisites explained " + language, KoreanText.raw(button.tooltip_text) == locale.ltr("M2_ESCORT_NOTE"))
+		(inspector.get("_scroll") as ScrollContainer).ensure_control_visible(actions)
+		await _shot("17-escort-action-" + language)
+	locale.set_language("ko")
+	inspector.show_person(selected)
+	_remedy_button(actions, "M2_REMEDY_ESCORTS").pressed.emit()
+	_check("escort request receipt visible", KoreanText.raw((inspector.get("_chieftain_result") as Label).text) == locale.ltr("M2_ESCORT_REQUESTED"))
+	_check("escort repeat button removed", _remedy_button(actions, "M2_REMEDY_ESCORTS") == null)
+	var log: Dictionary = _world.get_command_log(0)
+	var kinds: PackedStringArray = log.get("kinds", PackedStringArray())
+	var accepted: PackedByteArray = log.get("accepted", PackedByteArray())
+	var index: int = kinds.find("OrderEscorts")
+	_check("escort command logged accepted", index >= 0 and index < accepted.size() and accepted[index] == 1)
+	_check("duplicate escort rejected", not bool(SimReads.mutate(_world, "cmd_order_escorts", [order_id, selected]).get("accepted", true)))
+	await _shot("18-escort-rendezvous-ko")
+	var actual: Dictionary = {}
+	var ticks: int = 0
+	for _step: int in 300:
+		SimReads.mutate(_world, "advance_ticks", [1])
+		ticks += 1
+		snapshot = SimReads.read(_world, "get_chieftain_orders")
+		for order: Variant in snapshot.get("orders", []):
+			if int(order.get("id", -1)) != order_id:
+				continue
+			for row: Variant in order.get("decisions", []):
+				if int(row.get("agent_id", -1)) == selected and bool(row.get("active", false)):
+					actual = row.duplicate(true)
+		if not actual.is_empty(): break
+		await process_frame
+	_check("escort actual work begins", not actual.is_empty())
+	_check("escort predicted band matches actual decision", not actual.is_empty() and prediction.get("band", "missing prediction") == actual.get("band", "missing actual"))
+	for language: String in ["ko", "en"]:
+		locale.set_language(language)
+		inspector.show_person(selected)
+		(inspector.get("_scroll") as ScrollContainer).ensure_control_visible(inspector.get("_chieftain_status") as Control)
+		await _shot("19-escort-working-" + language)
+	var evidence: FileAccess = FileAccess.open(_out.path_join("escort-final.json"), FileAccess.WRITE)
+	if evidence != null:
+		evidence.store_string(JSON.stringify({"fixture": "controlled native colony with full systems; not natural owner play", "person": selected, "order": order_id, "before": before, "prediction": prediction, "actual": actual, "ticks_until_work": ticks}, "  "))
